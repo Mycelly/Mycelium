@@ -50,14 +50,17 @@ An iOS Network Extension cannot be signed with a free Apple ID. Do not port the 
 
 ## Shared contract
 mobile/src/types.ts: Contact, CompanySummary, Summary, CaptureConfig. mobile/src/mocks.ts: demo data.
-Capture functions (Luka, mobile/src/capture):
+Capture functions (koiafk since the swap, mobile/src/capture):
 - `fetchContacts(config, since?): Promise<Contact[]>`
 - `summarize(contacts): Summary`
 - `importPrivacyReport(text): Contact[]`
 
 ## Ownership
-- koiafk: mobile/src/app (routes), mobile/src/ui, mobile/src/theme, docs/design, docs/STATUS-KOIAFK.md.
-- Luka: mobile/src/capture, tools/, app/ and engine/ (Android), docs/STATUS-LUKA.md.
+Roles swapped on Nov 28 2026 (before: koiafk did UI, Luka did capture; see README "Who built what").
+- koiafk: mobile/src/capture, server/, tools/, app/ and engine/ (Android), mobile/src/ui/SetupScreen.tsx,
+  docs/STATUS-KOIAFK.md.
+- Luka: mobile/src/app (routes), mobile/src/ui (except SetupScreen.tsx), mobile/src/theme, docs/design,
+  docs/STATUS-LUKA.md.
 - Shared, ask the human first: types.ts, mocks.ts, package.json, CLAUDE.md, README.md.
 - Tasks: docs/TASKS-KOIAFK.md, docs/TASKS-LUKA.md.
 

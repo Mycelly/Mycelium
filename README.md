@@ -6,9 +6,16 @@ The Android app was built before Hack Days Georgia 2026 by LukaPh16.
 
 - **Before the event:** the Android app (`app/`, `engine/`: Kotlin, local VPN, per app), by LukaPh16.
 - **At Hack Days Georgia 2026** (`mobile/`, Expo app for iPhone and Android):
-  - **koiafk:** app screens, UI and design directions (`mobile/src/app`, `mobile/src/ui`, `mobile/src/theme`, `docs/design`).
-  - **Luka (LukaPh16):** capture (NextDNS logs, App Privacy Report import, tracker matching) in `mobile/src/capture`,
-    `tools/`, and the Android/Samsung checks.
+  - **Until Nov 28:**
+    - **koiafk:** app screens, UI and design directions (`mobile/src/app`, `mobile/src/ui`, `mobile/src/theme`,
+      `docs/design`): three designs, live data states, App Privacy Report import screen, Live screen, guided setup.
+    - **Luka (LukaPh16):** capture (NextDNS logs, App Privacy Report import, tracker matching) in `mobile/src/capture`,
+      and `tools/dns-probe`.
+  - **From Nov 28 (roles swapped):**
+    - **koiafk:** capture and backend (`mobile/src/capture`, `server/`, `tools/`, `app/`, `engine/`,
+      `mobile/src/ui/SetupScreen.tsx`), and the Android/Samsung checks.
+    - **Luka (LukaPh16):** app screens, UI and design (`mobile/src/app`, the rest of `mobile/src/ui`,
+      `mobile/src/theme`, `docs/design`).
 - Task lists: [docs/TASKS-KOIAFK.md](docs/TASKS-KOIAFK.md), [docs/TASKS-LUKA.md](docs/TASKS-LUKA.md).
 
 Mycelium shows which domains and trackers your phone contacts. No account, no analytics, no server of ours.
