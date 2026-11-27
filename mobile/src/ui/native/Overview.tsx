@@ -48,6 +48,11 @@ export function NativeOverview({ summary, demo, error }: { summary: Summary; dem
       )}
       <Note>{NEXTDNS_NOTICE}</Note>
 
+      <SectionHeader>Live</SectionHeader>
+      <Group>
+        <Row title="Watch lookups live" subtitle="New lookups every 5 seconds, trackers highlighted" chevron onPress={() => router.push('/live')} />
+      </Group>
+
       <SectionHeader>Per app</SectionHeader>
       <Group>
         <Row title="Import App Privacy Report" subtitle="iPhone: see which apps contact trackers" chevron onPress={() => router.push('/report')} />

@@ -49,6 +49,9 @@ export function ReportOverview({ summary, contacts, demo, error }: Props) {
         </>
       )}
 
+      <H3>Live</H3>
+      <Line title="Watch lookups live" sub="New lookups every 5 seconds, trackers highlighted" right="›" onPress={() => router.push('/live')} />
+
       <H3>Per app</H3>
       <Line title="Import App Privacy Report" sub="iPhone: see which apps contact trackers" right="›" onPress={() => router.push('/report')} />
 

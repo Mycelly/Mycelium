@@ -30,6 +30,19 @@
   - Report screen: readable names for ~45 well-known bundle IDs (`src/ui/apps.ts`), ID underneath, else the ID.
   - Renamed `src/ui/report.tsx` -> `src/ui/privacyReport.tsx` (clash with the `report/` folder).
 
+- Task 6: Live screen + guided setup (Luka's files untouched).
+  - Route `live` (`src/ui/LiveScreen.tsx`, hook `src/ui/liveFeed.ts`). Start/Stop. Every 5 s
+    `fetchContacts(config, since)` with since = newest seen minus 30 s (late NextDNS entries); duplicates dropped
+    by timestamp+domain+status; nothing older than Start. New rows on top (max 200 kept), trackers get a category
+    color bar, company and category. Counts since Start: lookups, trackers, companies.
+    Back from another app (AppState active): checks at once, so missed lookups arrive together (max 10k, Luka's limit).
+    Errors: shows message, retries after 10/20/40/60 s, back to 5 s after a success. Leaving the screen stops it.
+    Demo mode: plays mock lookups with the current time, demo label shown.
+  - Route `setup` (`src/ui/SetupScreen.tsx`): 1 account at my.nextdns.io, 2 apple.nextdns.io (Android: Private DNS
+    hostname), 3 API key from my.nextdns.io/account, 4 paste ID + key -> Save and test (fetches last 10 min;
+    saves only if NextDNS accepts; turns demo off). Links open in Safari via `Linking`.
+  - Entry points: "Live" on all three Overviews, "Guided setup" in Settings, "Set up NextDNS" on Connect NextDNS.
+
 ## In progress
 - Nothing. Next: task 5 (distribution research).
 
@@ -54,3 +67,8 @@
   4 lookups, 4 domains, doubleclick "blocked".
 - C: tiles 15 / 11 / 7, colored category bar, companies log, recent lookups. Tap a tracker row -> company log.
 - B and C with demo off: no details / wrong key / airplane refresh show the same states as A.
+- Live, demo on: Overview > Watch lookups live > Start. 1-2 demo rows every 5 s, trackers with color bar, counts grow.
+- Live, real: Start, open Safari/Instagram, come back: the missed lookups appear at once on top.
+  Airplane mode: red message "Could not reach NextDNS… Trying again in 10 s", then 20, 40, 60. Wi-Fi back: 5 s again.
+- Setup: Settings > Guided setup. Wrong key -> "NextDNS rejected the API key." and nothing is saved. Right values ->
+  "Connected…", demo off, Open Live works. The apple.nextdns.io button opens Safari.

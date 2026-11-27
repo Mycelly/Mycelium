@@ -61,6 +61,12 @@ export function ConsoleOverview({ summary, contacts, demo, error }: Props) {
       </Log>
 
       <View style={consoleStyles.gap} />
+      <Lbl>Live</Lbl>
+      <Log>
+        <LogRow ts=">" text="tail -f lookups" right="5s ›" onPress={() => router.push('/live')} />
+      </Log>
+
+      <View style={consoleStyles.gap} />
       <Lbl>Per app</Lbl>
       <Log>
         <LogRow ts=">" text="import app_privacy_report" right="iPhone ›" onPress={() => router.push('/report')} />

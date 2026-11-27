@@ -77,7 +77,8 @@ export function NotReady({ state }: { state: Exclude<DataState, { kind: 'ready' 
       </Text>
       <View style={styles.btns}>
         {state.kind === 'error' && <Button label="Try again" primary onPress={() => void refresh()} />}
-        <Button label="Open Settings" primary={state.kind !== 'error'} onPress={() => router.push('/settings')} />
+        {state.kind === 'needs-setup' && <Button label="Set up NextDNS" primary onPress={() => router.push('/setup')} />}
+        <Button label="Open Settings" primary={state.kind === 'empty'} onPress={() => router.push('/settings')} />
       </View>
       {live && <Text style={[styles.note, { color: t.colors.muted }]}>{NEXTDNS_NOTICE}</Text>}
     </ScrollView>

@@ -71,6 +71,9 @@ export function SettingsScreen() {
 
         <SectionHeader>NextDNS</SectionHeader>
         <Group>
+          <Row title="Guided setup" subtitle="Account, profile on this phone, then ID and key" chevron onPress={() => router.push('/setup')} />
+        </Group>
+        <Group>
           <View style={styles.field}>
             <Text style={[styles.label, { color: c.text }]}>Profile ID</Text>
             <TextInput

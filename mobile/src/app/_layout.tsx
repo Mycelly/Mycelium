@@ -48,6 +48,8 @@ function ThemedStack() {
         <Stack.Screen name="company/[name]" options={{ headerLargeTitleEnabled: false, headerBackTitle: 'Overview' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="report" options={{ title: 'App Privacy Report', headerLargeTitleEnabled: false }} />
+        <Stack.Screen name="live" options={{ title: 'Live', headerLargeTitleEnabled: false }} />
+        <Stack.Screen name="setup" options={{ title: 'Set up NextDNS', headerLargeTitleEnabled: false }} />
       </Stack>
       </ReportProvider>
       </DataProvider>

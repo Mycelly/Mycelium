@@ -14,3 +14,7 @@ No gamification. Clean, professional, plain language. Label demo data.
 4. [ ] Screen to import the iOS App Privacy Report (.ndjson) via expo-document-picker -> importPrivacyReport.
 5. [ ] Research how other iPhones can get this with no paid account, including a website version
        (needs a small backend to hold the key). Write findings to docs/design/distribution.md.
+6. [ ] Live screen: Start button, fetchContacts every 5 s only for entries newer than the last one, new lookups
+       on top with trackers highlighted, tracker count since Start, catch up after returning from another app,
+       slower polling on errors. Plus a short guided setup screen: open https://apple.nextdns.io, then paste the
+       profile ID and API key. Use Luka's functions without editing his files.
