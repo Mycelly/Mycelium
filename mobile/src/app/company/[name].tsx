@@ -3,13 +3,13 @@ import { Text, View } from 'react-native';
 
 import { useTheme } from '../../theme';
 import { NotReady } from '../../ui/common';
-import { useData } from '../../ui/data';
+import { useData } from '../../ui/live';
 import { NativeCompany } from '../../ui/native/Company';
 
 export default function CompanyScreen() {
   const { name } = useLocalSearchParams<{ name: string }>();
   const t = useTheme();
-  const data = useData();
+  const { state: data } = useData();
   if (data.kind !== 'ready') return <NotReady state={data} />;
 
   const company = data.summary.companies.find((c) => c.company === name);

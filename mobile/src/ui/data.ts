@@ -1,19 +1,12 @@
-import { mockContacts, mockSummary } from '../mocks';
 import type { CompanySummary, Contact, Summary } from '../types';
-import { usePrefs } from './prefs';
 
+/** `error` on ready = a refresh failed; the older data is still shown. */
 export type DataState =
-  | { kind: 'ready'; demo: boolean; summary: Summary; contacts: Contact[] }
-  | { kind: 'needs-setup' }
-  | { kind: 'live-pending' };
-
-/** One source for every design. Live capture is wired in task 3. */
-export function useData(): DataState {
-  const { demo, config } = usePrefs();
-  if (demo) return { kind: 'ready', demo: true, summary: mockSummary, contacts: mockContacts };
-  if (!config) return { kind: 'needs-setup' };
-  return { kind: 'live-pending' };
-}
+  | { kind: 'ready'; demo: boolean; summary: Summary; contacts: Contact[]; error?: string }
+  | { kind: 'loading' }
+  | { kind: 'empty' }
+  | { kind: 'error'; message: string }
+  | { kind: 'needs-setup' };
 
 export interface DomainRow { domain: string; hits: number; lastSeen: string | null; blocked: boolean }
 

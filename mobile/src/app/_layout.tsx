@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Text, useColorScheme } from 'react-native';
 
 import { makeTheme, ThemeContext } from '../theme';
+import { DataProvider } from '../ui/live';
 import { PrefsProvider, usePrefs } from '../ui/prefs';
 
 function ThemedStack() {
@@ -17,6 +18,7 @@ function ThemedStack() {
 
   return (
     <ThemeContext.Provider value={t}>
+      <DataProvider>
       <StatusBar style={t.dark ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
@@ -44,6 +46,7 @@ function ThemedStack() {
         <Stack.Screen name="company/[name]" options={{ headerLargeTitleEnabled: false, headerBackTitle: 'Overview' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       </Stack>
+      </DataProvider>
     </ThemeContext.Provider>
   );
 }

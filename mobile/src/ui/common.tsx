@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { DEMO_LABEL } from '../mocks';
 import { useTheme } from '../theme';
-import type { DataState } from './data';
+import { type DataState, NEXTDNS_NOTICE, timeAgo } from './data';
+import { useData } from './live';
 
 export function DemoBadge() {
   const t = useTheme();
@@ -31,25 +32,82 @@ export function DemoBadge() {
   );
 }
 
+export function Refresh() {
+  const t = useTheme();
+  const { refreshing, refresh } = useData();
+  return <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={t.colors.muted} colors={[t.colors.accent]} />;
+}
+
+const copy = {
+  'needs-setup': {
+    title: 'Connect NextDNS',
+    body: 'Demo mode is off. Add your NextDNS profile ID and API key in Settings to see your own lookups, or turn demo mode back on.',
+  },
+  empty: {
+    title: 'No lookups yet',
+    body: 'NextDNS has no lookups from the last 24 hours. Check that the NextDNS profile is installed and turned on (iPhone) or that Private DNS is set (Android), use the phone for a minute, then pull down to refresh.',
+  },
+  error: { title: 'Could not load lookups', body: '' },
+};
+
 export function NotReady({ state }: { state: Exclude<DataState, { kind: 'ready' }> }) {
   const t = useTheme();
-  const title = state.kind === 'needs-setup' ? 'Connect NextDNS' : 'Live capture is not connected yet';
-  const body =
-    state.kind === 'needs-setup'
-      ? 'Demo mode is off. Add your NextDNS profile ID and API key in Settings to see your own lookups, or turn demo mode back on.'
-      : 'Your NextDNS details are saved. Reading live lookups comes in the next update. Turn on demo mode in Settings to see an example.';
+  const { refresh } = useData();
+  const scroll = { contentInsetAdjustmentBehavior: 'automatic' as const, style: { backgroundColor: t.colors.bg }, contentContainerStyle: styles.center };
+
+  if (state.kind === 'loading') {
+    return (
+      <ScrollView {...scroll}>
+        <ActivityIndicator color={t.colors.muted} />
+        <Text style={[styles.body, styles.centerText, { color: t.colors.muted }]}>Loading lookups from NextDNS…</Text>
+      </ScrollView>
+    );
+  }
+
+  const { title, body } = copy[state.kind];
+  const live = state.kind !== 'needs-setup';
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: t.colors.bg }} contentContainerStyle={styles.center}>
+    <ScrollView {...scroll} refreshControl={live ? <Refresh /> : undefined}>
       <Text style={[styles.title, { color: t.colors.text, fontFamily: t.fonts.display }]}>{title}</Text>
-      <Text style={[styles.body, { color: t.colors.muted }]}>{body}</Text>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => router.push('/settings')}
-        style={({ pressed }) => [styles.btn, { backgroundColor: t.colors.accent, borderRadius: t.radius, opacity: pressed ? 0.7 : 1 }]}
-      >
-        <Text style={{ color: t.colors.onAccent, fontSize: 16, fontWeight: '600' }}>Open Settings</Text>
-      </Pressable>
+      <Text style={[styles.body, { color: state.kind === 'error' ? t.colors.text : t.colors.muted }]}>
+        {state.kind === 'error' ? state.message : body}
+      </Text>
+      <View style={styles.btns}>
+        {state.kind === 'error' && <Button label="Try again" primary onPress={() => void refresh()} />}
+        <Button label="Open Settings" primary={state.kind !== 'error'} onPress={() => router.push('/settings')} />
+      </View>
+      {live && <Text style={[styles.note, { color: t.colors.muted }]}>{NEXTDNS_NOTICE}</Text>}
     </ScrollView>
+  );
+}
+
+function Button({ label, primary, onPress }: { label: string; primary?: boolean; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.btn,
+        { borderRadius: t.radius, opacity: pressed ? 0.7 : 1, borderColor: t.colors.accent },
+        primary && { backgroundColor: t.colors.accent },
+      ]}
+    >
+      <Text style={{ color: primary ? t.colors.onAccent : t.colors.accent, fontSize: 16, fontWeight: '600' }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** Live-only line on top of the overview: source, window, freshness, and a failed refresh. */
+export function LiveHeader({ updatedAt, error }: { updatedAt: string; error?: string }) {
+  const t = useTheme();
+  return (
+    <View style={styles.live}>
+      <Text style={[styles.liveText, { color: t.colors.muted }]}>
+        {`Live from NextDNS · last 24 hours · updated ${timeAgo(updatedAt)}. NextDNS receives these lookups.`}
+      </Text>
+      {error && <Text style={[styles.liveText, { color: t.colors.text }]}>{`Refresh failed: ${error} Showing the last result.`}</Text>}
+    </View>
   );
 }
 
@@ -58,5 +116,10 @@ const styles = StyleSheet.create({
   center: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 12 },
   title: { fontSize: 22, fontWeight: '700' },
   body: { fontSize: 15, lineHeight: 21 },
-  btn: { alignSelf: 'flex-start', paddingHorizontal: 18, paddingVertical: 11, marginTop: 4 },
+  centerText: { textAlign: 'center' },
+  btns: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4 },
+  btn: { paddingHorizontal: 18, paddingVertical: 11, borderWidth: 1 },
+  note: { fontSize: 13, lineHeight: 18, marginTop: 12 },
+  live: { marginBottom: 14, gap: 4 },
+  liveText: { fontSize: 13, lineHeight: 18 },
 });

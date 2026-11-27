@@ -3,16 +3,16 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { dotColor, useTheme } from '../../theme';
 import type { Summary } from '../../types';
-import { DemoBadge } from '../common';
+import { DemoBadge, LiveHeader, Refresh } from '../common';
 import { categoryLabel, NEXTDNS_NOTICE } from '../data';
 import { Group, Note, Row, SectionHeader } from './list';
 
-export function NativeOverview({ summary, demo }: { summary: Summary; demo: boolean }) {
+export function NativeOverview({ summary, demo, error }: { summary: Summary; demo: boolean; error?: string }) {
   const t = useTheme();
   const c = t.colors;
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: c.bg }} contentContainerStyle={styles.content}>
-      {demo && <View style={styles.badge}><DemoBadge /></View>}
+    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: c.bg }} contentContainerStyle={styles.content} refreshControl={<Refresh />}>
+      {demo ? <View style={styles.badge}><DemoBadge /></View> : <LiveHeader updatedAt={summary.updatedAt} error={error} />}
       <View style={styles.stats}>
         <View style={[styles.stat, { backgroundColor: c.surface }]}>
           <Text style={[styles.statNum, { color: c.text }]}>{summary.trackerRequests}</Text>
