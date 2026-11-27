@@ -1,0 +1,14 @@
+# Progress (unattended terrarium rebuild, branch ui-polish)
+- Done: T1 theme swap (island palette day/night, Auto = phone clock 20-06 night, translucent top bar on Home, slim status pill, type bar + Colors legend hidden).
+- Done: T2 scripts/gen_sprites.py (201 sprites, atlas.json, docs/SPRITES.md, docs/sprites_contact.png), garden/Sprites.kt atlas loader + fallback.
+- Done: T3 native scene (garden/World.kt layout, Scene.kt baked terrain + Bayer sky + parallax + night tint, GardenView 10 fps lifecycle clock). Web module stays in assets, no longer hosted.
+- Done: T4 creatures (garden/Pets.kt data+seeded placement near start view, world 1.6 screens wide), Snoops, poof+sparkle+hop, sleeping zzz, name tags, camera pinch/double-tap/pan+inertia/reset. Base scale = width/320 (about 4 px on this phone) so creatures are readable.
+- Done: T5 quick-info sheet (garden/GardenSheet.kt: peek line + mini stats, creature list with status chips, creature card with growth bar, Snoop list, Shoo away with confirm, Change creature; camera centers the picked creature).
+- Done: T6 polish (8dp grid, 24dp icons, 48dp targets, i pinned right), docs/ui-plan.md, docs/REPORT.md.
+- Done: OpenRouter AI, per-app Reset record, stable My Apps list, glass terrarium v2 (Owlboy-style art, unique creatures, infection, smooth zoom).
+- Done: screen time. Engine: `session` table (DB v3, additive), stats/SessionCollector.kt (UsageStatsManager events -> sessions, 5 s merge, cursor + upsert so re-runs never double count, watched apps only, with or without VPN), call("stats",{fn:"screenTime"|"usageDay"}), demo script writes sim=1 sessions, wipe/reset clear sessions, nothing goes to the cloud AI. UI: garden/ScreenTime.kt, a share bar on the creature card (full width = all watched apps today) that opens a day graph: hourly usage bars, background/on-screen signal lanes with clustered pixel icons, hour zoom with to-the-second sessions, filter chips, detail cards.
+- Done: screen time share is of the whole phone (anonymous '*' timeline, home screen not counted); chat answers screen time of any app (intent screen_time, live from Android for unwatched apps, nothing stored); day graph is a full-screen page with per-kind colors (signal_kinds in packet_types.json), swipe for day/hour, inline details, Back steps out one level.
+- Next: user feedback on the art; hand-test gestures and the sheet (docs/NEEDS_ME.md).
+- Then: T3 native scene, T4 creatures + camera, T5 quick-info sheet, T6 polish + docs/REPORT.md.
+- Blockers: see docs/NEEDS_ME.md.
+- Tools: JAVA_HOME=~/.local/jdk-17, adb=~/Android/Sdk/platform-tools/adb, open a screen: adb shell am start -n app.mycelium/app.mycelium.app.MainActivity --es route <route>.

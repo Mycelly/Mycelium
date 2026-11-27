@@ -1,0 +1,48 @@
+{
+ "id": "preset18",
+ "name": "Cave Slime",
+ "kingdom": "slime",
+ "palette": [
+  "#4A148C",
+  "#AB47BC",
+  "#F3E5F5"
+ ],
+ "shape": {
+  "branches": 4,
+  "curl": 0.4,
+  "cap": false
+ },
+ "stage_names": [
+  "spore",
+  "sprout",
+  "bloom"
+ ],
+ "description": "A slime that grows with every lookup its app makes.",
+ "stages": [
+  {
+   "file": "stage1.png",
+   "frame_w": 32,
+   "frame_h": 24,
+   "frames": 4,
+   "fps": 6
+  },
+  {
+   "file": "stage2.png",
+   "frame_w": 48,
+   "frame_h": 32,
+   "frames": 6,
+   "fps": 8
+  },
+  {
+   "file": "stage3.png",
+   "frame_w": 64,
+   "frame_h": 44,
+   "frames": 6,
+   "fps": 8
+  }
+ ],
+ "tint": {
+  "mode": "multiply"
+ },
+ "note": "Placeholder strips from scripts/make_placeholders.py. Optional \"upgrade\": [{file, frame_w, frame_h, frames, fps}, ...] per stage transition; without it the UI plays its built-in 800 ms transition."
+}

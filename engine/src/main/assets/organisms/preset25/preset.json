@@ -1,0 +1,48 @@
+{
+ "id": "preset25",
+ "name": "Lion's Mane",
+ "kingdom": "mushroom",
+ "palette": [
+  "#BCAAA4",
+  "#EFEBE9",
+  "#FFFFFF"
+ ],
+ "shape": {
+  "branches": 3,
+  "curl": 0.5,
+  "cap": true
+ },
+ "stage_names": [
+  "spore",
+  "sprout",
+  "bloom"
+ ],
+ "description": "A mushroom that grows with every lookup its app makes.",
+ "stages": [
+  {
+   "file": "stage1.png",
+   "frame_w": 32,
+   "frame_h": 32,
+   "frames": 6,
+   "fps": 4
+  },
+  {
+   "file": "stage2.png",
+   "frame_w": 40,
+   "frame_h": 40,
+   "frames": 6,
+   "fps": 4
+  },
+  {
+   "file": "stage3.png",
+   "frame_w": 48,
+   "frame_h": 52,
+   "frames": 6,
+   "fps": 5
+  }
+ ],
+ "tint": {
+  "mode": "multiply"
+ },
+ "note": "Placeholder strips from scripts/make_placeholders.py. Optional \"upgrade\": [{file, frame_w, frame_h, frames, fps}, ...] per stage transition; without it the UI plays its built-in 800 ms transition."
+}

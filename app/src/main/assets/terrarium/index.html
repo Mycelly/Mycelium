@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Terrarium</title>
+  <link rel="stylesheet" href="terrarium.css">
+</head>
+<body>
+  <!-- Replaceable UI: swap this folder, or use the same engine calls from any other UI. Engine data: Feed; words: Host. -->
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <main id="terrarium">
+    <div id="sign" role="status" hidden></div>
+    <div id="grid"></div>
+    <p id="empty" hidden></p>
+  </main>
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <aside id="legend">
+    <button id="legend-toggle" type="button"></button>
+    <ul id="legend-list"></ul>
+  </aside>
+  <div id="dialog" hidden>
+    <div class="backdrop"></div>
+    <div class="box" role="dialog" aria-modal="true">
+      <div class="plate"></div>
+      <div class="row"><canvas class="portrait" aria-hidden="true"></canvas><div class="text"></div></div>
+      <div class="buttons"></div>
+    </div>
+  </div>
+  <p id="error" hidden></p>
+  <script>
+    // Desktop work without a phone: index.html?mock=1 loads a fixture Feed and Host (see feed.mock.js).
+    if (/[?&]mock=1/.test(location.search)) document.write('<script src="feed.mock.js"><\/script>');
+  </script>
+  <script src="terrarium.js"></script>
+</body>
+</html>
