@@ -16,6 +16,12 @@
   - Pull to refresh on Overview, empty and error screens.
   - Live Overview top line: "Live from NextDNS · last 24 hours · updated … NextDNS receives these lookups."
     Full NextDNS notice at the bottom and on empty/error screens. No app names in live data.
+- Task 4: App Privacy Report import (route `report`, `src/ui/ReportScreen.tsx`, `src/ui/report.tsx`).
+  - expo-document-picker -> `new File(uri).text()` -> `importPrivacyReport` -> `summarize`. Kept in memory only.
+  - Shows how to export on iPhone, then apps that contacted trackers (bundle IDs) and companies with app counts.
+    Errors show `e.message`. Demo mode adds "Try sample report" (mockReportContacts, labelled demo).
+  - Reached from Overview ("Per app") and Settings. Styled for A, B (serif sentence) and C (mono summary).
+  - B and C are now selectable in the design switcher (their Overview/Company still use the A layout).
 
 ## In progress
 - Task 2, part 2: layouts for B Report and C Console.
@@ -32,3 +38,7 @@
 - Demo off, real profile ID + key: live counts and the "Live from NextDNS" line. Pull down to refresh.
   Airplane mode + pull: old data stays, "Refresh failed: Could not reach NextDNS…" shows.
 - New/unused profile: "No lookups yet" with setup hints.
+- Import: Overview > Import App Privacy Report. Demo on: Try sample report -> demo label, 4 of 4 apps, 4 companies.
+  Real: iPhone Settings > Privacy & Security > App Privacy Report > Save App Activity, then Choose file.
+  A non-report file shows "This file does not look like an App Privacy Report (.ndjson)."
+  Switch design in Settings (A/B/C) and reopen the screen.

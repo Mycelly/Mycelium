@@ -47,6 +47,11 @@ export function NativeOverview({ summary, demo, error }: { summary: Summary; dem
         </Group>
       )}
       <Note>{NEXTDNS_NOTICE}</Note>
+
+      <SectionHeader>Per app</SectionHeader>
+      <Group>
+        <Row title="Import App Privacy Report" subtitle="iPhone: see which apps contact trackers" chevron onPress={() => router.push('/report')} />
+      </Group>
     </ScrollView>
   );
 }

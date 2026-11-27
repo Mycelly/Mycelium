@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
@@ -6,7 +7,7 @@ import { NEXTDNS_NOTICE } from './data';
 import { Group, Note, Row, SectionHeader } from './native/list';
 import { usePrefs } from './prefs';
 
-const AVAILABLE: DesignId[] = ['native'];
+const AVAILABLE: DesignId[] = ['native', 'report', 'console'];
 
 export function SettingsScreen() {
   const t = useTheme();
@@ -62,6 +63,11 @@ export function SettingsScreen() {
           />
         </Group>
         <Note>Demo mode shows made-up example data. It is labelled on every screen. Turn it off to use your own NextDNS logs.</Note>
+
+        <SectionHeader>App Privacy Report</SectionHeader>
+        <Group>
+          <Row title="Import report" subtitle="Per-app trackers from an iPhone .ndjson file" chevron onPress={() => router.push('/report')} />
+        </Group>
 
         <SectionHeader>NextDNS</SectionHeader>
         <Group>

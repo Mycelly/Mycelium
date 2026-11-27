@@ -5,6 +5,7 @@ import { Text, useColorScheme } from 'react-native';
 import { makeTheme, ThemeContext } from '../theme';
 import { DataProvider } from '../ui/live';
 import { PrefsProvider, usePrefs } from '../ui/prefs';
+import { ReportProvider } from '../ui/report';
 
 function ThemedStack() {
   const { ready, design } = usePrefs();
@@ -19,6 +20,7 @@ function ThemedStack() {
   return (
     <ThemeContext.Provider value={t}>
       <DataProvider>
+      <ReportProvider>
       <StatusBar style={t.dark ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
@@ -45,7 +47,9 @@ function ThemedStack() {
         />
         <Stack.Screen name="company/[name]" options={{ headerLargeTitleEnabled: false, headerBackTitle: 'Overview' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+        <Stack.Screen name="report" options={{ title: 'App Privacy Report', headerLargeTitleEnabled: false }} />
       </Stack>
+      </ReportProvider>
       </DataProvider>
     </ThemeContext.Provider>
   );

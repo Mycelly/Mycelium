@@ -81,7 +81,7 @@ export function NotReady({ state }: { state: Exclude<DataState, { kind: 'ready' 
   );
 }
 
-function Button({ label, primary, onPress }: { label: string; primary?: boolean; onPress: () => void }) {
+export function Button({ label, primary, onPress }: { label: string; primary?: boolean; onPress: () => void }) {
   const t = useTheme();
   return (
     <Pressable
