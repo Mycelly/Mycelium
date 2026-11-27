@@ -12,6 +12,12 @@
   - `summarize(contacts)`: groups tracker contacts by company; category = most frequent; sorted by hits, then name.
     `summarize(mockContacts)` equals `mockSummary` exactly.
   - Checked live through the app code against the real profile, counts match the probe.
+- Task 4: real `importPrivacyReport(text)` (capture/privacyReport.ts).
+  - Uses `networkActivity` rows (domain, bundleID, hits, timeStamp); skips `access` rows and bad lines.
+  - One Contact per hit, `app` = bundle ID (e.g. `com.example.app`, not a display name), timestamps in UTC, newest first.
+  - Throws "This file does not look like an App Privacy Report (.ndjson)." for other files (show `e.message`).
+  - Verified on a real report kept outside the repo (counts only): 332 rows -> 612 contacts, 25 apps, 6 ms.
+  - Fake fixture: mobile/src/capture/fixtures/privacy-report.ndjson.
 
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
@@ -27,11 +33,14 @@
 ## Blocked / needs koiafk
 - Demo mode: `fetchContacts(mockConfig)` still returns `mockContacts` (same object check), so the home screen
   keeps working. Any other config hits NextDNS for real, so screens need a catch + error message.
+- Import screen: pick the .ndjson with expo-document-picker, read it with expo-file-system `File`, pass the text to
+  `importPrivacyReport`. Only this data may show apps.
 - Settings screen should save `{ profileId, apiKey }` in expo-secure-store and say NextDNS receives the lookups.
 
 ## How to test
 - Root `.env`: `NEXTDNS_PROFILE_ID=...`, `NEXTDNS_API_KEY=...` (never commit).
 - `node --test tools/dns-probe/` — matcher tests, fake domains only.
 - `cd mobile; node --import ./src/capture/tests/register.mjs --test src/capture/tests/` — capture tests
-  (Node 22.18+ for TS; no install needed; fake fetch, no network).
+  (Node 22.18+ for TS; no install needed; fake fetch and fake fixture, no network).
+- Privacy report: iPhone Settings > Privacy & Security > App Privacy Report > Save App Activity; keep it outside the repo.
 - `node tools/dns-probe/probe.mjs --since -1h` — summary; `--watch` live; `--save` dumps to ignored `tools/dns-probe/out/`.

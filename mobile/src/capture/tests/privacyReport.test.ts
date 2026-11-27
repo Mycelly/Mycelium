@@ -1,0 +1,39 @@
+// @ts-nocheck -- node:test types need @types/node, which the app does not install.
+// Fake fixture only (fixtures/privacy-report.ndjson). Never put a real report here.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { importPrivacyReport, summarize } from '../index';
+
+const fixture = readFileSync(new URL('../fixtures/privacy-report.ndjson', import.meta.url), 'utf8');
+
+test('parses networkActivity rows, one contact per hit, newest first, UTC timestamps', () => {
+  const c = importPrivacyReport(fixture);
+  assert.deepEqual(c.map((x) => [x.domain, x.app, x.timestamp]), [
+    ['api.weather.example', 'com.example.weather', '2026-11-28T07:30:00.000Z'],
+    ['connect.facebook.net', 'com.example.browser', '2026-11-28T07:15:00.000Z'],
+    ['connect.facebook.net', 'com.example.browser', '2026-11-28T07:15:00.000Z'],
+    ['app-measurement.com', 'com.example.weather', '2026-11-28T06:00:00.000Z'],
+    ['app-measurement.com', 'com.example.weather', '2026-11-28T06:00:00.000Z'],
+    ['app-measurement.com', 'com.example.weather', '2026-11-28T06:00:00.000Z'],
+  ]);
+  assert.deepEqual(c[1], { domain: 'connect.facebook.net', company: 'Meta', category: 'social', timestamp: '2026-11-28T07:15:00.000Z', status: 'default', app: 'com.example.browser' });
+  assert.equal(c[0].company, null);
+  assert.notEqual(c[3], c[4]); // separate objects
+});
+
+test('summary lists apps per company', () => {
+  const s = summarize(importPrivacyReport(fixture), new Date(0));
+  assert.equal(s.totalRequests, 6);
+  assert.equal(s.trackerRequests, 5);
+  assert.deepEqual(s.companies.map((x) => [x.company, x.hits, x.apps]), [['Google', 3, ['com.example.weather']], ['Meta', 2, ['com.example.browser']]]);
+});
+
+test('CRLF and BOM are fine; report with only access rows gives []', () => {
+  assert.equal(importPrivacyReport('﻿' + fixture.replace(/\n/g, '\r\n')).length, 6);
+  assert.deepEqual(importPrivacyReport(fixture.split('\n')[0]), []);
+});
+
+test('non-report text throws a plain message', () => {
+  for (const t of ['', 'hello', '{"a":1}\n[1,2]']) assert.throws(() => importPrivacyReport(t), /does not look like an App Privacy Report/);
+});

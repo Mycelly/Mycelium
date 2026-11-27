@@ -1,0 +1,7 @@
+{"type":"access","accessor":{"identifier":"com.example.weather","identifierType":"bundleID"},"category":"location","identifier":"00000000-0000-0000-0000-000000000001","kind":"intervalBegin","timeStamp":"2026-11-28T09:00:00.000+04:00","accessCount":1}
+{"timeStamp":"2026-11-28T10:00:00.000+04:00","initiatedType":"AppInitiated","context":"","domain":"App-Measurement.com.","contextVerificationType":0,"type":"networkActivity","domainType":2,"firstTimeStamp":"2026-11-28T08:00:00.000+04:00","bundleID":"com.example.weather","domainOwner":"","hits":3,"domainClassification":2}
+{"timeStamp":"2026-11-28T11:30:00.000+04:00","initiatedType":"AppInitiated","context":"","domain":"api.weather.example","contextVerificationType":0,"type":"networkActivity","domainType":2,"firstTimeStamp":"2026-11-28T08:00:00.000+04:00","bundleID":"com.example.weather","domainOwner":"","hits":1,"domainClassification":1}
+{"timeStamp":"2026-11-28T07:15:00.000Z","initiatedType":"NonAppInitiated","context":"news.example","domain":"connect.facebook.net","contextVerificationType":2,"type":"networkActivity","domainType":1,"firstTimeStamp":"2026-11-28T07:00:00.000Z","bundleID":"com.example.browser","domainOwner":"Example Owner","hits":2,"domainClassification":1}
+not json at all
+{"type":"networkActivity","domain":"broken.example","timeStamp":"not a date","bundleID":"com.example.shop","hits":1}
+{"type":"somethingElse","domain":"ignored.example"}

@@ -1,7 +1,8 @@
 // Owner: Luka. Capture API used by the screens.
-import { mockConfig, mockContacts, mockReportContacts } from '../mocks';
+import { mockConfig, mockContacts } from '../mocks';
 import type { CaptureConfig, Contact } from '../types';
 import { fetchNextDnsContacts } from './nextdns';
+import { parsePrivacyReport } from './privacyReport';
 
 export { summarize } from './summarize';
 
@@ -11,8 +12,7 @@ export async function fetchContacts(config: CaptureConfig, since?: string): Prom
   return fetchNextDnsContacts(config, since);
 }
 
-/** Route B: iOS App Privacy Report (.ndjson text). Has app names. STUB until task 4. */
+/** Route B: iOS App Privacy Report (.ndjson text). Has app names (bundle IDs). Throws if not a report. */
 export function importPrivacyReport(text: string): Contact[] {
-  void text;
-  return mockReportContacts;
+  return parsePrivacyReport(text);
 }
