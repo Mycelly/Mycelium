@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mycelium design directions</title>
+<style>
+  :root { --page: #e9e9ec; --ink: #1c1c1e; --muted: #6b6b70; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header.page { max-width: 1100px; margin: 0 auto; padding: 32px 16px 8px; }
+  header.page h1 { margin: 0 0 6px; font-size: 26px; }
+  header.page p { margin: 0; color: var(--muted); max-width: 720px; line-height: 1.5; }
+  section.dir { max-width: 1100px; margin: 0 auto; padding: 28px 16px; border-top: 1px solid #d4d4d8; }
+  section.dir h2 { margin: 0 0 4px; font-size: 20px; }
+  section.dir .why { margin: 0 0 18px; color: var(--muted); max-width: 760px; line-height: 1.5; font-size: 14px; }
+  .phones { display: flex; flex-wrap: wrap; gap: 28px; }
+  .phone { width: 340px; max-width: 100%; height: 700px; border-radius: 40px; overflow: hidden; position: relative;
+    box-shadow: 0 0 0 10px #111, 0 20px 40px rgba(0,0,0,.25); margin: 10px; display: flex; flex-direction: column; }
+  .phone .bar { height: 44px; flex: none; display: flex; justify-content: space-between; align-items: center;
+    padding: 0 26px; font-size: 13px; font-weight: 600; }
+  .phone .scroll { flex: 1; overflow-y: auto; }
+  .cap { font-size: 12px; color: var(--muted); margin: 8px 0 0 10px; }
+
+  /* ---------- A: Native ---------- */
+  .a { background: #f2f2f7; color: #000; }
+  .a .scroll { padding: 0 16px 24px; }
+  .a h1 { font-size: 32px; font-weight: 700; margin: 4px 0 4px; letter-spacing: -.5px; }
+  .a .demo { display: inline-block; font-size: 12px; color: #8a5a00; background: #fff4d6; border-radius: 6px; padding: 3px 8px; margin-bottom: 14px; }
+  .a .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 22px; }
+  .a .stat { background: #fff; border-radius: 12px; padding: 12px 14px; }
+  .a .stat b { display: block; font-size: 26px; font-weight: 700; }
+  .a .stat span { font-size: 13px; color: #6b6b70; }
+  .a .sh { font-size: 13px; color: #6b6b70; text-transform: uppercase; margin: 0 0 6px 14px; letter-spacing: .2px; }
+  .a .group { background: #fff; border-radius: 12px; overflow: hidden; margin-bottom: 22px; }
+  .a .row { display: flex; align-items: center; padding: 11px 14px; border-bottom: 1px solid #e5e5ea; font-size: 16px; }
+  .a .row:last-child { border-bottom: 0; }
+  .a .row .t { flex: 1; min-width: 0; }
+  .a .row .t small { display: block; color: #8e8e93; font-size: 13px; }
+  .a .row .n { color: #8e8e93; margin-right: 8px; }
+  .a .chev { color: #c7c7cc; font-size: 18px; }
+  .a .dot { width: 30px; height: 30px; border-radius: 8px; margin-right: 12px; display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 700; flex: none; }
+  .a .note { font-size: 13px; color: #6b6b70; line-height: 1.45; padding: 0 14px; }
+  .a .back { color: #007aff; font-size: 16px; padding: 4px 0 0; }
+  .a .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; }
+  .a .pill { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #e5f0ff; color: #0055cc; }
+  .a .pill.blk { background: #eee; color: #555; }
+
+  /* ---------- B: Report ---------- */
+  .b { background: #f7f4ee; color: #222; }
+  .b .scroll { padding: 4px 22px 24px; }
+  .b .kicker { font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; color: #7a7266; }
+  .b .demo { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: #9a3b2e; border: 1px solid #d9b3ab; display: inline-block; padding: 3px 7px; margin: 8px 0 14px; }
+  .b .hero { font-family: Georgia, "Times New Roman", serif; font-size: 30px; line-height: 1.15; margin: 6px 0 4px; }
+  .b .hero em { color: #a8402f; font-style: normal; }
+  .b .sub { font-size: 14px; color: #6d665c; line-height: 1.45; margin-bottom: 20px; }
+  .b .big { display: flex; gap: 22px; border-top: 2px solid #222; border-bottom: 1px solid #d8d1c4; padding: 12px 0; margin-bottom: 22px; }
+  .b .big div b { display: block; font-family: Georgia, serif; font-size: 30px; font-weight: 400; }
+  .b .big div span { font-size: 12px; color: #6d665c; }
+  .b h3 { font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; margin: 0 0 10px; color: #7a7266; font-weight: 600; }
+  .b .barrow { display: grid; grid-template-columns: 82px 1fr 24px; align-items: center; gap: 8px; font-size: 14px; margin-bottom: 8px; }
+  .b .track { height: 10px; background: #e7e1d6; }
+  .b .fill { height: 10px; background: #a8402f; }
+  .b .co { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 0; border-bottom: 1px solid #e2dbcf; font-size: 15px; }
+  .b .co span { color: #6d665c; font-size: 13px; }
+  .b .back { font-size: 13px; color: #a8402f; margin-bottom: 6px; }
+  .b .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+  .b .note { font-size: 12px; color: #7a7266; line-height: 1.5; border-left: 2px solid #d8d1c4; padding-left: 10px; margin-top: 20px; }
+
+  /* ---------- C: Console ---------- */
+  .c { background: #0e1116; color: #d7dde5; }
+  .c .bar { color: #d7dde5; }
+  .c .scroll { padding: 2px 16px 24px; }
+  .c .top { display: flex; justify-content: space-between; align-items: center; margin: 6px 0 12px; }
+  .c .top b { font-size: 18px; letter-spacing: .3px; }
+  .c .live { font-size: 11px; color: #e3b341; border: 1px solid #5c4a1a; border-radius: 4px; padding: 2px 6px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .c .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+  .c .tile { background: #161b22; border: 1px solid #262c36; border-radius: 8px; padding: 10px; }
+  .c .tile b { display: block; font-size: 22px; font-family: ui-monospace, Menlo, Consolas, monospace; color: #fff; }
+  .c .tile span { font-size: 11px; color: #8b949e; }
+  .c .tile.hi b { color: #3fd0b5; }
+  .c .lbl { font-size: 11px; color: #8b949e; text-transform: uppercase; letter-spacing: 1px; margin: 0 0 6px; }
+  .c .seg { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin-bottom: 6px; }
+  .c .legend { display: flex; gap: 12px; font-size: 11px; color: #8b949e; margin-bottom: 16px; flex-wrap: wrap; }
+  .c .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
+  .c .log { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; border: 1px solid #262c36; border-radius: 8px; overflow: hidden; }
+  .c .log div { display: grid; grid-template-columns: 38px 1fr auto; gap: 8px; padding: 7px 10px; border-bottom: 1px solid #1d232c; }
+  .c .log div:last-child { border-bottom: 0; }
+  .c .log .ts { color: #6e7681; }
+  .c .log .d { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .c .log .k { color: #3fd0b5; }
+  .c .log .k.none { color: #6e7681; }
+  .c .back { font-size: 13px; color: #3fd0b5; margin: 4px 0 10px; }
+  .c .h2x { display: block; font-size: 24px; font-weight: 700; color: #fff; }
+  .c .tag { font-size: 11px; font-family: ui-monospace, Menlo, Consolas, monospace; color: #3fd0b5; border: 1px solid #1f5c52; border-radius: 4px; padding: 1px 6px; }
+  .c .note { font-size: 11px; color: #8b949e; line-height: 1.5; margin-top: 14px; }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>Mycelium: three design directions</h1>
+  <p>Quick mockups for task 1. Every screen uses the demo data from <code>mobile/src/mocks.ts</code>: 15 lookups,
+    11 to trackers, 7 companies. Each direction shows the Overview and the Company detail (Google). Pick one, or
+    mix parts, and note it in <code>docs/design/README.md</code>.</p>
+</header>
+
+<!-- ================= A ================= -->
+<section class="dir">
+  <h2>A · Native</h2>
+  <p class="why">Looks like an iOS system screen (Settings, Screen Time): grouped lists, system font, one blue accent.
+    Quickest to build with React Native defaults and feels at home on iPhone. Plain, but can look generic.</p>
+  <div class="phones">
+    <div>
+      <div class="phone a">
+        <div class="bar"><span>12:00</span><span>●●● 5G</span></div>
+        <div class="scroll">
+          <h1>Overview</h1>
+          <div class="demo">Demo data: not from your phone</div>
+          <div class="stats">
+            <div class="stat"><b>11</b><span>tracker lookups of 15</span></div>
+            <div class="stat"><b>7</b><span>tracking companies</span></div>
+          </div>
+          <div class="sh">Companies</div>
+          <div class="group">
+            <div class="row"><div class="dot" style="background:#4285f4">G</div><div class="t">Google<small>Analytics · 4 domains</small></div><span class="n">4</span><span class="chev">›</span></div>
+            <div class="row"><div class="dot" style="background:#1877f2">M</div><div class="t">Meta<small>Social · 2 domains</small></div><span class="n">2</span><span class="chev">›</span></div>
+            <div class="row"><div class="dot" style="background:#5e5ce6">A</div><div class="t">Adjust<small>Analytics</small></div><span class="n">1</span><span class="chev">›</span></div>
+            <div class="row"><div class="dot" style="background:#30b0c7">B</div><div class="t">Branch<small>Analytics</small></div><span class="n">1</span><span class="chev">›</span></div>
+            <div class="row"><div class="dot" style="background:#ff9f0a">B</div><div class="t">Braze<small>Analytics</small></div><span class="n">1</span><span class="chev">›</span></div>
+            <div class="row"><div class="dot" style="background:#111">B</div><div class="t">ByteDance<small>Analytics</small></div><span class="n">1</span><span class="chev">›</span></div>
+            <div class="row"><div class="dot" style="background:#7856ff">M</div><div class="t">Mixpanel<small>Analytics</small></div><span class="n">1</span><span class="chev">›</span></div>
+          </div>
+          <p class="note">Your domain lookups go through NextDNS so we can show them here. NextDNS does not tell us which app made each lookup.</p>
+        </div>
+      </div>
+      <div class="cap">Overview</div>
+    </div>
+    <div>
+      <div class="phone a">
+        <div class="bar"><span>12:00</span><span>●●● 5G</span></div>
+        <div class="scroll">
+          <div class="back">‹ Overview</div>
+          <h1>Google</h1>
+          <div class="demo">Demo data: not from your phone</div>
+          <div class="group">
+            <div class="row"><div class="t">Category</div><span class="n">Analytics</span></div>
+            <div class="row"><div class="t">Lookups</div><span class="n">4</span></div>
+            <div class="row"><div class="t">Last seen</div><span class="n">2 min ago</span></div>
+          </div>
+          <div class="sh">Domains</div>
+          <div class="group">
+            <div class="row"><div class="t mono">app-measurement.com</div></div>
+            <div class="row"><div class="t mono">googleads.g.doubleclick.net</div><span class="pill blk">blocked</span></div>
+            <div class="row"><div class="t mono">firebaselogging-pa.googleapis.com</div></div>
+            <div class="row"><div class="t mono">settings.crashlytics.com</div></div>
+          </div>
+          <p class="note">Collects app usage and crash data. Apps include this through Firebase and Google Analytics.</p>
+        </div>
+      </div>
+      <div class="cap">Company detail</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= B ================= -->
+<section class="dir">
+  <h2>B · Report</h2>
+  <p class="why">Reads like a privacy report or a news graphic: one clear sentence, big figures, simple bars, warm paper
+    tone and a single red for trackers. Best for explaining things to non-technical people and for the demo.
+    Needs a bit more custom styling.</p>
+  <div class="phones">
+    <div>
+      <div class="phone b">
+        <div class="bar"><span>12:00</span><span>●●● 5G</span></div>
+        <div class="scroll">
+          <div class="kicker">Mycelium · Today</div>
+          <div class="demo">Demo data: not from your phone</div>
+          <div class="hero"><em>11 of 15</em> lookups from your phone went to trackers.</div>
+          <div class="sub">Seven companies received them. Google got the most.</div>
+          <div class="big">
+            <div><b>15</b><span>lookups</span></div>
+            <div><b>73%</b><span>to trackers</span></div>
+            <div><b>7</b><span>companies</span></div>
+          </div>
+          <h3>By category</h3>
+          <div class="barrow"><span>Analytics</span><div class="track"><div class="fill" style="width:100%"></div></div><span>8</span></div>
+          <div class="barrow"><span>Social</span><div class="track"><div class="fill" style="width:25%"></div></div><span>2</span></div>
+          <div class="barrow"><span>Ads</span><div class="track"><div class="fill" style="width:12.5%"></div></div><span>1</span></div>
+          <h3 style="margin-top:22px">Companies</h3>
+          <div class="co">Google <span>4 lookups ›</span></div>
+          <div class="co">Meta <span>2 lookups ›</span></div>
+          <div class="co">Adjust <span>1 ›</span></div>
+          <div class="co">Branch <span>1 ›</span></div>
+          <div class="co">Braze <span>1 ›</span></div>
+          <div class="note">Your domain lookups pass through NextDNS. It sees the domains, not which app asked.</div>
+        </div>
+      </div>
+      <div class="cap">Overview</div>
+    </div>
+    <div>
+      <div class="phone b">
+        <div class="bar"><span>12:00</span><span>●●● 5G</span></div>
+        <div class="scroll">
+          <div class="back">← All companies</div>
+          <div class="kicker">Analytics</div>
+          <div class="demo">Demo data: not from your phone</div>
+          <div class="hero">Google</div>
+          <div class="sub">Collects app usage and crash data through Firebase and Google Analytics.</div>
+          <div class="big">
+            <div><b>4</b><span>lookups</span></div>
+            <div><b>4</b><span>domains</span></div>
+            <div><b>2m</b><span>last seen</span></div>
+          </div>
+          <h3>Domains contacted</h3>
+          <div class="co mono">app-measurement.com <span>1</span></div>
+          <div class="co mono">googleads.g.doubleclick.net <span>blocked</span></div>
+          <div class="co mono">firebaselogging-pa.googleapis.com <span>1</span></div>
+          <div class="co mono">settings.crashlytics.com <span>1</span></div>
+        </div>
+      </div>
+      <div class="cap">Company detail</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= C ================= -->
+<section class="dir">
+  <h2>C · Console</h2>
+  <p class="why">Dark, dense and technical, like a network monitor. Shows the live list of domains with timestamps.
+    Feels serious and "security tool", fits the reverse-engineering angle. Less friendly for non-technical users.</p>
+  <div class="phones">
+    <div>
+      <div class="phone c">
+        <div class="bar"><span>12:00</span><span>●●● 5G</span></div>
+        <div class="scroll">
+          <div class="top"><b>Mycelium</b><span class="live">DEMO DATA</span></div>
+          <div class="tiles">
+            <div class="tile"><b>15</b><span>lookups</span></div>
+            <div class="tile hi"><b>11</b><span>trackers</span></div>
+            <div class="tile"><b>7</b><span>companies</span></div>
+          </div>
+          <div class="lbl">Tracker categories</div>
+          <div class="seg"><span style="flex:8;background:#3fd0b5"></span><span style="flex:2;background:#58a6ff"></span><span style="flex:1;background:#f0883e"></span></div>
+          <div class="legend"><span><i style="background:#3fd0b5"></i>analytics 8</span><span><i style="background:#58a6ff"></i>social 2</span><span><i style="background:#f0883e"></i>ads 1</span></div>
+          <div class="lbl">Recent lookups</div>
+          <div class="log">
+            <div><span class="ts">-1m</span><span class="d">graph.facebook.com</span><span class="k">Meta</span></div>
+            <div><span class="ts">-2m</span><span class="d">app-measurement.com</span><span class="k">Google</span></div>
+            <div><span class="ts">-3m</span><span class="d">api.weather.com</span><span class="k none">—</span></div>
+            <div><span class="ts">-4m</span><span class="d">googleads.g.doubleclick.net</span><span class="k">Google</span></div>
+            <div><span class="ts">-6m</span><span class="d">firebaselogging-pa.googleapis.com</span><span class="k">Google</span></div>
+            <div><span class="ts">-7m</span><span class="d">api2.branch.io</span><span class="k">Branch</span></div>
+            <div><span class="ts">-9m</span><span class="d">www.apple.com</span><span class="k none">—</span></div>
+            <div><span class="ts">-11m</span><span class="d">sdk.iad-01.braze.com</span><span class="k">Braze</span></div>
+          </div>
+          <div class="note">Source: NextDNS logs. NextDNS receives your domain lookups. No app names.</div>
+        </div>
+      </div>
+      <div class="cap">Overview</div>
+    </div>
+    <div>
+      <div class="phone c">
+        <div class="bar"><span>12:00</span><span>●●● 5G</span></div>
+        <div class="scroll">
+          <div class="back">← back</div>
+          <div class="top"><span class="h2x">Google</span><span class="live">DEMO DATA</span></div>
+          <div style="margin-bottom:14px"><span class="tag">analytics</span></div>
+          <div class="tiles">
+            <div class="tile hi"><b>4</b><span>lookups</span></div>
+            <div class="tile"><b>4</b><span>domains</span></div>
+            <div class="tile"><b>2m</b><span>last seen</span></div>
+          </div>
+          <div class="lbl">Domains</div>
+          <div class="log">
+            <div><span class="ts">-2m</span><span class="d">app-measurement.com</span><span class="k">ok</span></div>
+            <div><span class="ts">-4m</span><span class="d">googleads.g.doubleclick.net</span><span class="k" style="color:#f0883e">blocked</span></div>
+            <div><span class="ts">-6m</span><span class="d">firebaselogging-pa.googleapis.com</span><span class="k">ok</span></div>
+            <div><span class="ts">-23m</span><span class="d">settings.crashlytics.com</span><span class="k">ok</span></div>
+          </div>
+          <div class="note">Usage and crash data via Firebase / Google Analytics SDKs.</div>
+        </div>
+      </div>
+      <div class="cap">Company detail</div>
+    </div>
+  </div>
+</section>
+</body>
+</html>

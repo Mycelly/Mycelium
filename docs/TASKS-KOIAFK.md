@@ -6,6 +6,9 @@ No gamification. Clean, professional, plain language. Label demo data.
 1. [ ] Three professional design directions as quick mockups in docs/design. koiafk picks one.
 2. [ ] Screens on demo data (mobile/src/mocks.ts): overview, company detail, settings (profile ID and API key,
        stored in expo-secure-store), demo mode toggle.
+       Design switcher in Settings with all three (A Native, B Report, C Console), A as default, saved between
+       launches. All designs share the same data and logic. Colors, fonts and spacing live in mobile/src/theme,
+       with separate layout components only where a design really differs.
 3. [ ] Connect Luka's functions (fetchContacts, summarize) with loading, empty and error states.
        Show that NextDNS receives the user's domain lookups. No per-app claims for live data.
 4. [ ] Screen to import the iOS App Privacy Report (.ndjson) via expo-document-picker -> importPrivacyReport.
