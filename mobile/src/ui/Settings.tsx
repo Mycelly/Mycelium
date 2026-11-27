@@ -1,0 +1,134 @@
+import { useState } from 'react';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+
+import { DESIGNS, type DesignId, useTheme } from '../theme';
+import { NEXTDNS_NOTICE } from './data';
+import { Group, Note, Row, SectionHeader } from './native/list';
+import { usePrefs } from './prefs';
+
+const AVAILABLE: DesignId[] = ['native'];
+
+export function SettingsScreen() {
+  const t = useTheme();
+  const c = t.colors;
+  const prefs = usePrefs();
+  const [profileId, setProfileId] = useState(prefs.config?.profileId ?? '');
+  const [apiKey, setApiKey] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const canSave = profileId.trim().length > 0 && (apiKey.trim().length > 0 || !!prefs.config);
+
+  async function save() {
+    setBusy(true);
+    try {
+      await prefs.saveConfig({ profileId: profileId.trim(), apiKey: apiKey.trim() || prefs.config!.apiKey });
+      setApiKey('');
+    } catch {
+      Alert.alert('Could not save', 'The secure store on this phone refused the value. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function remove() {
+    Alert.alert('Remove NextDNS details?', 'The profile ID and API key are deleted from this phone.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => { void prefs.clearConfig(); setProfileId(''); setApiKey(''); } },
+    ]);
+  }
+
+  const input = [styles.input, { color: c.text, fontFamily: t.fonts.mono }];
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+        style={{ backgroundColor: c.bg }}
+        contentContainerStyle={styles.content}
+      >
+        <SectionHeader>Data</SectionHeader>
+        <Group>
+          <Row
+            title="Demo mode"
+            right={
+              <Switch
+                value={prefs.demo}
+                onValueChange={prefs.setDemo}
+                trackColor={{ true: c.accent }}
+                accessibilityLabel="Demo mode"
+              />
+            }
+          />
+        </Group>
+        <Note>Demo mode shows made-up example data. It is labelled on every screen. Turn it off to use your own NextDNS logs.</Note>
+
+        <SectionHeader>NextDNS</SectionHeader>
+        <Group>
+          <View style={styles.field}>
+            <Text style={[styles.label, { color: c.text }]}>Profile ID</Text>
+            <TextInput
+              value={profileId}
+              onChangeText={setProfileId}
+              placeholder="abc123"
+              placeholderTextColor={c.faint}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={input}
+            />
+          </View>
+          <View style={styles.field}>
+            <Text style={[styles.label, { color: c.text }]}>API key</Text>
+            <TextInput
+              value={apiKey}
+              onChangeText={setApiKey}
+              placeholder={prefs.config ? 'Saved. Type to replace' : 'Paste your key'}
+              placeholderTextColor={c.faint}
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry
+              textContentType="password"
+              style={input}
+            />
+          </View>
+          <Pressable accessibilityRole="button" disabled={!canSave || busy} onPress={save}>
+            <Text style={[styles.action, { color: canSave && !busy ? c.accent : c.faint }]}>{busy ? 'Saving…' : 'Save'}</Text>
+          </Pressable>
+          {prefs.config ? (
+            <Pressable accessibilityRole="button" onPress={remove}>
+              <Text style={[styles.action, { color: c.danger }]}>Remove NextDNS details</Text>
+            </Pressable>
+          ) : null}
+        </Group>
+        <Note>{`The key is stored only on this phone, in the secure store. Find both values at my.nextdns.io (Setup and Account). ${NEXTDNS_NOTICE}`}</Note>
+
+        <SectionHeader>Design</SectionHeader>
+        <Group>
+          {DESIGNS.map((d) => {
+            const ok = AVAILABLE.includes(d.id);
+            const selected = prefs.design === d.id;
+            return (
+              <Row
+                key={d.id}
+                title={d.name}
+                subtitle={ok ? d.hint : 'Coming next'}
+                onPress={ok ? () => prefs.setDesign(d.id) : undefined}
+                right={selected ? <Text style={[styles.check, { color: c.accent }]}>✓</Text> : undefined}
+              />
+            );
+          })}
+        </Group>
+        <Note>All designs show the same data. Your choice is saved on this phone.</Note>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { padding: 16, paddingBottom: 40 },
+  field: { paddingHorizontal: 14, paddingVertical: 10 },
+  label: { fontSize: 13, marginBottom: 4 },
+  input: { fontSize: 15, paddingVertical: 4 },
+  action: { fontSize: 16, paddingHorizontal: 14, paddingVertical: 12 },
+  check: { fontSize: 18, fontWeight: '600' },
+});

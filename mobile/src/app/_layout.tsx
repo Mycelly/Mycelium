@@ -1,5 +1,57 @@
-import { Stack } from "expo-router";
+import { Link, Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { Text, useColorScheme } from 'react-native';
+
+import { makeTheme, ThemeContext } from '../theme';
+import { PrefsProvider, usePrefs } from '../ui/prefs';
+
+function ThemedStack() {
+  const { ready, design } = usePrefs();
+  const scheme = useColorScheme();
+  const t = makeTheme(design, scheme === 'dark');
+  if (!ready) return null;
+
+  const c = t.colors;
+  const isNative = t.design === 'native';
+  const titleFont = t.design === 'report' ? t.fonts.display : t.design === 'console' ? t.fonts.mono : undefined;
+
+  return (
+    <ThemeContext.Provider value={t}>
+      <StatusBar style={t.dark ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: c.bg },
+          headerTintColor: c.accent,
+          headerTitleStyle: { color: c.text, fontFamily: titleFont },
+          headerLargeTitleEnabled: isNative,
+          headerLargeStyle: { backgroundColor: c.bg },
+          headerLargeTitleStyle: { color: c.text },
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: c.bg },
+        }}
+      >
+        <Stack.Screen
+          name="index"
+          options={{
+            title: isNative ? 'Overview' : 'Mycelium',
+            headerRight: () => (
+              <Link href="/settings" accessibilityLabel="Settings">
+                <Text style={{ color: c.accent, fontSize: 17, fontFamily: titleFont }}>Settings</Text>
+              </Link>
+            ),
+          }}
+        />
+        <Stack.Screen name="company/[name]" options={{ headerLargeTitleEnabled: false, headerBackTitle: 'Overview' }} />
+        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+      </Stack>
+    </ThemeContext.Provider>
+  );
+}
 
 export default function RootLayout() {
-  return <Stack />;
+  return (
+    <PrefsProvider>
+      <ThemedStack />
+    </PrefsProvider>
+  );
 }

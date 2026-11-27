@@ -1,0 +1,63 @@
+import { router } from 'expo-router';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { dotColor, useTheme } from '../../theme';
+import type { Summary } from '../../types';
+import { DemoBadge } from '../common';
+import { categoryLabel, NEXTDNS_NOTICE } from '../data';
+import { Group, Note, Row, SectionHeader } from './list';
+
+export function NativeOverview({ summary, demo }: { summary: Summary; demo: boolean }) {
+  const t = useTheme();
+  const c = t.colors;
+  return (
+    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: c.bg }} contentContainerStyle={styles.content}>
+      {demo && <View style={styles.badge}><DemoBadge /></View>}
+      <View style={styles.stats}>
+        <View style={[styles.stat, { backgroundColor: c.surface }]}>
+          <Text style={[styles.statNum, { color: c.text }]}>{summary.trackerRequests}</Text>
+          <Text style={[styles.statLbl, { color: c.muted }]}>tracker lookups of {summary.totalRequests}</Text>
+        </View>
+        <View style={[styles.stat, { backgroundColor: c.surface }]}>
+          <Text style={[styles.statNum, { color: c.text }]}>{summary.companies.length}</Text>
+          <Text style={[styles.statLbl, { color: c.muted }]}>tracking companies</Text>
+        </View>
+      </View>
+
+      <SectionHeader>Companies</SectionHeader>
+      {summary.companies.length === 0 ? (
+        <Group><Row title="No trackers seen yet" /></Group>
+      ) : (
+        <Group>
+          {summary.companies.map((co) => (
+            <Row
+              key={co.company}
+              title={co.company}
+              subtitle={`${categoryLabel(co.category)}${co.domains.length > 1 ? ` · ${co.domains.length} domains` : ''}`}
+              value={String(co.hits)}
+              chevron
+              left={
+                <View style={[styles.dot, { backgroundColor: dotColor(co.company) }]}>
+                  <Text style={styles.dotText}>{co.company[0]}</Text>
+                </View>
+              }
+              onPress={() => router.push({ pathname: '/company/[name]', params: { name: co.company } })}
+            />
+          ))}
+        </Group>
+      )}
+      <Note>{NEXTDNS_NOTICE}</Note>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { padding: 16, paddingBottom: 32 },
+  badge: { marginBottom: 14 },
+  stats: { flexDirection: 'row', gap: 10, marginBottom: 22 },
+  stat: { flex: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12 },
+  statNum: { fontSize: 28, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  statLbl: { fontSize: 13, marginTop: 2 },
+  dot: { width: 30, height: 30, borderRadius: 8, marginRight: 12, alignItems: 'center', justifyContent: 'center' },
+  dotText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+});

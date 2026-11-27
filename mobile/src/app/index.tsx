@@ -1,31 +1,9 @@
-import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { NotReady } from '../ui/common';
+import { useData } from '../ui/data';
+import { NativeOverview } from '../ui/native/Overview';
 
-import { fetchContacts, summarize } from '../capture';
-import { DEMO_LABEL, mockConfig } from '../mocks';
-import type { Summary } from '../types';
-
-export default function Index() {
-  const [summary, setSummary] = useState<Summary | null>(null);
-
-  useEffect(() => {
-    fetchContacts(mockConfig).then((c) => setSummary(summarize(c)));
-  }, []);
-
-  return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Mycelium</Text>
-      <Text>{DEMO_LABEL}</Text>
-      {summary && (
-        <Text>
-          {summary.trackerRequests} of {summary.totalRequests} lookups went to {summary.companies.length} tracker companies.
-        </Text>
-      )}
-    </View>
-  );
+export default function Overview() {
+  const data = useData();
+  if (data.kind !== 'ready') return <NotReady state={data} />;
+  return <NativeOverview summary={data.summary} demo={data.demo} />;
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 },
-  title: { fontSize: 24, fontWeight: '600' },
-});
