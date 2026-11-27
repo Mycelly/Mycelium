@@ -5,7 +5,8 @@ import { Button, DemoBadge } from './common';
 import { categoryLabel } from './data';
 import { Group, Note, Row, SectionHeader } from './native/list';
 import { usePrefs } from './prefs';
-import { byApp, dateRange, type Report, useReport } from './report';
+import { appName } from './apps';
+import { byApp, dateRange, type Report, useReport } from './privacyReport';
 
 const STEPS = [
   'On the iPhone open Settings > Privacy & Security > App Privacy Report and turn it on. Use your phone for a day or more.',
@@ -96,9 +97,18 @@ function Results({ report }: { report: Report }) {
         <Group><Row title="No known trackers in this report" /></Group>
       ) : (
         <Group>
-          {trackerApps.map((a) => (
-            <Row key={a.app} title={a.app} mono subtitle={a.companies.join(', ')} value={String(a.trackerHits)} />
-          ))}
+          {trackerApps.map((a) => {
+            const name = appName(a.app);
+            return (
+              <Row
+                key={a.app}
+                title={name ?? a.app}
+                mono={!name || mono}
+                subtitle={name ? `${a.app}\n${a.companies.join(', ')}` : a.companies.join(', ')}
+                value={String(a.trackerHits)}
+              />
+            );
+          })}
         </Group>
       )}
       {quiet > 0 && <Note>{`${quiet} other ${quiet === 1 ? 'app' : 'apps'} contacted no known trackers.`}</Note>}
@@ -117,7 +127,7 @@ function Results({ report }: { report: Report }) {
               />
             ))}
           </Group>
-          <Note>Numbers are lookups. Apps are shown by their bundle ID, for example com.burbn.instagram is Instagram.</Note>
+          <Note>Numbers are lookups. Well-known apps are named; others show their bundle ID.</Note>
         </>
       )}
     </>

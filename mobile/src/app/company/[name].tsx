@@ -4,7 +4,9 @@ import { Text, View } from 'react-native';
 import { useTheme } from '../../theme';
 import { NotReady } from '../../ui/common';
 import { useData } from '../../ui/live';
+import { ConsoleCompany } from '../../ui/console/Company';
 import { NativeCompany } from '../../ui/native/Company';
+import { ReportCompany } from '../../ui/report/Company';
 
 export default function CompanyScreen() {
   const { name } = useLocalSearchParams<{ name: string }>();
@@ -21,10 +23,11 @@ export default function CompanyScreen() {
       </View>
     );
   }
+  const Layout = t.design === 'report' ? ReportCompany : t.design === 'console' ? ConsoleCompany : NativeCompany;
   return (
     <>
-      <Stack.Screen options={{ title: company.company }} />
-      <NativeCompany company={company} contacts={data.contacts} demo={data.demo} />
+      <Stack.Screen options={{ title: t.design === 'native' ? company.company : '' }} />
+      <Layout company={company} contacts={data.contacts} demo={data.demo} />
     </>
   );
 }

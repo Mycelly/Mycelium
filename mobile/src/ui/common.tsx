@@ -66,9 +66,12 @@ export function NotReady({ state }: { state: Exclude<DataState, { kind: 'ready' 
 
   const { title, body } = copy[state.kind];
   const live = state.kind !== 'needs-setup';
+  const titleFont = t.design === 'console' ? t.fonts.mono : t.fonts.display;
   return (
     <ScrollView {...scroll} refreshControl={live ? <Refresh /> : undefined}>
-      <Text style={[styles.title, { color: t.colors.text, fontFamily: t.fonts.display }]}>{title}</Text>
+      <Text style={[styles.title, { color: t.colors.text, fontFamily: titleFont, fontWeight: t.design === 'report' ? '400' : '700' }]}>
+        {t.design === 'console' ? `> ${title.toLowerCase()}` : title}
+      </Text>
       <Text style={[styles.body, { color: state.kind === 'error' ? t.colors.text : t.colors.muted }]}>
         {state.kind === 'error' ? state.message : body}
       </Text>

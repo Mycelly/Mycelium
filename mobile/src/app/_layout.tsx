@@ -5,7 +5,7 @@ import { Text, useColorScheme } from 'react-native';
 import { makeTheme, ThemeContext } from '../theme';
 import { DataProvider } from '../ui/live';
 import { PrefsProvider, usePrefs } from '../ui/prefs';
-import { ReportProvider } from '../ui/report';
+import { ReportProvider } from '../ui/privacyReport';
 
 function ThemedStack() {
   const { ready, design } = usePrefs();

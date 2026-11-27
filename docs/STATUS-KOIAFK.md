@@ -21,10 +21,17 @@
   - Shows how to export on iPhone, then apps that contacted trackers (bundle IDs) and companies with app counts.
     Errors show `e.message`. Demo mode adds "Try sample report" (mockReportContacts, labelled demo).
   - Reached from Overview ("Per app") and Settings. Styled for A, B (serif sentence) and C (mono summary).
-  - B and C are now selectable in the design switcher (their Overview/Company still use the A layout).
+  - B and C are now selectable in the design switcher.
+- Task 2, part 2: real B (Report) and C (Console) layouts for Overview and Company, as in directions.html.
+  - `src/ui/report/` (serif hero sentence, figures, category bars, company lines) and `src/ui/console/`
+    (tiles, category segments + legend, companies log, last 30 lookups log, domain log with ok/blocked).
+  - Routes pick the layout by design. Loading/empty/error/needs-setup use the shared `NotReady` (mono in C);
+    live data shows `LiveHeader` (incl. failed refresh) in all three. Pull to refresh in all three.
+  - Report screen: readable names for ~45 well-known bundle IDs (`src/ui/apps.ts`), ID underneath, else the ID.
+  - Renamed `src/ui/report.tsx` -> `src/ui/privacyReport.tsx` (clash with the `report/` folder).
 
 ## In progress
-- Task 2, part 2: layouts for B Report and C Console.
+- Nothing. Next: task 5 (distribution research).
 
 ## Blocked / needs Luka
 - `trackers.json is in sync with the engine copy` test fails on Windows (`core.autocrlf=true` gives one copy CRLF).
@@ -42,3 +49,8 @@
   Real: iPhone Settings > Privacy & Security > App Privacy Report > Save App Activity, then Choose file.
   A non-report file shows "This file does not look like an App Privacy Report (.ndjson)."
   Switch design in Settings (A/B/C) and reopen the screen.
+  Sample report: Instagram / TikTok show the name with the bundle ID underneath; com.example.* shows the ID.
+- B: "11 of 15 lookups from your phone went to trackers", 73%, bars Analytics 8 / Social 2 / Ads 1 (by each lookup's category). Tap Google:
+  4 lookups, 4 domains, doubleclick "blocked".
+- C: tiles 15 / 11 / 7, colored category bar, companies log, recent lookups. Tap a tracker row -> company log.
+- B and C with demo off: no details / wrong key / airplane refresh show the same states as A.

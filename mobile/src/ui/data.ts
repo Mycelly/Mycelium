@@ -18,9 +18,10 @@ export function domainRows(company: CompanySummary, contacts: Contact[]): Domain
   });
 }
 
-export function byCategory(companies: CompanySummary[]): { category: string; hits: number }[] {
+/** Tracker lookups grouped by each lookup's own category. */
+export function byCategory(contacts: Contact[]): { category: string; hits: number }[] {
   const m = new Map<string, number>();
-  for (const c of companies) m.set(c.category, (m.get(c.category) ?? 0) + c.hits);
+  for (const c of contacts) if (c.company && c.category) m.set(c.category, (m.get(c.category) ?? 0) + 1);
   return [...m].map(([category, hits]) => ({ category, hits })).sort((a, b) => b.hits - a.hits);
 }
 
