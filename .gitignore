@@ -1,0 +1,17 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+shots/
+.env
+.env*
+*.ndjson
+!**/fixtures/*.ndjson
+dns-logs/
+tools/**/out/
+mobile/.expo/
+mobile/dist/
+node_modules/
+.claude/settings.local.json

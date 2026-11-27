@@ -1,0 +1,79 @@
+# Mycelium — project rules
+
+## GIT RULE (read first)
+- Claude never runs git commit, git push, git merge or gh repo create, and never adds itself as author or co-author.
+- Before a task: `git pull --rebase --autostash`, then read the other person's STATUS file.
+- At each checkpoint: update your own STATUS file, say what changed and how to test it, then print:
+  `git add <own files>`, `git commit -m "..."`, `git pull --rebase --autostash`, `git push`. Wait for "pushed".
+
+## Team and deadline
+- koiafk: Windows, Xiaomi 15T (Android). Luka (LukaPh16): Ubuntu, iPhone.
+- Deadline: Sun Nov 29 2026, 15:00 Tbilisi (UTC+4).
+- Short replies. Ask before installing or deleting. Never ask for keys in chat.
+  Check current docs (https://docs.expo.dev/versions/v58.0.0/, https://nextdns.github.io/api) instead of guessing.
+
+## Product
+Mycelium shows people which domains and trackers their phone contacts. The Android app (Kotlin, local VPN,
+per app) existed before the event and works. Organizers want tracker capture on Apple, a rebuild for Apple and
+Samsung, and more professional UI design options. Reverse engineering is approved by the organizers.
+Priorities: 1) runs on our iPhone, 2) works on other iPhones, 3) professional UI.
+
+## UI rule
+New work has no gamification: no terrarium, pets or creatures. Clean, professional, plain language.
+Keep the old Android code (app/, engine/) as it is.
+
+## Stack (mobile/)
+- Expo SDK 58, Expo Router, TypeScript strict. Routes in mobile/src/app, other code in mobile/src.
+- Must run in Expo Go on iPhone and Android: no custom native modules, no dev builds.
+- Install only with `npx expo install <pkg>` (ask first). No Mac, no paid Apple account, no budget.
+- expo-file-system: use the new `File` / `Directory` / `Paths` API, not `expo-file-system/legacy`.
+- Check: `cd mobile; npx tsc --noEmit; npx expo export --platform ios`. Run: `npx expo start`, scan in Expo Go.
+
+## Capture
+An iOS Network Extension cannot be signed with a free Apple ID. Do not port the VPN.
+- Route A (untested): encrypted DNS through NextDNS.
+  iPhone: profile from apple.nextdns.io. Android: Private DNS `<profileID>.dns.nextdns.io`.
+  `GET https://api.nextdns.io/profiles/:profile/logs`, header `X-Api-Key`. Free up to 300k queries/month. No app names.
+- Route B: import the iOS App Privacy Report `.ndjson` (domains per app).
+- Tracker matching: `engine/src/main/assets/trackers.json` (`{domain: {company, category}}`), same logic as
+  `engine/.../classify/Trackers.kt`: lowercase, trim trailing dot, walk suffixes (a.b.x.com, b.x.com, x.com, com),
+  first hit wins. Tracker categories: ads, analytics, fingerprinting, social.
+
+## Honesty
+- No per-app claims for live capture (NextDNS has no app names). Only Route B data may show apps.
+- Label demo data everywhere it is shown.
+- Tell the user in the app that NextDNS receives their domain lookups.
+
+## Secrets (public repo)
+- The API key is typed into the app and kept in expo-secure-store. Tools read a gitignored `.env`.
+- Never commit keys, DNS logs or report files. Fake fixtures go in `**/fixtures/*.ndjson`.
+
+## Shared contract
+mobile/src/types.ts: Contact, CompanySummary, Summary, CaptureConfig. mobile/src/mocks.ts: demo data.
+Capture functions (Luka, mobile/src/capture):
+- `fetchContacts(config, since?): Promise<Contact[]>`
+- `summarize(contacts): Summary`
+- `importPrivacyReport(text): Contact[]`
+
+## Ownership
+- koiafk: mobile/src/app (routes), mobile/src/ui, mobile/src/theme, docs/design, docs/STATUS-KOIAFK.md.
+- Luka: mobile/src/capture, tools/, app/ and engine/ (Android), docs/STATUS-LUKA.md.
+- Shared, ask the human first: types.ts, mocks.ts, package.json, CLAUDE.md, README.md.
+- Tasks: docs/TASKS-KOIAFK.md, docs/TASKS-LUKA.md.
+
+## How to work
+- Never skip a failing step: read the error, fix the cause, re-run. No stubbing to pass, no deleting tests.
+  After 5 failed attempts on the same error: stop, print the error, what you tried, your best guess.
+- Do only the current task. One clear file beats three abstract ones. No long comments.
+- End every task with a short summary: done, verified, not verified, next risk.
+
+## Old Android app (app/, engine/) — facts to respect
+- Build: JDK 17, Android SDK 36: `./gradlew :engine:testDebugUnitTest :app:assembleDebug`. Only install if building it.
+- Kotlin, minSdk 30, compileSdk/targetSdk 36. :engine = all logic, :app = debug UI. API in docs/api.md.
+- Local VPN, DNS-only: sees DNS lookups and tripwire SYNs, not HTTPS contents.
+- Only addAllowedApplication (never mixed with addDisallowedApplication). allowFamily(AF_INET6) is required.
+- getConnectionOwnerUid works only for traffic inside our tunnel (API 29+).
+- Strict Private DNS, hardcoded IPs and app-level DoH bypass the VPN. Document, do not work around.
+  So the VPN and Route A (NextDNS Private DNS) cannot be used at the same time on Android.
+- Data stays on device; the only optional network calls are the user-keyed AI call and opt-in Open-Meteo weather.
+- Xiaomi HyperOS: no battery restrictions, autostart on, or the VPN is killed in the background.

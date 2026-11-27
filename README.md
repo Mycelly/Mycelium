@@ -1,9 +1,31 @@
 # Mycelium
 
-**Your data is kept and processed on your device.** Mycelium shows which apps on your phone contact which domains
-and trackers. Capture, classification, stats, anomalies and the chatbot all run on the phone; logs never leave it.
-There is no account, no analytics and no server of ours. The only optional network call is an AI analysis you start
-yourself, with your own API key, and it sends only the facts you were shown and approved first.
+The Android app was built before Hack Days Georgia 2026 by LukaPh16.
+
+## Who built what
+
+- **Before the event:** the Android app (`app/`, `engine/`: Kotlin, local VPN, per app), by LukaPh16.
+- **At Hack Days Georgia 2026** (`mobile/`, Expo app for iPhone and Android):
+  - **koiafk:** app screens, UI and design directions (`mobile/src/app`, `mobile/src/ui`, `mobile/src/theme`, `docs/design`).
+  - **Luka (LukaPh16):** capture (NextDNS logs, App Privacy Report import, tracker matching) in `mobile/src/capture`,
+    `tools/`, and the Android/Samsung checks.
+- Task lists: [docs/TASKS-KOIAFK.md](docs/TASKS-KOIAFK.md), [docs/TASKS-LUKA.md](docs/TASKS-LUKA.md).
+
+Mycelium shows which domains and trackers your phone contacts. No account, no analytics, no server of ours.
+
+## Where your data goes
+
+**Android app (works):**
+- On device: capture (local VPN, per app), tracker matching, stats, anomalies, template chatbot. Logs stay in a local database.
+- Sent elsewhere: DNS lookups of watched apps are forwarded to the network's DNS server (1.1.1.1 if none),
+  as they would be without Mycelium. Optional, only when you ask: AI analysis with your own key (OpenRouter or
+  Anthropic), sending only the facts you were shown first. Optional, off by default: location rounded to ~11 km
+  to Open-Meteo for the weather.
+
+**iPhone app (`mobile/`, in progress):**
+- Sent elsewhere: with live capture, all your phone's DNS lookups go to NextDNS (a third-party service), which keeps
+  the log. The app reads that log from the NextDNS API with your API key. NextDNS does not see which app made a lookup.
+- On device: the API key (secure storage), tracker matching and stats. An imported App Privacy Report is read on the phone.
 
 ## Build
 
@@ -31,10 +53,11 @@ Tabs: Status, Live (events), Terrarium (organisms), Garden, Stats, Tools (SQL, e
 ## Your own AI key (optional)
 
 Chat answers come from on-device templates by default (works offline, no key). For cloud answers:
-Chat → **Key** → paste your Anthropic API key → Save. The key is encrypted with the Android Keystore and never
+Chat → **Key** → paste your OpenRouter (default) or Anthropic API key → Save. The key is encrypted with the Android Keystore and never
 stored in the database, logs or exports. Then turn on **Ask AI**: each question first shows the exact payload in
 "This will be sent to the AI provider"; nothing is sent until you tap **Send**. Without a key, offline, or on any
-error, you get the on-device answer. Default model `claude-opus-5-5` (`call("ai_settings", {"model": ...})`).
+error, you get the on-device answer. Default models: `openrouter/auto` (OpenRouter), `claude-opus-5-5` (Anthropic);
+change with `call("ai_settings", {"provider": "openrouter|anthropic", "model": ...})`.
 
 ## Phone setup
 
