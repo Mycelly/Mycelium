@@ -15,7 +15,8 @@ const config: CaptureConfig = { profileId: 'abc123', apiKey: 'test-secret-key-12
 test('trackers.json is in sync with the engine copy', () => {
   const engine = readFileSync(new URL('../../../../engine/src/main/assets/trackers.json', import.meta.url), 'utf8');
   const local = readFileSync(new URL('../trackers.json', import.meta.url), 'utf8');
-  assert.equal(local, engine, 'run: cp engine/src/main/assets/trackers.json mobile/src/capture/trackers.json');
+  // Compare parsed JSON so CRLF checkouts (Windows autocrlf) still pass.
+  assert.deepEqual(JSON.parse(local), JSON.parse(engine), 'run: cp engine/src/main/assets/trackers.json mobile/src/capture/trackers.json');
 });
 
 test('suffixes and matching follow Trackers.kt', () => {

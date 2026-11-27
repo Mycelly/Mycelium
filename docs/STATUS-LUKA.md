@@ -19,6 +19,8 @@
   - Verified on a real report kept outside the repo (counts only): 332 rows -> 612 contacts, 25 apps, 6 ms.
   - Fake fixture: mobile/src/capture/fixtures/privacy-report.ndjson.
 
+- Fixed for koiafk: trackers.json sync test compares parsed JSON, so CRLF checkouts on Windows pass.
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.
@@ -28,14 +30,11 @@
 - `limit` 10..1000, paginate with `meta.pagination.cursor`; `from` accepts ISO or `-1h`.
 
 ## In progress
-- Next: task 3 (full app on iPhone in Expo Go) once koiafk has the settings/key screen.
+- Task 3: full app on the iPhone in Expo Go (koiafk's live data is in).
 
 ## Blocked / needs koiafk
-- Demo mode: `fetchContacts(mockConfig)` still returns `mockContacts` (same object check), so the home screen
-  keeps working. Any other config hits NextDNS for real, so screens need a catch + error message.
 - Import screen: pick the .ndjson with expo-document-picker, read it with expo-file-system `File`, pass the text to
   `importPrivacyReport`. Only this data may show apps.
-- Settings screen should save `{ profileId, apiKey }` in expo-secure-store and say NextDNS receives the lookups.
 
 ## How to test
 - Root `.env`: `NEXTDNS_PROFILE_ID=...`, `NEXTDNS_API_KEY=...` (never commit).
