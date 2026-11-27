@@ -1,0 +1,18 @@
+// Lets `node --test` load the app's TS the way Metro does: extensionless imports and JSON imports.
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+
+registerHooks({
+  resolve(specifier, context, next) {
+    if (!specifier.startsWith('.') || /\.\w+$/.test(specifier)) return next(specifier, context);
+    for (const ext of ['.ts', '.tsx', '/index.ts']) {
+      try { return next(specifier + ext, context); } catch {}
+    }
+    return next(specifier, context);
+  },
+  load(url, context, next) {
+    if (url.endsWith('.json')) return { format: 'module', source: `export default ${readFileSync(new URL(url), 'utf8')};`, shortCircuit: true };
+    if (url.endsWith('.ts')) return next(url, { ...context, format: 'module-typescript' });
+    return next(url, context);
+  },
+});

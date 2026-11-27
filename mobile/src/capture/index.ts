@@ -1,20 +1,17 @@
-// Owner: Luka. STUBS: return demo data until the real implementations land.
-import { mockContacts, mockReportContacts, mockSummary } from '../mocks';
-import type { CaptureConfig, Contact, Summary } from '../types';
+// Owner: Luka. Capture API used by the screens.
+import { mockConfig, mockContacts, mockReportContacts } from '../mocks';
+import type { CaptureConfig, Contact } from '../types';
+import { fetchNextDnsContacts } from './nextdns';
 
-/** Route A: NextDNS logs (GET https://api.nextdns.io/profiles/:profile/logs, header X-Api-Key). No app names. */
+export { summarize } from './summarize';
+
+/** Route A: NextDNS logs, newest first. No app names. Passing `mockConfig` returns demo data (label it). */
 export async function fetchContacts(config: CaptureConfig, since?: string): Promise<Contact[]> {
-  void config; void since;
-  return mockContacts;
+  if (config === mockConfig) return mockContacts;
+  return fetchNextDnsContacts(config, since);
 }
 
-/** Group contacts by tracker company (matching as in engine Trackers.kt). */
-export function summarize(contacts: Contact[]): Summary {
-  void contacts;
-  return mockSummary;
-}
-
-/** Route B: iOS App Privacy Report (.ndjson text). Has app names. */
+/** Route B: iOS App Privacy Report (.ndjson text). Has app names. STUB until task 4. */
 export function importPrivacyReport(text: string): Contact[] {
   void text;
   return mockReportContacts;

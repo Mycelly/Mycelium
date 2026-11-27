@@ -5,8 +5,15 @@
   compares default vs `raw=1`, optional `--watch` and `--save` (only into git-ignored `out/`). Never prints the key.
 - Route A confirmed on a real iPhone: NextDNS profile from apple.nextdns.io, all lookups arrive as
   DNS-over-HTTPS with the device name set. Trackers from our list show up.
+- Task 2: real `fetchContacts` and `summarize` in mobile/src/capture (contract unchanged).
+  - `fetchContacts(config, since = '-24h')`: NextDNS default mode, newest first, up to 10 pages x 1000.
+    Classifies with `capture/trackers.json` (copy of the engine list; a test fails if they drift).
+    Errors are plain-language `Error`s and never contain the key (show `e.message` to the user).
+  - `summarize(contacts)`: groups tracker contacts by company; category = most frequent; sorted by hits, then name.
+    `summarize(mockContacts)` equals `mockSummary` exactly.
+  - Checked live through the app code against the real profile, counts match the probe.
 
-## Findings for the app (task 2)
+## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.
 - `raw=1` roughly doubles entries (A + AAAA + HTTPS + PTR for the same names) but adds almost no new domains.
@@ -15,12 +22,16 @@
 - `limit` 10..1000, paginate with `meta.pagination.cursor`; `from` accepts ISO or `-1h`.
 
 ## In progress
-- Task 2: fetchContacts / summarize in mobile/src/capture.
+- Next: task 3 (full app on iPhone in Expo Go) once koiafk has the settings/key screen.
 
 ## Blocked / needs koiafk
-- Nothing.
+- Demo mode: `fetchContacts(mockConfig)` still returns `mockContacts` (same object check), so the home screen
+  keeps working. Any other config hits NextDNS for real, so screens need a catch + error message.
+- Settings screen should save `{ profileId, apiKey }` in expo-secure-store and say NextDNS receives the lookups.
 
 ## How to test
 - Root `.env`: `NEXTDNS_PROFILE_ID=...`, `NEXTDNS_API_KEY=...` (never commit).
 - `node --test tools/dns-probe/` — matcher tests, fake domains only.
+- `cd mobile; node --import ./src/capture/tests/register.mjs --test src/capture/tests/` — capture tests
+  (Node 22.18+ for TS; no install needed; fake fetch, no network).
 - `node tools/dns-probe/probe.mjs --since -1h` — summary; `--watch` live; `--save` dumps to ignored `tools/dns-probe/out/`.
