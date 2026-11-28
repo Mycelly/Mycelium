@@ -5,13 +5,14 @@ iPhone looks up and which ones belong to tracking companies (Google, Meta, …).
 
 ## Try it (2 minutes, iPhone + Safari)
 
-1. Open **https://mycelium-dns.mycelium-server.workers.dev** in Safari, read "Before you start", tap
-   **I understand, create my ID**.
-2. **Download profile** > Allow > Settings > **Profile Downloaded** > Install.
-3. Back in Safari: **Show my lookups**. Use any app for a minute: "X of Y lookups went to trackers" and the companies
-   appear and update every 10 s.
-4. **Block (optional):** tap a company > **Block** on a domain, or **Block all trackers**. Applies to new
-   connections in about 30 s; if a page still loads, turn mobile data or Airplane Mode off and on.
+1. Open **https://mycelium-dns.mycelium-server.workers.dev** in Safari and tap **Start**. That creates your ID
+   and downloads the profile in one tap (if Safari shows nothing, tap **Download profile**).
+2. **Allow** > Close > Settings > **Profile Downloaded** > Install.
+3. Back in Safari the results open by themselves after the first lookup (the page checks every 5 s and on return):
+   tracker lookups of the last 24 h, then the companies with first and last time, updated every 10 s.
+4. **Block (optional):** **Block** on a domain in a company card, or **Block all trackers** ("Something broke?
+   Unblock all" undoes it). Applies to new connections in about 30 s; if a page still loads, turn mobile data or
+   Airplane Mode off and on.
 5. **Stop:** Settings > General > VPN & Device Management > Mycelium DNS > Remove Profile.
 
 The iPhone app (Expo Go, ask us for the QR code) does the same with one "Start monitoring" button, a Live screen,
@@ -136,9 +137,12 @@ Mycelium shows which domains and trackers your phone contacts. No account and no
 - Stop: remove the profile in Settings > General > VPN & Device Management.
 
 **Website (`server/public/`, served by the same Worker):** the same Mycelium server capture as above, from
-Safari without the app, including hotspot devices' lookups (see above). The secret is kept in Safari's storage on
-the phone and only sent in the `Authorization` header, to read your lookups and change your block list.
-The website can block: per domain (tap a company), or **Block all trackers** (tracker domains seen in the last
+Safari without the app, including hotspot devices' lookups (see above). The secret (called "recovery key" on the page)
+is kept in Safari's storage on the phone and only sent in the `Authorization` header, to read your lookups and change
+your block list, never in a URL. **Add to Home Screen** works (manifest, own icon, opens without Safari's bars), but
+iOS gives a Home Screen web app its own storage, separate from Safari: copy the recovery key under Privacy and
+settings, then paste it in the Home Screen app ("Have a recovery key?").
+The website can block: per domain (in each company card), or **Block all trackers** (tracker domains seen in the last
 24 h that are not blocked yet, up to the 500-domain list limit; it says how many fit and which failed).
 **Unblock all** empties the list. The list is stored on the server as described above.
 **Forget on this browser** removes the block list from the server first; if that fails it says so and keeps the

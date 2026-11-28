@@ -28,9 +28,14 @@ Cloudflare Worker (free plan) + D1. DNS-over-HTTPS forwarder that keeps (id, sec
   working. Unblock: same 5 s + up to 10 s for the cached blocked answer.
 - Not covered: a CNAME from an unblocked name to a blocked one (the answer is passed on as is).
 
-`/` is the website (`public/`, Workers static assets: free, not counted in the request limit). Design A.
-Create ID (secret in Safari `localStorage`, only ever sent in the `Authorization` header), install the profile,
-live dashboard (10 s, paused in background), blocking through `/blocks` (per domain with a confirm; Block all
+`/` is the website (`public/`, Workers static assets: free, not counted in the request limit). Soft design
+(`mobile/src/theme/soft.ts` colours, light + dark, Dynamic Type). Start = `POST /new` + profile download in one tap,
+install screen checks `/logs?limit=1` every 5 s and on return and opens the results on the first lookup; the secret
+("recovery key") is in Safari `localStorage`, only ever sent in the `Authorization` header. Results: tracker
+lookups + hourly chart, Block all trackers, company cards (first/last time, domains, Block), folded latest lookups,
+App Privacy Report, privacy and settings. Add to Home Screen: `manifest.webmanifest`, icons from
+`node tools/make-icons.mjs`; the Home Screen app has its own storage, so the key is pasted there.
+Live dashboard (10 s, paused in background), blocking through `/blocks` (per domain with a confirm; Block all
 trackers = tracker domains of the last 24 h not blocked yet, cut to the room left of 500, 4 calls at a time,
 stops on 409 list full or 401 and reports done / failed / not sent; Unblock all; Forget removes the list first
 and keeps the ID if that fails), App Privacy Report import read in the browser. `public/lib.js`
