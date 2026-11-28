@@ -59,22 +59,43 @@ The Android app was built before Hack Days Georgia 2026 by koiafk and LukaPh16, 
 
 - **Before the event:** the Android app (`app/`, `engine/`: Kotlin, local VPN, per app), by koiafk and LukaPh16,
   about half each. koiafk had no GitHub account then, so their work does not appear under their name in that history.
-- **At Hack Days Georgia 2026** (`mobile/`, Expo app for iPhone and Android):
-  - **Until Nov 28:**
-    - **koiafk:** app screens, UI and design directions (`mobile/src/app`, `mobile/src/ui`, `mobile/src/theme`,
-      `docs/design`): three designs, live data states, App Privacy Report import screen, Live screen, guided setup.
-    - **Luka (LukaPh16):** capture (NextDNS logs, App Privacy Report import, tracker matching) in `mobile/src/capture`,
-      and `tools/dns-probe`.
-  - **From Nov 28 (roles swapped):**
-    - **koiafk:** capture and backend (`mobile/src/capture`, `server/`, `tools/`, `app/`, `engine/`,
-      `mobile/src/ui/SetupScreen.tsx`), and the Android/Samsung checks.
-      Built the Mycelium DNS capturer that replaces the NextDNS setup on iPhone: the Cloudflare Worker and
-      database server (`server/`), its deployment, the iPhone DNS profile, reading it in the app
-      (`mobile/src/capture/server.ts`) and the new guided setup screen. Tested on Luka's iPhone together with Luka.
-      Built the Mycelium website (`server/public/`): create ID, install the profile, live trackers, blocking
-      (per domain, Block all trackers, Unblock all), and App Privacy Report import in the browser.
+- **At Hack Days Georgia 2026** (Nov 28-29; `mobile/` Expo app, `server/`, website). From git history:
+  - **Before the role swap (early Nov 28):**
+    - **koiafk:** the shared Expo base (SDK 58 app, types, demo data, task and status docs) and the first app
+      screens: three design directions, live NextDNS data with loading/empty/error states, the App Privacy Report
+      import screen, the Live screen (polling, catch-up, backoff) and the guided NextDNS setup. Most of these
+      screens were later replaced by Luka's Soft and Pixel designs.
+    - **Luka (LukaPh16):** capture: NextDNS logs (`fetchContacts`, `summarize`), App Privacy Report import and
+      tracker matching in `mobile/src/capture`, with tests; `tools/dns-probe`; confirmed NextDNS capture on a real
+      iPhone.
+  - **After the role swap (Nov 28):**
+    - **koiafk:** capture and backend (`mobile/src/capture`, `server/`, `tools/`, `mobile/src/ui/SetupScreen.tsx`).
+      - Mycelium DNS server: Cloudflare Worker + D1 (DNS-over-HTTPS, lookups kept 24 h), the iPhone DNS profile,
+        deployment, `tools/server-smoke.mjs`, and reading it in the app (`capture/server.ts`, NextDNS kept as fallback).
+      - Setup screen: Start monitoring in one tap, other devices with their own profile (`capture/devices.ts`).
+      - Blocking, server and capture side: block list per ID (blocked answers, 500 limit, never blocks its own
+        host, keeps answering if the database fails), `canBlock` / `fetchBlocked` / `blockDomain` / `unblockDomain`
+        for the Mycelium server and NextDNS, and Reset ID / Remove device emptying that device's list first.
+      - Faster blocking: tracker answers cached at most 10 s, block list re-read every 5 s with a last-good copy.
+      - The install page (`/install/<id>`) that the app opens and shares.
+      - Website (`server/public/`): create ID, install the profile, live trackers, App Privacy Report import in
+        the browser, and blocking (per domain, Block all trackers, Unblock all, Forget removes the block list first).
+      - Privacy texts, README, `docs/DEMO.md`; Expo Go publishing settings (expo-updates, app name, runtime).
+      - Server capture and the website were tested on Luka's iPhone together with Luka; blocking from the app was
+        tested there too. Website blocking is not tested on an iPhone yet. The Android/Samsung check is assigned
+        to koiafk and not done yet.
     - **Luka (LukaPh16):** app screens, UI and design (`mobile/src/app`, the rest of `mobile/src/ui`,
       `mobile/src/theme`, `docs/design`).
+      - Tabs Home / Live / Apps / Settings; the Soft design (tokens, cards, hero with 24 h chart, iOS sizes, glass
+        tab bar, light/dark, Appearance setting, large text and VoiceOver work, themed loading screen).
+      - The Pixel design: assets from the Android app's art (`docs/design/pixel_assets.py`), island scene,
+        animation, pan and zoom.
+      - The app's blocking UI: "needs blocking" logic and hook (`ui/blockingView.ts`, `ui/blocking.tsx`), wired to
+        koiafk's capture API, Block with confirm / Undo in Soft and Pixel.
+      - Source-aware texts, Live that starts by itself and catches up on return, Home refresh on return, device
+        list in Settings.
+      - Linked the Expo project for publishing; `docs/design/DEMO.md` (demo script, second-iPhone checklist),
+        `docs/RESEARCH-LUKA.md`; tested the app on Luka's iPhone (live data, App Privacy Report import).
 - Task lists: [docs/TASKS-KOIAFK.md](docs/TASKS-KOIAFK.md), [docs/TASKS-LUKA.md](docs/TASKS-LUKA.md).
 
 Mycelium shows which domains and trackers your phone contacts. No account and no analytics. Live capture on iPhone uses our own small DNS server (`server/`), described below.
