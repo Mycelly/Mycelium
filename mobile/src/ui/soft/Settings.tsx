@@ -62,6 +62,7 @@ export function SoftSettings() {
           {DESIGNS.filter((d) => d.ready).map((d) => (
             <ListRow key={d.id} title={d.name} subtitle={d.hint} right={prefs.design === d.id ? check : null} selected={prefs.design === d.id} onPress={() => prefs.setDesign(d.id)} />
           ))}
+          {__DEV__ ? <ListRow key="pixel" title="Pixel preview" subtitle="Work in progress, dev builds only" chevron onPress={() => router.push('/pixel-preview')} /> : null}
         </ListCard>
 
         <SectionHeader title="Demo mode" />

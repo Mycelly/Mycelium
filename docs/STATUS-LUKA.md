@@ -98,6 +98,17 @@
     memoized, so a block or refresh no longer re-renders every screen. Live keeps 200 rows and draws 50.
   - Reduce Motion: already covered (entrance, list layout, press scale, chart growth); nothing changed.
 
+- Pixel foundation (step 7), still hidden from the design switcher (Pixel stays paused in CLAUDE.md):
+  - `docs/design/pixel_assets.py` copies only what Pixel needs from the Android assets into `mobile/assets/pixel/`
+    (sky, room, terrain, glass, 8 decor, 3 snoops = parasites, 8 creatures x 2 sizes, recoloured; Pixelify Sans + OFL
+    licence; 668 KB). Every PNG at 1x/@2x/@3x with nearest-neighbour, because RN cannot scale crisply: the scene draws
+    1 art pixel = 1 pt (320 x 600 pt). Also writes `ui/pixel/atlas.ts` (sizes, slots) and `sources.ts` (requires).
+  - `ui/pixel/`: `Sprite` (one frame of a strip, whole-point positions), `font.ts` (`usePixelFont`, expo-font),
+    `scene.ts` (pure, tested: This phone island for live data with up to 6 parasites; one island per app from an
+    imported report, up to 3 each; slots spaced so creatures do not overlap; extra apps counted), `Scene.tsx` (still),
+    `Preview.tsx` + route `/pixel-preview`, opened from Settings > Design > "Pixel preview" in dev only (`__DEV__`).
+  - No animation yet.
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.
@@ -118,6 +129,9 @@
 - Nothing else new. Storage keys in ui/prefs.tsx stay `nextdnsProfileId` / `nextdnsApiKey` (renaming loses saved logins).
 
 ## How to test
+- Pixel preview (`npx expo start` only): Settings > Design > Pixel preview. Demo on: "This phone" island with 6
+  parasites, demo label. Apps tab > Try sample report, reopen: 4 app islands. Pixels crisp, no blur; Pixelify font.
+  Re-generate assets: `python3 docs/design/pixel_assets.py` (needs Pillow).
 - Soft polish: iPhone Settings > Accessibility > Display & Text Size > Larger Text, max slider: Home, Live, Apps,
   Settings, Company stay readable, nothing cut off. VoiceOver on: swipe through Home and a Company; Block reads
   "Block <domain>". Reduce Motion on: no slide-ins or press scaling. Dark mode: all four tabs + Company.
