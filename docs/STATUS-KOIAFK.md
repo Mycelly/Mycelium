@@ -276,6 +276,19 @@
     after the last allowed one). Company cards: status pill removed.
   - Tracker list (engine, app, website): app-analytics-services.com = Google, analytics (187 entries).
 
+- android-clean redesign, Step 1 "Network" (Nov 28, CI build only, not run on a phone yet):
+  - Dark-only Soft violet theme (Theme.kt), Reduce Motion = Android "Remove animations".
+  - Hero card: tracker lookups (24 h) + hourly sparkline (engine `timeline`), lookups / companies / blocked, Start/Stop.
+  - Live map (NetworkMap.kt, one Canvas): This phone in the centre, top 8 apps (real icons) on the inner ring,
+    top 10 tracker companies outside, placed near the apps that contact them. Glowing threads, width = lookups.
+    Blocked (company rule, everywhere or for that app) = red, cut in the middle. Guessed/unknown apps = dashed ring.
+    Every live engine dns/tripwire event sends a pulse phone -> app -> company (blocked: stops red at the cut).
+    Threads grow in on first load; tap dims everything not connected.
+  - Tap app / company / phone -> bottom sheet with details. Company: Block/Unblock everywhere. App: per company
+    Block everywhere, and "Block in this app" only when >= 90 % of its lookups are uid-attributed.
+  - "Needs blocking" list (top 6 unblocked companies, Block). Usage access card when missing.
+  - Live data only (sim=0, last 24 h). Help (Private DNS etc.) and Block all / Unblock all return in Step 2 Settings.
+
 ## In progress
 - Not verified yet: the new website on an iPhone (Start downloads the profile in one tap? results open alone?
   Add to Home Screen + paste key), not deployed. Faster blocking and the install page on the iPhone (server deployed, app not republished);
