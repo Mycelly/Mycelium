@@ -142,6 +142,7 @@
 - S1: Native, Report (B) and Console (C) deleted (ui/native, ui/report, ui/console, LiveScreen, ReportScreen,
   Settings). DesignId = 'soft' | 'pixel'; any other saved design is reset to Soft on start (prefs). confirmBlock moved
   to ui/blocking.tsx. Company detail uses the Soft layout in both designs. Tabs: Soft or Pixel bar only.
+  CLAUDE.md: Native and B/C lines removed.
 
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},

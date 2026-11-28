@@ -24,7 +24,6 @@ Designs, same data and screens, chosen in Settings. Bottom tab bar: Home, Live, 
   shadows, one dark hero card per screen (key number + thin line chart, real data only), round icon buttons, pills
   (red = needs blocking, green = blocked). Floating dark pill tab bar with text labels. One accent colour.
   Dot-matrix texture only as a subtle accent.
-- Native: grouped lists in the iOS Settings style (former design A). Hidden from the switcher, code kept.
 - Pixel: pixel-art skin with the Android demo's assets (mobile/assets/pixel, from docs/design/pixel_assets.py).
   Home = island scene: one "This phone" island for live data, app islands only from an imported report,
   parasites = tracker companies. Live/Apps/Settings in pixel font and borders, docked pixel tab bar.
@@ -34,7 +33,6 @@ Words: "This phone", "lookups", "tracker lookups", "companies", "monitoring".
 All designs: iPhone feel (native stack, large titles, swipe-back, safe areas, light + dark). Quiet Reanimated
 motion on the UI thread that respects Reduce Motion. Plain language. Demo data labelled. Notice of who receives
 the lookups. A shared "needs blocking" indicator with a Block action. Never fake a block.
-Old B (Report) and C (Console) are hidden from the switcher and stay in the repo until removal is approved.
 Keep the old Android code (app/, engine/) as it is.
 
 ## Stack (mobile/)
