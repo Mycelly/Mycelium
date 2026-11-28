@@ -1,11 +1,18 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { type CaptureSource, captureSource, fetchContacts, summarize } from '../capture';
 import { mockContacts, mockSummary } from '../mocks';
-import type { DataState } from './data';
+import { type DataState, shouldReload } from './data';
 import { usePrefs } from './prefs';
 
-interface Data { state: DataState; refreshing: boolean; refresh: () => Promise<void> }
+interface Data {
+  state: DataState;
+  refreshing: boolean;
+  refresh: () => Promise<void>;
+  /** Quiet reload (no spinner, old data stays) if the last load is 30 s old or more. Live data only. */
+  reloadIfStale: () => void;
+}
 
 const DataContext = createContext<Data | null>(null);
 
@@ -30,11 +37,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<DataState>({ kind: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
   const run = useRef(0);
+  const lastLoad = useRef<number | null>(null);
   const last = useRef<DataState>(state);
   last.current = state;
 
   const load = useCallback(async () => {
     const id = ++run.current;
+    lastLoad.current = Date.now();
     if (demo) return setState({ kind: 'ready', demo: true, summary: mockSummary, contacts: mockContacts });
     if (!config) return setState({ kind: 'needs-setup' });
     try {
@@ -62,6 +71,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
   }, [load]);
 
-  const value = useMemo(() => ({ state, refreshing, refresh }), [state, refreshing, refresh]);
+  const reloadIfStale = useCallback(() => {
+    if (config && shouldReload(lastLoad.current, Date.now(), demo)) void load();
+  }, [config, demo, load]);
+
+  // Back from another app: Home may be stale (e.g. Live saw new lookups). No timer polling.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') reloadIfStale(); });
+    return () => sub.remove();
+  }, [reloadIfStale]);
+
+  const value = useMemo(() => ({ state, refreshing, refresh, reloadIfStale }), [state, refreshing, refresh, reloadIfStale]);
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }

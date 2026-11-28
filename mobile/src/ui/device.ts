@@ -1,8 +1,10 @@
 // Which device's lookups the app is showing, in plain words ("This phone", "MacBook", ...).
-import { useEffect, useState } from 'react';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert } from 'react-native';
 
 import { isMyceliumConfig } from '../capture';
-import { deviceForConfig, onDevicesChanged, THIS_PHONE } from '../capture/devices';
+import { deviceConfig, deviceForConfig, onDevicesChanged, THIS_PHONE } from '../capture/devices';
 import { usePrefs } from './prefs';
 
 export interface ShownDevice {
@@ -33,4 +35,20 @@ export function useShownDevice(): ShownDevice {
   if (demo) return { name: 'Demo data', self: false };
   if (config && !isMyceliumConfig(config)) return { name: 'NextDNS profile', self: false };
   return found ?? { name: THIS_PHONE, self: true };
+}
+
+/** Show a device's lookups (like "View this phone" in Setup): save its config, demo off, go to Home. */
+export function useViewDevice(): (id: string) => Promise<void> {
+  const prefs = usePrefs();
+  return useCallback(async (id: string) => {
+    const config = await deviceConfig(id);
+    if (config && !prefs.demo && prefs.config?.profileId === config.profileId) return router.navigate('/'); // already shown
+    if (!config) {
+      Alert.alert('Could not open this device', 'Its ID is no longer on this phone. Open Manage devices to add it again.');
+      return;
+    }
+    await prefs.saveConfig(config);
+    prefs.setDemo(false);
+    router.navigate('/');
+  }, [prefs]);
 }

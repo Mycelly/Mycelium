@@ -29,7 +29,7 @@ function blockApiFor(src: CaptureSource | null, config: CaptureConfig | null): {
 /** Asks before blocking: iOS action sheet, Android alert. */
 export function confirmBlock(domain: string, company: string, onConfirm: () => void) {
   const title = `Block ${domain}?`;
-  const message = `This may break apps from ${company} that need this domain. You can undo it here.`;
+  const message = `Applies to new connections in about 30 seconds. This may break apps from ${company} that need this domain. You can undo it here.`;
   if (Platform.OS === 'ios') {
     ActionSheetIOS.showActionSheetWithOptions(
       { title, message, options: ['Block', 'Cancel'], destructiveButtonIndex: 0, cancelButtonIndex: 1 },
@@ -41,7 +41,7 @@ export function confirmBlock(domain: string, company: string, onConfirm: () => v
 }
 
 /** Shown after a block: DNS caches mean it is not instant. */
-export const BLOCK_NOTE = 'Blocked for new lookups within a minute. Apps that already connected may keep working until they reconnect.';
+export const BLOCK_NOTE = 'Applies to new connections in about 30 seconds. An app that is already connected may need to be closed and reopened.';
 
 export interface Blocking extends BlockingView {
   available: boolean;

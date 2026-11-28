@@ -7,6 +7,7 @@ import { type Device, listDevices, onDevicesChanged, THIS_PHONE } from '../../ca
 import { useTheme } from '../../theme';
 import { DesignPicker } from '../DesignPicker';
 import { noticeFor } from '../data';
+import { useViewDevice } from '../device';
 import { useNextDnsForm } from '../nextdnsForm';
 import { APPEARANCES, usePrefs } from '../prefs';
 import { Card } from './Card';
@@ -30,6 +31,7 @@ export function SoftSettings() {
   const c = t.colors;
   const prefs = usePrefs();
   const devices = useDevices();
+  const viewDevice = useViewDevice();
   const form = useNextDnsForm();
   const shownId = prefs.config?.profileId.trim();
   const check = <SymbolView name="checkmark" size={16} tintColor={c.accent} weight="semibold" fallback={<Text style={{ color: c.accent, fontSize: 16 }}>✓</Text>} />;
@@ -52,9 +54,11 @@ export function SoftSettings() {
                 glyph="▯"
                 right={!prefs.demo && d.id === shownId ? check : null}
                 selected={!prefs.demo && d.id === shownId}
+                onPress={() => void viewDevice(d.id)}
               />
             ))
           )}
+          <ListRow key="manage" title="Manage devices" subtitle="Add, rename or remove devices" icon="slider.horizontal.3" glyph="≡" chevron onPress={() => router.push('/setup')} />
         </ListCard>
         <SoftButton label="Start monitoring or add a device" icon="plus" primary onPress={() => router.push('/setup')} />
 

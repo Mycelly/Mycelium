@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -38,7 +38,8 @@ export function PixelHome() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const { clock, still } = usePixelClock();
-  const { state, refreshing, refresh } = useData();
+  const { state, refreshing, refresh, reloadIfStale } = useData();
+  useFocusEffect(useCallback(() => reloadIfStale(), [reloadIfStale]));
   const { demo: demoMode } = usePrefs();
   const src = useSource();
   const { state: report } = useReport();

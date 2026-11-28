@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Switch, Text, Te
 
 import { type Device, listDevices, onDevicesChanged, THIS_PHONE } from '../../capture/devices';
 import { noticeFor } from '../data';
+import { useViewDevice } from '../device';
 import { DesignPicker } from '../DesignPicker';
 import { useNextDnsForm } from '../nextdnsForm';
 import { APPEARANCES, usePrefs } from '../prefs';
@@ -26,6 +27,7 @@ export function PixelSettings() {
   const { t, c, k, text } = usePix();
   const prefs = usePrefs();
   const devices = useDevices();
+  const viewDevice = useViewDevice();
   const form = useNextDnsForm();
   const shownId = prefs.config?.profileId.trim();
   const input = [text(15), styles.input, { fontFamily: t.fonts.mono, backgroundColor: c.bg, borderColor: k.border, borderWidth: k.bw }];
@@ -45,9 +47,11 @@ export function PixelSettings() {
                 subtitle={!prefs.demo && d.id === shownId ? 'Shown on Home and Live' : d.self ? 'This phone' : 'Other device'}
                 icon={d.self ? 'iphone' : 'laptopcomputer'}
                 selected={!prefs.demo && d.id === shownId}
+                onPress={() => void viewDevice(d.id)}
               />
             ))
           )}
+          <PixRow key="manage" title="Manage devices" subtitle="Add, rename or remove devices" icon="slider.horizontal.3" onPress={() => router.push('/setup')} />
         </PixList>
         <PixButton label="Start monitoring or add a device" primary onPress={() => router.push('/setup')} />
 

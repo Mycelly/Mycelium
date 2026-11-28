@@ -80,3 +80,10 @@ export function greeting(d = new Date()): string {
   const h = d.getHours();
   return h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening';
 }
+
+/** Quiet reload on focus / foreground: only live data, only if the last load started at least `minMs` ago. */
+export const RELOAD_MIN_MS = 30_000;
+export function shouldReload(lastLoadMs: number | null, nowMs: number, demo: boolean, minMs = RELOAD_MIN_MS): boolean {
+  if (demo) return false;
+  return lastLoadMs === null || nowMs - lastLoadMs >= minMs;
+}

@@ -163,6 +163,15 @@
 - Appearance setting (Soft + Pixel Settings): Same as iPhone / Light / Dark, saved in secure store (`appearance`),
   applied with `Appearance.setColorScheme` so switches, alerts and the status bar follow too.
 
+- iPhone fixes (Nov 28, Soft + Pixel):
+  - Home was stale (0 tracker lookups while Live showed 6): `reloadIfStale` in DataProvider reloads quietly (old data
+    stays, no spinner) when Home gains focus and when the app returns to the foreground, at most once per 30 s
+    (`shouldReload` in ui/data.ts, tested). No timer polling; demo unchanged.
+  - Live rows: green "Blocked" pill when a lookup's status is blocked.
+  - Settings > Devices: tapping a device shows its lookups (`useViewDevice` in ui/device.ts: deviceConfig, saveConfig,
+    demo off, go Home; the shown device just goes Home). New "Manage devices" row opens Setup.
+  - Block texts (confirm sheet + note): new connections in about 30 seconds; a connected app may need closing and reopening.
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.

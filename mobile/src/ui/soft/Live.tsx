@@ -104,7 +104,10 @@ function LookupRow({ c }: { c: Contact }) {
         <Text numberOfLines={1} style={[styles.domain, { color: tracker ? t.colors.text : t.colors.muted, fontFamily: t.fonts.mono, fontWeight: tracker ? '600' : '400' }]}>
           {c.domain}
         </Text>
-        {tracker ? <Pill label={c.company!} tone="danger" /> : null}
+        <View style={styles.pills}>
+          {tracker ? <Pill label={c.company!} tone="danger" /> : null}
+          {c.status === 'blocked' ? <Pill label="Blocked" tone="good" /> : null}
+        </View>
       </View>
     </View>
   );
@@ -125,5 +128,6 @@ const styles = StyleSheet.create({
   rowLarge: { flexDirection: 'column', gap: 4 },
   time: { fontSize: 13, marginTop: 2 },
   rowText: { flex: 1, minWidth: 0, gap: 4 },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   domain: { fontSize: 13 },
 });

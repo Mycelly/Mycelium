@@ -1,6 +1,6 @@
 import { type SFSymbol, SymbolView } from 'expo-symbols';
-import { router } from 'expo-router';
-import { useMemo } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useMemo } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { sourceName } from '../../capture';
@@ -43,7 +43,8 @@ export function DeviceLine({ status, tone }: { status: string; tone: Tone }) {
 }
 
 export function SoftHome() {
-  const { state } = useData();
+  const { state, reloadIfStale } = useData();
+  useFocusEffect(useCallback(() => reloadIfStale(), [reloadIfStale]));
   const { demo } = usePrefs();
   const status: [string, Tone] =
     state.kind === 'needs-setup' ? ['Not set up', 'neutral']

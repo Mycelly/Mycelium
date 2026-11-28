@@ -84,7 +84,10 @@ function LookupRow({ c: r, large }: { c: Contact; large: boolean }) {
       <Text style={text(12, c.faint)}>{clock(r.timestamp)}</Text>
       <View style={styles.rowText}>
         <Text numberOfLines={1} style={{ fontFamily: t.fonts.mono, fontSize: 13, color: tracker ? c.text : c.muted, fontWeight: tracker ? '600' : '400' }}>{r.domain}</Text>
-        {tracker ? <PixPill label={r.company!} tone="danger" /> : null}
+        <View style={styles.pills}>
+          {tracker ? <PixPill label={r.company!} tone="danger" /> : null}
+          {r.status === 'blocked' ? <PixPill label="Blocked" tone="good" /> : null}
+        </View>
       </View>
     </View>
   );
@@ -96,4 +99,5 @@ const styles = StyleSheet.create({
   col: { flexDirection: 'column' },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 14, paddingVertical: 8, minHeight: 48 },
   rowText: { flex: 1, minWidth: 0, gap: 4 },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
 });
