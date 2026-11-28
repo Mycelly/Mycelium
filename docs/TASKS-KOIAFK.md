@@ -26,6 +26,12 @@ Secrets in a gitignored .env. Never commit keys, DNS logs or real report files.
        Say plainly: own profile = own list; hotspot devices without one are mixed in. Mac steps from Apple's docs,
        marked untested.
 
+6. [x] Tracker blocking (code done, not deployed). capture/index.ts: canBlock, fetchBlocked, blockDomain,
+       unblockDomain for the Mycelium server and NextDNS (errors never contain a key/secret). Server: block list per
+       ID (secret only), blocked answer for the domain and its subdomains, correct for A, AAAA, HTTPS. Fail open if
+       the check or D1 fails; never block the server's own domain; low delay and D1 reads. Blocked lookups have
+       status blocked without breaking the database or older apps. README privacy text. Deploy only with OK.
+
 ## Before the swap (koiafk owned UI: mobile/src/app, mobile/src/ui, mobile/src/theme, docs/design)
 No gamification. Clean, professional, plain language. Label demo data.
 

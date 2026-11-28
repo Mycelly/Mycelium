@@ -139,6 +139,27 @@
   and Reset as small links. Other devices lists only added devices (tap one: View / Share link / Remove).
   "This phone" is the only name. Route `/setup` unchanged.
 
+- Task 6 (code done, tested locally, NOT deployed): tracker blocking.
+  - App (`capture/index.ts`): `canBlock(source)`, `fetchBlocked(config)`, `blockDomain(config, domain)`,
+    `unblockDomain(config, domain)`. Mycelium server and NextDNS (`/denylist`: GET, POST `{id, active}`, DELETE;
+    re-adding an existing or inactive entry is fine). Demo config throws "Demo data: nothing can be blocked."
+    Errors are plain and never contain the key/secret (tested).
+  - Server: table `blocks` (id, domain), `GET/POST /blocks`, `DELETE /blocks/<domain>`, secret only, max 500.
+    Blocked domain + subdomains: A 0.0.0.0, AAAA ::, HTTPS/other types no records, TTL 60 s.
+    Block check runs in parallel with the upstream fetch, list cached 30 s per isolate, waits max 250 ms; D1 down or
+    slow -> normal answer. Own host (and parents like workers.dev) never blocked, adding it is refused.
+  - `lookups.blocked` column (migration `server/migrations/0001_blocking.sql`); `/logs` entries get
+    `status: 'default' | 'blocked'`. Older apps already read `status`, the website ignores it.
+  - Apply time (Mycelium): at once in the isolate that took the change, elsewhere within 30 s, plus the phone's
+    DNS cache (earlier real answer until its TTL; open connections keep working). Unblock: 30 s + up to 60 s.
+    NextDNS: its own propagation (not documented) + the same phone cache.
+  - D1 reads: one list read per id per isolate per 30 s (rows = list size), e.g. 20 domains ~ 60k/day of 5M.
+  - Tests: server 13 (A/AAAA/HTTPS answers, subdomains, secret, own domain, D1 down and hanging, 1 read per
+    window, migration from the old schema, blocked-in-same-second), capture 31, UI 6, probe 6, tsc, expo export ios.
+    Local `wrangler dev` on an old-schema D1 + migration, real upstream: google-analytics.com blocked for A/AAAA/HTTPS
+    (~8 ms), example.com answered, unblock restored the real answer, /logs status blocked.
+  - Not covered: CNAME to a blocked domain; the website shows no blocking.
+
 ## In progress
 - Task 5: test Start monitoring and Add a device on the iPhone; Mac untested.
 - Luka publishes with EAS Update (steps below), then we test it on the iPhone without the laptop.
@@ -159,6 +180,13 @@
   remove the old "Mycelium DNS · xxxx", then Setup > Start monitoring.
 
 ## Blocked / needs Luka
+- Blocking is ready to wire in `blockApiFor` (ui/blocking.tsx), once the server is deployed:
+  `import { blockDomain, canBlock, fetchBlocked, unblockDomain } from '../capture'`;
+  `if (canBlock(src) && config) return { api: { fetchBlocked: () => fetchBlocked(config), block: (d) => blockDomain(config, d), unblock: (d) => unblockDomain(config, d) }, reason: '' }`.
+  Show `e.message` on errors. A domain covers its subdomains, so match blocked lookups by suffix
+  (or use `Contact.status === 'blocked'`, now set by both sources). Suggested text after Block: "Blocked for new
+  lookups within a minute. Apps that already connected may keep working until they reconnect."
+  Note: blocking a domain the app itself needs (e.g. the NextDNS API) is possible; only our server's own domain is protected.
 - Done by Luka: source-aware texts (`captureNotice`), Settings no longer reuses the Mycelium secret for NextDNS.
 - Device tabs (task 5), using `../capture/devices`:
   `const list = await listDevices()` (this phone first, `self: true`), `deviceConfig(id)` -> pass to
