@@ -107,7 +107,14 @@
     `scene.ts` (pure, tested: This phone island for live data with up to 6 parasites; one island per app from an
     imported report, up to 3 each; slots spaced so creatures do not overlap; extra apps counted), `Scene.tsx` (still),
     `Preview.tsx` + route `/pixel-preview`, opened from Settings > Design > "Pixel preview" in dev only (`__DEV__`).
-  - No animation yet.
+  - Step 8 (alive): one UI-thread clock (`ui/pixel/motion.ts`, `useFrameCallback`, 12 fps steps, 48 s seamless loop,
+    stops off-screen and with Reduce Motion). Creatures play their frames and bob 1 px with their parasites;
+    parasites orbit (whole pixels); decor animates. The terrain islands are one background image, so they stay put.
+    Pan + pinch (1-3x, snaps to whole steps on release) + double-tap zoom (RNGH `Gesture`, already installed).
+    Parasites that need blocking get a red "!" and blocked ones fade away (shared `useBlocking`, live sources only).
+    Tap a parasite (or its chip in the list) -> pixel company card: category, needs-blocking line, domains with
+    Block (confirm sheet) / Undo, cache note, Details -> company screen. Report-only companies say there is
+    nothing to block. Still dev-only (Settings > Design > Pixel preview).
 
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
@@ -132,6 +139,9 @@
 - Pixel preview (`npx expo start` only): Settings > Design > Pixel preview. Demo on: "This phone" island with 6
   parasites, demo label. Apps tab > Try sample report, reopen: 4 app islands. Pixels crisp, no blur; Pixelify font.
   Re-generate assets: `python3 docs/design/pixel_assets.py` (needs Pillow).
+  Step 8: creatures blink/bob, parasites circle. Pinch, drag, double-tap; releasing snaps to 1x/2x/3x. Live source:
+  red "!" parasites; tap one > Block > confirm -> it fades away; Undo brings it back. Reduce Motion on: scene still,
+  zoom without animation, card without fade.
 - Soft polish: iPhone Settings > Accessibility > Display & Text Size > Larger Text, max slider: Home, Live, Apps,
   Settings, Company stay readable, nothing cut off. VoiceOver on: swipe through Home and a Company; Block reads
   "Block <domain>". Reduce Motion on: no slide-ins or press scaling. Dark mode: all four tabs + Company.
