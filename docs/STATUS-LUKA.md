@@ -123,6 +123,10 @@
     `ui/DesignPicker.tsx`: one mini preview per design (Soft, Native, Pixel), used in all three Settings.
     Dev-only preview route removed.
 
+- Step 10 final pass (no new features): tsc, 42 UI/capture tests, 6 probe tests, expo export iOS + Android,
+  `expo install --check` all pass; no console.log/TODO/keys in mobile/src. Server tests not run (no server
+  node_modules here; koiafk's). Demo script + second-iPhone checklist: docs/design/DEMO.md.
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.
