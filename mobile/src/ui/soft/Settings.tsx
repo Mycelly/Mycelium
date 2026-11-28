@@ -50,6 +50,7 @@ export function SoftSettings() {
                 icon={d.self ? 'iphone' : 'laptopcomputer'}
                 glyph="▯"
                 right={!prefs.demo && d.id === shownId ? check : null}
+                selected={!prefs.demo && d.id === shownId}
               />
             ))
           )}
@@ -59,7 +60,7 @@ export function SoftSettings() {
         <SectionHeader title="Design" />
         <ListCard index={1}>
           {DESIGNS.filter((d) => d.ready).map((d) => (
-            <ListRow key={d.id} title={d.name} subtitle={d.hint} right={prefs.design === d.id ? check : null} onPress={() => prefs.setDesign(d.id)} />
+            <ListRow key={d.id} title={d.name} subtitle={d.hint} right={prefs.design === d.id ? check : null} selected={prefs.design === d.id} onPress={() => prefs.setDesign(d.id)} />
           ))}
         </ListCard>
 

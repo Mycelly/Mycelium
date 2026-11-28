@@ -87,6 +87,17 @@
   Header says "Domains · N not blocked". Home's "N not blocked" pills now show (live sources only).
   Native uses the same hook (Overview section + Company Block/Undo). No expo-haptics (not installed).
 
+- Soft polish (step 6), code review only (no device test yet):
+  - Largest text sizes (AX1+, `useLargeText`): list rows stack the right side (pills, Block/Undo, switches) under the
+    text and drop the icon, titles wrap; Live tiles and lookup rows stack; section titles can wrap.
+  - VoiceOver: plain rows read as one item (title, subtitle) with controls still reachable; pressable rows include
+    their pill ("3 not blocked"); hero and stat tiles read as one sentence; Block/Undo name the domain; spinner says
+    "Updating <domain>"; chosen design and shown device are "selected"; Live rows and Apps steps read as one item.
+  - Dark mode: Block button text uses dark text on the light red (white was low contrast).
+  - Speed with many lookups: 24 h chart series memoized (Home, Company); Data, Blocking and Theme context values
+    memoized, so a block or refresh no longer re-renders every screen. Live keeps 200 rows and draws 50.
+  - Reduce Motion: already covered (entrance, list layout, press scale, chart growth); nothing changed.
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.
@@ -107,6 +118,11 @@
 - Nothing else new. Storage keys in ui/prefs.tsx stay `nextdnsProfileId` / `nextdnsApiKey` (renaming loses saved logins).
 
 ## How to test
+- Soft polish: iPhone Settings > Accessibility > Display & Text Size > Larger Text, max slider: Home, Live, Apps,
+  Settings, Company stay readable, nothing cut off. VoiceOver on: swipe through Home and a Company; Block reads
+  "Block <domain>". Reduce Motion on: no slide-ins or press scaling. Dark mode: all four tabs + Company.
+  Live source with a busy phone (1,000+ lookups): scroll Home and a Company, block/undo, no stutter.
+  Settings > Design: Soft -> Native -> Soft on each tab; no Soft tab bar or headers left over.
 - Blocking (iPhone, live source, Soft): Home > company with "N not blocked" > Block on a domain > confirm >
   spinner, then green "Blocked" + Undo + cache note. Leave and reopen: still Blocked (list is fetched).
   Open a site that uses it: within ~1 min new lookups show as blocked. Undo -> red Block again.

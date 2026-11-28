@@ -92,7 +92,7 @@ export function BlockingProvider({ children }: { children: ReactNode }) {
   const contacts = state.kind === 'ready' ? state.contacts : [];
   const view = useMemo(() => blockingView(contacts, yours, pending), [contacts, yours, pending]);
 
-  const value: Blocking = {
+  const value = useMemo<Blocking>(() => ({
     ...view,
     available: api !== null,
     reason,
@@ -100,6 +100,6 @@ export function BlockingProvider({ children }: { children: ReactNode }) {
     forCompany: (company) => view.domains.filter((d) => d.company === company),
     block: (domain) => change(domain, true),
     undo: (domain) => change(domain, false),
-  };
+  }), [view, api, reason, error, change]);
   return <BlockingContext.Provider value={value}>{children}</BlockingContext.Provider>;
 }

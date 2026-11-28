@@ -12,7 +12,7 @@ import { useLiveFeed } from '../liveFeed';
 import { Card } from './Card';
 import { DeviceLine } from './Home';
 import { enter, listLayout } from './motion';
-import { Pill, SoftButton, StatTile } from './parts';
+import { Pill, SoftButton, StatTile, useLargeText } from './parts';
 import { SoftScreen } from './Screen';
 
 const SHOWN = 50;
@@ -23,6 +23,7 @@ export function SoftLive() {
   const t = useTheme();
   const src = useSource();
   const { feed, stop, resume, canRun } = useLiveFeed();
+  const large = useLargeText();
 
   useFocusEffect(
     useCallback(() => {
@@ -57,7 +58,7 @@ export function SoftLive() {
         <Text style={[styles.metaText, { color: feed.error ? t.colors.danger : t.colors.muted }]}>{line}</Text>
       </View>
 
-      <View style={styles.tiles}>
+      <View style={[styles.tiles, large && styles.tilesLarge]}>
         <StatTile index={0} value={feed.total} label="lookups" />
         <StatTile index={1} value={feed.trackers} label="tracker lookups" tone={feed.trackers > 0 ? 'danger' : undefined} />
         <StatTile index={2} value={feed.companies} label="companies" />
@@ -91,8 +92,10 @@ export function SoftLive() {
 function LookupRow({ c }: { c: Contact }) {
   const t = useTheme();
   const tracker = !!c.company;
+  const large = useLargeText();
+  const label = `${clock(c.timestamp)}, ${c.domain}${tracker ? `, tracker: ${c.company}` : ''}${c.status === 'blocked' ? ', blocked' : ''}`;
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, large && styles.rowLarge]} accessible accessibilityLabel={label}>
       <Text style={[styles.time, { color: t.colors.faint, fontFamily: t.fonts.mono }]}>{clock(c.timestamp)}</Text>
       <View style={styles.rowText}>
         <Text numberOfLines={1} style={[styles.domain, { color: tracker ? t.colors.text : t.colors.muted, fontFamily: t.fonts.mono, fontWeight: tracker ? '600' : '400' }]}>
@@ -108,12 +111,14 @@ const styles = StyleSheet.create({
   meta: { gap: 4 },
   metaText: { fontSize: 13, lineHeight: 18 },
   tiles: { flexDirection: 'row', gap: 8 },
+  tilesLarge: { flexDirection: 'column' },
   body: { fontSize: 15, lineHeight: 20 },
   notice: { fontSize: 13, lineHeight: 18 },
   stateCard: { gap: 16, padding: 24 },
   stateTitle: { fontSize: 22, fontWeight: '700', letterSpacing: -0.3 },
   sep: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 16, paddingHorizontal: 16, paddingVertical: 8, minHeight: 48 },
+  rowLarge: { flexDirection: 'column', gap: 4 },
   time: { fontSize: 12, marginTop: 2 },
   rowText: { flex: 1, minWidth: 0, gap: 4 },
   domain: { fontSize: 14 },

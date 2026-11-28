@@ -31,7 +31,13 @@ export function Card({ children, index, onPress, accessibilityLabel, padded = tr
   ];
   const entering = index === undefined ? undefined : enter(index);
 
-  if (!onPress) return <Animated.View entering={entering} style={look}>{children}</Animated.View>;
+  if (!onPress) {
+    return (
+      <Animated.View entering={entering} style={look} accessible={!!accessibilityLabel} accessibilityLabel={accessibilityLabel}>
+        {children}
+      </Animated.View>
+    );
+  }
   return (
     <Animated.View entering={entering}>
       <AnimatedPressable

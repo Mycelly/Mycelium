@@ -1,5 +1,6 @@
 import type { SFSymbol } from 'expo-symbols';
 import { router } from 'expo-router';
+import { useMemo } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { sourceName } from '../../capture';
@@ -68,8 +69,8 @@ function HomeData({ summary, contacts, demo, error }: { summary: Summary; contac
   const blocking = useBlocking();
   const { trackerRequests: hits, totalRequests: total, companies } = summary;
   // Demo data has fixed times, so its chart ends at the demo "now" instead of the real clock.
-  const series = trackerHours(contacts, demo ? Date.parse(summary.updatedAt) : Date.now());
-  const needsBy = new Map(blocking.companies.map((co) => [co.company, co.needs]));
+  const series = useMemo(() => trackerHours(contacts, demo ? Date.parse(summary.updatedAt) : Date.now()), [contacts, demo, summary.updatedAt]);
+  const needsBy = useMemo(() => new Map(blocking.companies.map((co) => [co.company, co.needs])), [blocking.companies]);
   const from = demo ? DEMO_LABEL : `Live from ${src && src !== 'demo' ? sourceName(src) : 'monitoring'}`;
 
   return (
@@ -105,6 +106,7 @@ function HomeData({ summary, contacts, demo, error }: { summary: Summary; contac
                 glyph={glyph}
                 tone={needs > 0 ? 'danger' : 'neutral'}
                 right={needs > 0 ? <Pill label={`${needs} not blocked`} tone="danger" dot={false} /> : null}
+                a11yExtra={needs > 0 ? `${needs} not blocked` : undefined}
                 chevron
                 onPress={() => openCompany(co.company)}
               />

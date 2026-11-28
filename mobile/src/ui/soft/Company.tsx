@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DEMO_LABEL } from '../../mocks';
@@ -20,8 +21,10 @@ interface Props { company: CompanySummary; contacts: Contact[]; demo: boolean; u
 export function SoftCompany({ company, contacts, demo, updatedAt }: Props) {
   const t = useTheme();
   const blocking = useBlocking();
-  const own = contacts.filter((c) => c.company === company.company);
-  const series = trackerHours(own, demo ? Date.parse(updatedAt) : Date.now());
+  const series = useMemo(
+    () => trackerHours(contacts.filter((c) => c.company === company.company), demo ? Date.parse(updatedAt) : Date.now()),
+    [contacts, company.company, demo, updatedAt],
+  );
   const domains = blocking.forCompany(company.company);
   const needs = domains.filter((d) => d.status === 'needs').length;
   const anyYours = domains.some((d) => d.status === 'yours');
@@ -76,17 +79,17 @@ export function SoftCompany({ company, contacts, demo, updatedAt }: Props) {
   );
 }
 
-function SmallAction({ label, onPress, filled }: { label: string; onPress: () => void; filled?: boolean }) {
+function SmallAction({ label, a11y, onPress, filled }: { label: string; a11y: string; onPress: () => void; filled?: boolean }) {
   const t = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={a11y}
       hitSlop={8}
       onPress={onPress}
       style={({ pressed }) => [styles.action, { backgroundColor: filled ? t.colors.danger : 'transparent', opacity: pressed ? 0.6 : 1 }]}
     >
-      <Text style={[styles.actionText, { color: filled ? '#ffffff' : t.colors.accent }]}>{label}</Text>
+      <Text style={[styles.actionText, { color: filled ? (t.dark ? t.colors.bg : '#ffffff') : t.colors.accent }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -95,18 +98,18 @@ function SmallAction({ label, onPress, filled }: { label: string; onPress: () =>
 function DomainControl({ d }: { d: BlockDomain }) {
   const t = useTheme();
   const b = useBlocking();
-  if (d.status === 'pending') return <ActivityIndicator color={t.colors.muted} />;
+  if (d.status === 'pending') return <ActivityIndicator color={t.colors.muted} accessibilityLabel={`Updating ${d.domain}`} />;
   if (d.status === 'blocked') return <Pill label="Blocked by DNS" tone="good" dot={false} />;
   if (d.status === 'yours') {
     return (
       <View style={styles.controls}>
         <Pill label="Blocked" tone="good" dot={false} />
-        <SmallAction label="Undo" onPress={() => void b.undo(d.domain)} />
+        <SmallAction label="Undo" a11y={`Undo block of ${d.domain}`} onPress={() => void b.undo(d.domain)} />
       </View>
     );
   }
   if (!b.available) return null;
-  return <SmallAction label="Block" filled onPress={() => confirmBlock(d.domain, d.company, () => void b.block(d.domain))} />;
+  return <SmallAction label="Block" a11y={`Block ${d.domain}`} filled onPress={() => confirmBlock(d.domain, d.company, () => void b.block(d.domain))} />;
 }
 
 const styles = StyleSheet.create({

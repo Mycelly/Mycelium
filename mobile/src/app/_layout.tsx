@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useMemo } from 'react';
 import { useColorScheme } from 'react-native';
 
 import { makeTheme, ThemeContext } from '../theme';
@@ -11,7 +12,7 @@ import { ReportProvider } from '../ui/privacyReport';
 function ThemedStack() {
   const { ready, design } = usePrefs();
   const scheme = useColorScheme();
-  const t = makeTheme(design, scheme === 'dark');
+  const t = useMemo(() => makeTheme(design, scheme === 'dark'), [design, scheme]);
   if (!ready) return null;
   const c = t.colors;
 

@@ -35,7 +35,7 @@ export function HeroCard({ label, value, suffix, caption, series = [], highlight
   const hasChart = series.some((v) => v > 0);
 
   return (
-    <Card dark index={index} onPress={onPress} style={styles.hero} accessibilityLabel={`${label}: ${value}${suffix ?? ''}`}>
+    <Card dark index={index} onPress={onPress} style={styles.hero} accessibilityLabel={`${label}: ${value.toLocaleString()}${suffix ?? ''}${caption ? `, ${caption}` : ''}`}>
       <View style={styles.top}>
         <Text style={[styles.label, { color: k.heroMuted }]}>{label}</Text>
         {right}

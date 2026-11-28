@@ -53,7 +53,7 @@ export function SoftApps() {
       <Card index={0} style={styles.steps}>
         <Text style={[styles.cardTitle, { color: t.colors.text }]}>How to get the report</Text>
         {STEPS.map((s, i) => (
-          <View key={i} style={styles.step}>
+          <View key={i} style={styles.step} accessible accessibilityLabel={`Step ${i + 1}: ${s}`}>
             <View style={[styles.num, { backgroundColor: t.colors.track }]}><Text style={[styles.numText, { color: t.colors.text }]}>{i + 1}</Text></View>
             <Text style={[styles.body, styles.stepText, { color: t.colors.text }]}>{s}</Text>
           </View>

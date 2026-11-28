@@ -1,7 +1,7 @@
 // Small Soft parts: Pill, IconButton, StatTile, SectionHeader, ListCard + ListRow.
 import { type SFSymbol, SymbolView } from 'expo-symbols';
 import { Children, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { useTheme } from '../../theme';
@@ -10,6 +10,9 @@ import { Card } from './Card';
 import { AnimatedPressable, listLayout, usePressScale } from './motion';
 
 export type Tone = 'danger' | 'good' | 'neutral' | 'accent';
+
+/** True at the accessibility text sizes (AX1+): rows stack instead of squeezing side by side. */
+export const useLargeText = () => useWindowDimensions().fontScale >= 1.5;
 
 function useTone(tone: Tone) {
   const t = useTheme();
@@ -98,7 +101,7 @@ export function StatTile({ value, label, tone, index, suffix }: { value: number;
   const k = softTokens(t.dark);
   const c = useTone(tone ?? 'neutral');
   return (
-    <Card index={index} padded={false} style={[styles.tile, { borderRadius: k.radius.tile }]}>
+    <Card index={index} padded={false} style={[styles.tile, { borderRadius: k.radius.tile }]} accessibilityLabel={`${value.toLocaleString()}${suffix ?? ''} ${label}`}>
       <Text style={[styles.tileNum, { color: tone ? c.fg : t.colors.text }]} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>
         {`${value.toLocaleString()}${suffix ?? ''}`}
       </Text>
@@ -147,23 +150,34 @@ interface RowProps {
   right?: ReactNode;
   onPress?: () => void;
   chevron?: boolean;
+  /** Extra words for VoiceOver on pressable rows, e.g. what a pill on the right says. */
+  a11yExtra?: string;
+  /** Ticked row (e.g. the chosen design); read by VoiceOver as selected. */
+  selected?: boolean;
 }
 
-export function ListRow({ title, subtitle, icon, glyph = '•', tone = 'neutral', right, onPress, chevron }: RowProps) {
+export function ListRow({ title, subtitle, icon, glyph = '•', tone = 'neutral', right, onPress, chevron, selected, a11yExtra }: RowProps) {
   const t = useTheme();
   const c = useTone(tone);
+  const large = useLargeText();
+  const label = [title, subtitle, a11yExtra].filter(Boolean).join(', ');
+  const text = (
+    // Pressable rows are read as one button; plain rows group icon + text so controls on the right stay reachable.
+    <View style={styles.rowText} accessible={!onPress} accessibilityLabel={onPress ? undefined : label} accessibilityState={!onPress && selected ? { selected } : undefined}>
+      <Text numberOfLines={large ? 4 : 1} style={[styles.rowTitle, { color: t.colors.text }]}>{title}</Text>
+      {subtitle ? <Text numberOfLines={large ? 6 : 2} style={[styles.rowSub, { color: t.colors.muted }]}>{subtitle}</Text> : null}
+      {large && right ? <View style={styles.rowRightLarge}>{right}</View> : null}
+    </View>
+  );
   const body = (
     <View style={styles.row}>
-      {icon ? (
+      {icon && !large ? (
         <View style={[styles.rowIcon, { backgroundColor: c.bg }]}>
           <SymbolView name={icon} size={17} tintColor={c.fg} fallback={<Glyph text={glyph} color={c.fg} size={17} />} />
         </View>
       ) : null}
-      <View style={styles.rowText}>
-        <Text numberOfLines={1} style={[styles.rowTitle, { color: t.colors.text }]}>{title}</Text>
-        {subtitle ? <Text numberOfLines={2} style={[styles.rowSub, { color: t.colors.muted }]}>{subtitle}</Text> : null}
-      </View>
-      {right}
+      {text}
+      {large ? null : right}
       {chevron ? (
         <SymbolView name="chevron.right" size={13} tintColor={t.colors.faint} weight="semibold" fallback={<Glyph text="›" color={t.colors.faint} size={18} />} />
       ) : null}
@@ -171,7 +185,7 @@ export function ListRow({ title, subtitle, icon, glyph = '•', tone = 'neutral'
   );
   if (!onPress) return body;
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ backgroundColor: pressed ? t.colors.separator : 'transparent' })}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={selected ? { selected } : undefined} onPress={onPress} style={({ pressed }) => ({ backgroundColor: pressed ? t.colors.separator : 'transparent' })}>
       {body}
     </Pressable>
   );
@@ -188,7 +202,7 @@ const styles = StyleSheet.create({
   tileNum: { fontSize: 24, lineHeight: 28, fontWeight: '700', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
   tileLbl: { fontSize: 13, lineHeight: 16, marginTop: 4 },
   sh: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 8, minHeight: 32 },
-  shTitle: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3 },
+  shTitle: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3, flexShrink: 1 },
   shAction: { fontSize: 15, fontWeight: '500' },
   listCard: { overflow: 'visible' },
   sep: { height: StyleSheet.hairlineWidth, marginLeft: 64 },
@@ -197,4 +211,5 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, minWidth: 0 },
   rowTitle: { fontSize: 16, fontWeight: '500' },
   rowSub: { fontSize: 13, lineHeight: 18 },
+  rowRightLarge: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
 });

@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type CaptureSource, captureSource, fetchContacts, summarize } from '../capture';
 import { mockContacts, mockSummary } from '../mocks';
@@ -62,5 +62,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
   }, [load]);
 
-  return <DataContext.Provider value={{ state, refreshing, refresh }}>{children}</DataContext.Provider>;
+  const value = useMemo(() => ({ state, refreshing, refresh }), [state, refreshing, refresh]);
+  return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }
