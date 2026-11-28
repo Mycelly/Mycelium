@@ -160,6 +160,9 @@
   report file, Setup buttons) -> accent fill with white text (both modes), and the tab bar in the Soft design preview
   card -> light. Everything else in light mode is already light. Unused: IconButton variant 'dark'.
 
+- Appearance setting (Soft + Pixel Settings): Same as iPhone / Light / Dark, saved in secure store (`appearance`),
+  applied with `Appearance.setColorScheme` so switches, alerts and the status bar follow too.
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.

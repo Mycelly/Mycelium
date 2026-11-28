@@ -1,18 +1,31 @@
 import * as SecureStore from 'expo-secure-store';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
+import { Appearance } from 'react-native';
 
 import { DEFAULT_DESIGN, type DesignId, isSelectable } from '../theme';
 import type { CaptureConfig } from '../types';
 
-const K = { design: 'design', demo: 'demoMode', profile: 'nextdnsProfileId', key: 'nextdnsApiKey' };
+const K = { design: 'design', demo: 'demoMode', profile: 'nextdnsProfileId', key: 'nextdnsApiKey', appearance: 'appearance' };
+
+/** Light / dark for the whole app (also switches, alerts and the status bar). 'system' follows the iPhone. */
+export type AppearanceChoice = 'system' | 'light' | 'dark';
+export const APPEARANCES: { id: AppearanceChoice; label: string }[] = [
+  { id: 'system', label: 'Same as iPhone' },
+  { id: 'light', label: 'Light' },
+  { id: 'dark', label: 'Dark' },
+];
+const isAppearance = (v: string | null): v is AppearanceChoice => v === 'system' || v === 'light' || v === 'dark';
+const applyAppearance = (a: AppearanceChoice) => Appearance.setColorScheme(a === 'system' ? 'auto' : a);
 
 interface Prefs {
   ready: boolean;
   design: DesignId;
   demo: boolean;
+  appearance: AppearanceChoice;
   config: CaptureConfig | null;
   setDesign: (d: DesignId) => void;
   setDemo: (on: boolean) => void;
+  setAppearance: (a: AppearanceChoice) => void;
   saveConfig: (c: CaptureConfig) => Promise<void>;
   clearConfig: () => Promise<void>;
 }
@@ -29,12 +42,17 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [design, setDesignState] = useState<DesignId>(DEFAULT_DESIGN);
   const [demo, setDemoState] = useState(true);
+  const [appearance, setAppearanceState] = useState<AppearanceChoice>('system');
   const [config, setConfig] = useState<CaptureConfig | null>(null);
 
   useEffect(() => {
     (async () => {
       try {
-        const [d, m, profileId, apiKey] = await Promise.all([K.design, K.demo, K.profile, K.key].map((k) => SecureStore.getItemAsync(k)));
+        const [d, m, profileId, apiKey, a] = await Promise.all([K.design, K.demo, K.profile, K.key, K.appearance].map((k) => SecureStore.getItemAsync(k)));
+        if (isAppearance(a) && a !== 'system') {
+          setAppearanceState(a);
+          applyAppearance(a);
+        }
         if (isSelectable(d)) setDesignState(d);
         else if (d) void SecureStore.setItemAsync(K.design, DEFAULT_DESIGN); // old Native/Report/Console or unknown -> Soft
         if (m === 'false') setDemoState(false);
@@ -49,6 +67,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     ready,
     design,
     demo,
+    appearance,
     config,
     setDesign: (d) => {
       setDesignState(d);
@@ -57,6 +76,11 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     setDemo: (on) => {
       setDemoState(on);
       void SecureStore.setItemAsync(K.demo, String(on));
+    },
+    setAppearance: (a) => {
+      setAppearanceState(a);
+      applyAppearance(a);
+      void SecureStore.setItemAsync(K.appearance, a);
     },
     saveConfig: async (c) => {
       await SecureStore.setItemAsync(K.profile, c.profileId);

@@ -8,7 +8,7 @@ import { useTheme } from '../../theme';
 import { DesignPicker } from '../DesignPicker';
 import { noticeFor } from '../data';
 import { useNextDnsForm } from '../nextdnsForm';
-import { usePrefs } from '../prefs';
+import { APPEARANCES, usePrefs } from '../prefs';
 import { Card } from './Card';
 import { ListCard, ListRow, SectionHeader, SoftButton } from './parts';
 import { SoftScreen } from './Screen';
@@ -60,6 +60,21 @@ export function SoftSettings() {
 
         <SectionHeader title="Design" />
         <Card index={1} style={styles.picker}><DesignPicker /></Card>
+
+        <SectionHeader title="Appearance" />
+        <ListCard index={2}>
+          {APPEARANCES.map((a) => (
+            <ListRow
+              key={a.id}
+              title={a.label}
+              icon={a.id === 'system' ? 'circle.lefthalf.filled' : a.id === 'light' ? 'sun.max.fill' : 'moon.fill'}
+              glyph={a.id === 'light' ? '☀' : a.id === 'dark' ? '☾' : '◐'}
+              right={prefs.appearance === a.id ? check : null}
+              selected={prefs.appearance === a.id}
+              onPress={() => prefs.setAppearance(a.id)}
+            />
+          ))}
+        </ListCard>
 
         <SectionHeader title="Demo mode" />
         <ListCard index={2}>

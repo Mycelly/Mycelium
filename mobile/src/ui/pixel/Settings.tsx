@@ -6,7 +6,7 @@ import { type Device, listDevices, onDevicesChanged, THIS_PHONE } from '../../ca
 import { noticeFor } from '../data';
 import { DesignPicker } from '../DesignPicker';
 import { useNextDnsForm } from '../nextdnsForm';
-import { usePrefs } from '../prefs';
+import { APPEARANCES, usePrefs } from '../prefs';
 import { PixButton, PixList, PixPanel, PixRow, PixScreen, PixSection, usePix } from './kit';
 
 function useDevices(): Device[] {
@@ -54,6 +54,19 @@ export function PixelSettings() {
         <PixSection title="Design" />
         <PixPanel style={styles.picker}><DesignPicker /></PixPanel>
         <Text style={text(12, c.muted)}>All designs show the same data. Your choice is saved on this phone.</Text>
+
+        <PixSection title="Appearance" />
+        <PixList>
+          {APPEARANCES.map((a) => (
+            <PixRow
+              key={a.id}
+              title={a.label}
+              icon={a.id === 'system' ? 'circle.lefthalf.filled' : a.id === 'light' ? 'sun.max.fill' : 'moon.fill'}
+              selected={prefs.appearance === a.id}
+              onPress={() => prefs.setAppearance(a.id)}
+            />
+          ))}
+        </PixList>
 
         <PixSection title="Demo mode" />
         <PixList>
