@@ -40,8 +40,11 @@ Mycelium shows which domains and trackers your phone contacts. No account and no
   installed, every domain your iPhone looks up is sent, encrypted (DNS-over-HTTPS), to our server and on to
   Cloudflare's public resolver (1.1.1.1) for the answer. **Our server and Cloudflare see every domain looked up.**
   Cloudflare also sees your IP address when the phone connects, as any website host does.
-  The server stores only the time (to the second) and the domain, under a random ID, for 24 hours, then deletes it.
-  It does not store your IP address, the query type or the answer, and Cloudflare request logs are turned off for it.
+  The server stores only the time (to the second), the domain and whether it was blocked, under a random ID, for
+  24 hours, then deletes it. It does not store your IP address, the query type or the answer, and Cloudflare
+  request logs are turned off for it. **If you block domains, the server also stores your block list (the
+  domains, under the same random ID) until you unblock them**, so it can answer those lookups with "blocked".
+  Only someone with the secret can read or change it.
   It does not know which app made a lookup. **While this DNS profile is on, lookups from devices using the
   iPhone's Personal Hotspot (for example a laptop) can be included too, and we can't tell which device made
   them.** Other devices (iPhone, iPad, Mac; Mac untested) can get their own profile from the app's setup
@@ -50,7 +53,8 @@ Mycelium shows which domains and trackers your phone contacts. No account and no
   phone (in secure storage). The profile holds only the ID derived from it, so the profile cannot read anything.
 - Live capture fallback (and on Android, whose Private DNS cannot use our server): **NextDNS**, a third-party
   service. All DNS lookups go to NextDNS, which keeps the log; the app reads it with your NextDNS API key.
-  NextDNS does not see which app made a lookup.
+  NextDNS does not see which app made a lookup. Domains you block are added to your NextDNS denylist, which
+  NextDNS stores.
 - On device: the secret or API key (secure storage), tracker matching and stats. An imported App Privacy Report
   is read on the phone and not sent anywhere.
 - Stop: remove the profile in Settings > General > VPN & Device Management.
