@@ -24,7 +24,7 @@ interface Props {
   still: boolean;
   statusOf: (company: string) => ParasiteStatus;
   onParasite: (company: string) => void;
-  /** Visible area in pt; the 320 x 600 world pans and zooms inside it. */
+  /** Visible area in pt. The 320 x 600 world is scaled to cover it (fit), then zooms 1-3x on top. */
   viewW: number;
   viewH: number;
 }
@@ -36,9 +36,10 @@ const clamp = (v: number, lo: number, hi: number) => {
 
 /** Islands bob, parasites orbit, the scene pans and pinch-zooms (snaps to whole zoom steps so pixels stay sharp). */
 export function PixelScene({ scene, font, label, clock, still, statusOf, onParasite, viewW, viewH }: Props) {
-  const s = useSharedValue(1);
-  const tx = useSharedValue(Math.min(0, (viewW - W) / 2));
-  const ty = useSharedValue(viewH - H); // start at the ground, where This phone stands
+  const fitK = Math.max(viewW / W, viewH / H);
+  const s = useSharedValue(fitK);
+  const tx = useSharedValue((viewW - W * fitK) / 2);
+  const ty = useSharedValue(viewH - H * fitK); // start at the ground, where This phone stands
   const start = useSharedValue({ s: 1, x: 0, y: 0, fx: 0, fy: 0 });
 
   const fit = (x: number, y: number, k: number) => {
@@ -73,19 +74,19 @@ export function PixelScene({ scene, font, label, clock, still, statusOf, onParas
     })
     .onUpdate((e) => {
       const st = start.get();
-      const k = clamp(st.s * e.scale, 1, MAX_ZOOM);
+      const k = clamp(st.s * e.scale, fitK, fitK * MAX_ZOOM);
       const [x, y] = fit(st.fx - ((st.fx - st.x) * k) / st.s, st.fy - ((st.fy - st.y) * k) / st.s, k);
       s.set(k);
       tx.set(x);
       ty.set(y);
     })
     .onEnd(() => {
-      zoomTo(clamp(Math.round(s.get()), 1, MAX_ZOOM), viewW / 2, viewH / 2, !still);
+      zoomTo(clamp(Math.round(s.get() / fitK), 1, MAX_ZOOM) * fitK, viewW / 2, viewH / 2, !still);
     });
   const doubleTap = Gesture.Tap()
     .numberOfTaps(2)
     .onEnd((e) => {
-      zoomTo(s.get() >= 2 ? 1 : 2, e.x, e.y, !still);
+      zoomTo((s.get() >= 2 * fitK ? 1 : 2) * fitK, e.x, e.y, !still);
     });
   const gesture = Gesture.Simultaneous(pan, pinch, doubleTap);
 
@@ -169,7 +170,7 @@ function ParasiteSprite({ p, index, clock, status, onPress }: { p: Parasite; ind
 }
 
 const styles = StyleSheet.create({
-  view: { overflow: 'hidden', alignSelf: 'center', backgroundColor: DARK },
+  view: { overflow: 'hidden', backgroundColor: DARK },
   world: { position: 'absolute', left: 0, top: 0, width: W, height: H, transformOrigin: '0 0' },
   tag: { position: 'absolute', width: 80, textAlign: 'center', fontSize: 10, color: INK, textShadowColor: DARK, textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 0 },
   parasite: { position: 'absolute' },

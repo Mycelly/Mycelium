@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, type LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -34,9 +34,8 @@ export function PixDeviceLine({ status, tone }: { status: string; tone: PixTone 
 
 /** Pixel Home: the island scene (This phone + apps from an imported report), parasites = tracker companies. */
 export function PixelHome() {
-  const { c, text } = usePix();
+  const { c, k, text } = usePix();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
   const { clock, still } = usePixelClock();
   const { state, refreshing, refresh, reloadIfStale } = useData();
   useFocusEffect(useCallback(() => reloadIfStale(), [reloadIfStale]));
@@ -73,66 +72,41 @@ export function PixelHome() {
   const demo = (state.kind === 'ready' && state.demo) || (report.kind === 'ready' && report.report.demo);
   const needs = scene.islands.flatMap((i) => i.parasites).filter((p) => statusOf(p.company) === 'needs').length;
   const label = `Island scene, ${scene.islands.length} islands. Parasites are tracker companies${needs ? `, ${needs} need blocking` : ''}. Pinch to zoom, drag to move.`;
-  const viewW = Math.min(width, 400);
-  const viewH = Math.min(600, Math.round(height * 0.46));
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const onLayout = (e: LayoutChangeEvent) => {
+    const { width: w, height: h } = e.nativeEvent.layout;
+    if (!size || Math.round(w) !== size.w || Math.round(h) !== size.h) setSize({ w: Math.round(w), h: Math.round(h) });
+  };
+  const notReady = state.kind === 'error' || state.kind === 'empty';
+  const line =
+    demo ? DEMO_LABEL
+    : state.kind === 'ready' ? (state.error ? `Refresh failed: ${state.error}` : `Live from ${src && src !== 'demo' ? sourceName(src) : 'monitoring'} · last 24 hours · updated ${timeAgo(state.summary.updatedAt)}`)
+    : null;
 
   return (
     <GestureHandlerRootView style={[styles.root, { backgroundColor: c.bg }]}>
-      <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
-        <PixTitle title="Home" />
-        <PixDeviceLine status={status[0]} tone={status[1]} />
+      <View style={StyleSheet.absoluteFill} onLayout={onLayout}>
+        {size ? (
+          <PixelScene key={`${size.w}x${size.h}`} scene={scene} font={text(10).fontFamily} label={label} clock={clock} still={still} statusOf={statusOf} onParasite={setOpen} viewW={size.w} viewH={size.h} />
+        ) : null}
       </View>
-      <PixelScene scene={scene} font={text(10).fontFamily} label={label} clock={clock} still={still} statusOf={statusOf} onParasite={setOpen} viewW={viewW} viewH={viewH} />
-      <ScrollView
-        style={styles.root}
-        contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c.muted} />}
-      >
-        {demo ? <Text style={text(13, c.demoText)}>{DEMO_LABEL}</Text> : null}
-        {state.kind === 'ready' && !state.demo ? (
-          <Text style={text(13, state.error ? c.danger : c.muted)}>
-            {state.error ? `Refresh failed: ${state.error}` : `Live from ${src && src !== 'demo' ? sourceName(src) : 'monitoring'} · last 24 hours · updated ${timeAgo(state.summary.updatedAt)}`}
-          </Text>
-        ) : null}
+      <View style={[styles.top, { paddingTop: insets.top + 4, backgroundColor: c.surface, borderBottomColor: k.border, borderBottomWidth: k.bw }]}>
+        <View style={styles.titleRow}>
+          <PixTitle title="Home" />
+          {state.kind === 'loading' || refreshing ? <ActivityIndicator color={c.muted} /> : null}
+        </View>
+        <PixDeviceLine status={status[0]} tone={status[1]} />
+        {line ? <Text style={text(12, demo ? c.demoText : state.kind === 'ready' && state.error ? c.danger : c.muted)}>{line}</Text> : null}
+        <Text style={text(11, c.muted)}>{noticeFor(src)}</Text>
         {state.kind === 'needs-setup' || demoMode ? <PixButton label="Start monitoring" primary onPress={() => router.push('/setup')} /> : null}
-        {state.kind === 'loading' ? <ActivityIndicator color={c.muted} /> : null}
-        {state.kind === 'error' || state.kind === 'empty' ? (
-          <PixPanel>
-            <Text style={text(18)}>{notReadyCopy(src && src !== 'demo' ? sourceTitle(src) : 'Monitoring')[state.kind].title}</Text>
-            <Text style={text(14, c.muted)}>{state.kind === 'error' ? state.message : notReadyCopy('Monitoring').empty.body}</Text>
-            {state.kind === 'error' ? <PixButton label="Try again" onPress={() => void refresh()} /> : null}
-          </PixPanel>
-        ) : null}
-
-        {scene.islands.map((i) => (
-          <View key={i.id} style={styles.island}>
-            <Text style={text(17)} accessibilityRole="header">{i.label}</Text>
-            {i.parasites.length === 0 ? <Text style={text(13, c.muted)}>No parasites</Text> : null}
-            <View style={styles.chips}>
-              {i.parasites.map((p) => {
-                const st = statusOf(p.company);
-                return (
-                  <Pressable
-                    key={p.company}
-                    onPress={() => setOpen(p.company)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${p.company}${st === 'needs' ? ', needs blocking' : st === 'blocked' ? ', blocked' : ''}`}
-                    style={[styles.chip, { borderColor: st === 'needs' ? c.danger : st === 'blocked' ? c.good : c.separator, backgroundColor: c.surface }]}
-                  >
-                    <Text style={text(13, st === 'blocked' ? c.muted : c.text)}>{`${st === 'needs' ? '! ' : ''}${p.company}${st === 'blocked' ? ' · blocked' : ''}`}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        ))}
-        {scene.hiddenApps > 0 ? <Text style={text(13, c.muted)}>{`${scene.hiddenApps} more apps do not fit on the islands. See Apps.`}</Text> : null}
-        <Text style={text(12, c.muted)}>
-          Parasites are tracker companies. Red ! = needs blocking; blocked ones fade away. This phone uses live monitoring (no app
-          names); app islands come only from an imported App Privacy Report (Apps tab). Pinch or double-tap the scene to zoom.
-        </Text>
-        <Text style={text(12, c.muted)}>{noticeFor(src)}</Text>
-      </ScrollView>
+      </View>
+      {notReady ? (
+        <PixPanel style={styles.notReady}>
+          <Text style={text(18)}>{notReadyCopy(src && src !== 'demo' ? sourceTitle(src) : 'Monitoring')[state.kind].title}</Text>
+          <Text style={text(14, c.muted)}>{state.kind === 'error' ? state.message : notReadyCopy('Monitoring').empty.body}</Text>
+          {state.kind === 'error' ? <PixButton label="Try again" onPress={() => void refresh()} /> : null}
+        </PixPanel>
+      ) : null}
       <CompanyCard company={open} category={open ? categories.get(open) : undefined} inLive={!!open && !!live?.some((co) => co.company === open)} onClose={() => setOpen(null)} />
     </GestureHandlerRootView>
   );
@@ -140,11 +114,9 @@ export function PixelHome() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  top: { paddingHorizontal: 16, paddingBottom: 12, gap: 4 },
+  top: { paddingHorizontal: 16, paddingBottom: 8, gap: 2 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  notReady: { marginHorizontal: 16, marginTop: 12, gap: 8 },
   deviceLine: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   shrink: { flexShrink: 1 },
-  content: { padding: 16, paddingBottom: 32, gap: 16 },
-  island: { gap: 6 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 2, paddingHorizontal: 10, minHeight: 36, justifyContent: 'center' },
 });
