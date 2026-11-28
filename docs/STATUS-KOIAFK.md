@@ -64,8 +64,13 @@
     every domain.
   - README "Where your data goes" rewritten. server/README.md has test and deploy steps.
 
+  - Deployed (Nov 28): https://mycelium-dns.mycelium-server.workers.dev, D1 `mycelium-dns` (EEUR), cron 17 * * * *.
+    `MYCELIUM_SERVER` set. Laptop test passed: /new; real GET example.com (2 answers) and POST google.com
+    (1 answer); both in /logs (since -5m and ISO), id matches; /logs without secret 401; profile downloads as
+    application/x-apple-aspen-config, valid plist, dnsSettings HTTPS with the right URL, no secret inside.
+
 ## In progress
-- Task 3: deploy (needs koiafk's Cloudflare login), set MYCELIUM_SERVER, test from laptop, then iPhone.
+- Task 3: install the profile on the iPhone, Setup > Mycelium server > Save and test, then Live.
 
 ## Blocked / needs Luka
 - Text that assumes NextDNS (live data can now come from the Mycelium server). Use
@@ -89,6 +94,12 @@
 - Capture: `cd mobile; node --import ./src/capture/tests/register.mjs --test "src/capture/tests/*.test.ts"`
   (16 tests, includes the app client against the real Worker code with 10,000 rows).
 - Local server: see server/README.md (`wrangler dev`, local D1).
+- iPhone (Mycelium server): Settings > Guided setup > Mycelium server > Create ID > Open profile in Safari > Allow,
+  Settings > Profile Downloaded > Install (if NextDNS is installed too, pick Mycelium DNS under General > VPN &
+  Device Management > DNS). Open Safari, back to the app > Save and test -> "Connected… saw N lookups". Then Live.
+  Create ID again does nothing while one is saved; Reset asks first.
+- Windows PowerShell 5.1 talking to the server: set TLS 1.2 first
+  (`[Net.ServicePointManager]::SecurityProtocol = 'Tls12'`), or use curl.exe.
 - `cd mobile; npm install; npx expo start`, scan the QR code in Expo Go.
 - Demo on: Overview shows the demo label, 11 of 15, 7 companies. Tap Google: 4 domains, doubleclick blocked.
 - Demo off, no details: "Connect NextDNS".

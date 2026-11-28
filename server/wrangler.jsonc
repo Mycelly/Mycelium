@@ -10,6 +10,6 @@
   "triggers": { "crons": ["17 * * * *"] },
   "vars": { "UPSTREAM": "https://cloudflare-dns.com/dns-query" },
   "d1_databases": [
-    { "binding": "DB", "database_name": "mycelium-dns", "database_id": "local-only-replace-after-d1-create" }
+    { "binding": "DB", "database_name": "mycelium-dns", "database_id": "6cdad9b3-ccf7-45f0-b13b-d0c6d448c1c3" }
   ]
 }

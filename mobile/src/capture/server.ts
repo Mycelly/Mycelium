@@ -4,7 +4,7 @@ import type { CaptureConfig, Contact } from '../types';
 import { toContact } from './nextdns';
 
 /** Set after `wrangler deploy`. Public URL, not a secret. */
-export const MYCELIUM_SERVER = '';
+export const MYCELIUM_SERVER = 'https://mycelium-dns.mycelium-server.workers.dev';
 
 const ID_RE = /^[a-z2-7]{24}$/;
 const PAGE_SIZE = 1000;
