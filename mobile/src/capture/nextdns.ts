@@ -23,13 +23,24 @@ export function toContact(e: NextDnsLogEntry): Contact {
   return { domain: normalizeDomain(e.domain), company: tracker?.company ?? null, category: tracker?.category ?? null, timestamp: e.timestamp, status };
 }
 
-async function getPage(config: CaptureConfig, params: Record<string, string>, fetchImpl: typeof fetch): Promise<LogsResponse> {
-  const url = `${API}/profiles/${encodeURIComponent(config.profileId.trim())}/logs?${new URLSearchParams(params)}`;
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+
+/** One NextDNS API call under /profiles/:id. Errors are plain and never contain the key. */
+async function request<T extends { errors?: LogsResponse['errors'] }>(
+  config: CaptureConfig,
+  method: Method,
+  path: string,
+  fetchImpl: typeof fetch,
+  body?: unknown,
+): Promise<T> {
+  const url = `${API}/profiles/${encodeURIComponent(config.profileId.trim())}${path}`;
+  const headers: Record<string, string> = { 'X-Api-Key': config.apiKey.trim() };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   let res: Response;
   try {
-    res = await fetchImpl(url, { headers: { 'X-Api-Key': config.apiKey.trim() }, signal: ctrl.signal });
+    res = await fetchImpl(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctrl.signal });
   } catch {
     throw new Error(ctrl.signal.aborted ? 'NextDNS did not answer in time.' : 'Could not reach NextDNS. Check the internet connection.');
   } finally {
@@ -37,12 +48,47 @@ async function getPage(config: CaptureConfig, params: Record<string, string>, fe
   }
   if (res.status === 401 || res.status === 403) throw new Error('NextDNS rejected the API key.');
   if (res.status === 404) throw new Error('NextDNS profile not found. Check the profile ID.');
-  const body = (await res.json().catch(() => ({}))) as LogsResponse;
-  if (!res.ok || body.errors?.length) {
-    const detail = body.errors?.map((e) => e.source?.parameter ?? e.code ?? 'error').join(', ');
+  const out = (await res.json().catch(() => ({}))) as T;
+  // NextDNS can answer 200 with an errors array, so check both.
+  if (!res.ok || out.errors?.length) {
+    const detail = out.errors?.map((e) => e.source?.parameter ?? e.code ?? 'error').join(', ');
     throw new Error(`NextDNS error ${res.status}${detail ? ` (${detail})` : ''}.`);
   }
-  return body;
+  return out;
+}
+
+const getPage = (config: CaptureConfig, params: Record<string, string>, fetchImpl: typeof fetch) =>
+  request<LogsResponse>(config, 'GET', `/logs?${new URLSearchParams(params)}`, fetchImpl);
+
+type DenylistResponse = { data?: { id?: string; active?: boolean }[]; errors?: LogsResponse['errors'] };
+
+async function denylist(config: CaptureConfig, fetchImpl: typeof fetch) {
+  return ((await request<DenylistResponse>(config, 'GET', '/denylist', fetchImpl)).data ?? []).filter((e): e is { id: string; active?: boolean } => !!e?.id);
+}
+
+/** Active denylist entries. NextDNS applies each to the domain and all its subdomains. */
+export async function fetchNextDnsBlocked(config: CaptureConfig, fetchImpl: typeof fetch = fetch): Promise<string[]> {
+  return (await denylist(config, fetchImpl)).filter((e) => e.active !== false).map((e) => e.id);
+}
+
+export async function blockNextDnsDomain(config: CaptureConfig, domain: string, fetchImpl: typeof fetch = fetch): Promise<void> {
+  try {
+    await request(config, 'POST', '/denylist', fetchImpl, { id: domain, active: true });
+  } catch (e) {
+    // Duplicate adds are not documented: if it is already there, make sure it is active.
+    const entry = (await denylist(config, fetchImpl).catch(() => [])).find((x) => x.id === domain);
+    if (!entry) throw e;
+    if (entry.active === false) await request(config, 'PATCH', `/denylist/${encodeURIComponent(domain)}`, fetchImpl, { active: true });
+  }
+}
+
+export async function unblockNextDnsDomain(config: CaptureConfig, domain: string, fetchImpl: typeof fetch = fetch): Promise<void> {
+  try {
+    await request(config, 'DELETE', `/denylist/${encodeURIComponent(domain)}`, fetchImpl);
+  } catch (e) {
+    // 404 can mean "not on the list": fine if the profile itself is readable and the domain is gone.
+    if ((await denylist(config, fetchImpl)).some((x) => x.id === domain)) throw e;
+  }
 }
 
 /** Newest first. `since`: ISO date or relative like "-24h" (default). */

@@ -71,8 +71,8 @@ test("each device's lookups stay separate", async () => {
   const me = await devices.ensureThisDevice();
   const mac = await devices.addDevice('MacBook');
   const now = Math.floor(Date.now() / 1000);
-  sql.prepare('INSERT INTO lookups VALUES (?, ?, ?)').run(me.device.id, now, 'phone.example');
-  sql.prepare('INSERT INTO lookups VALUES (?, ?, ?)').run(mac.id, now, 'youtube.com');
+  sql.prepare('INSERT INTO lookups (id, ts, domain) VALUES (?, ?, ?)').run(me.device.id, now, 'phone.example');
+  sql.prepare('INSERT INTO lookups (id, ts, domain) VALUES (?, ?, ?)').run(mac.id, now, 'youtube.com');
   const phone = await fetchContacts(me.config, '-1h');
   const laptop = await fetchContacts(await devices.deviceConfig(mac.id), '-1h');
   assert.deepEqual(phone.map((c) => c.domain), ['phone.example']);

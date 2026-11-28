@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { captureSource } from '../index';
 import { mockConfig } from '../../mocks';
-import { createMyceliumSecret, fetchMyceliumContacts, isMyceliumConfig } from '../server';
+import { blockMyceliumDomain, createMyceliumSecret, fetchMyceliumBlocked, fetchMyceliumContacts, isMyceliumConfig, unblockMyceliumDomain } from '../server';
 
 // Loaded by URL so the app's tsc does not type-check server/ (it has its own tsconfig).
 const { default: worker } = await import(new URL('../../../../server/src/index.ts', import.meta.url).href);
@@ -50,6 +50,33 @@ test('client reads 10,000 lookups newest first and classifies trackers', async (
 
   const recent = await fetchMyceliumContacts({ profileId: id, apiKey: secret }, new Date((now - 9) * 1000).toISOString(), opts);
   assert.equal(recent.length, 40);
+});
+
+test('block list through the real Worker: block, list, blocked status in lookups, unblock', async () => {
+  const { opts } = setup();
+  const { id, secret } = await createMyceliumSecret(opts);
+  const config = { profileId: id, apiKey: secret };
+  await blockMyceliumDomain(config, 'doubleclick.net', opts);
+  assert.deepEqual(await fetchMyceliumBlocked(config, opts), ['doubleclick.net']);
+
+  const dns = (name) => {
+    const parts = name.split('.').flatMap((l) => [l.length, ...[...l].map((c) => c.charCodeAt(0))]);
+    const q = Buffer.from([0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, ...parts, 0, 0, 1, 0, 1]).toString('base64url');
+    return opts.fetchImpl(`https://srv.test/dns-query/${id}?dns=${q}`);
+  };
+  globalThis.fetch = async () => new Response(new Uint8Array([1, 2, 3]));
+  await dns('ad.doubleclick.net');
+  await dns('example.test');
+  const got = await fetchMyceliumContacts(config, '-1h', opts);
+  const status = Object.fromEntries(got.map((c) => [c.domain, c.status]));
+  assert.deepEqual(status, { 'ad.doubleclick.net': 'blocked', 'example.test': 'default' });
+
+  await unblockMyceliumDomain(config, 'doubleclick.net', opts);
+  assert.deepEqual(await fetchMyceliumBlocked(config, opts), []);
+  await assert.rejects(blockMyceliumDomain(config, 'srv.test', opts), /runs the Mycelium server/);
+  const other = 'x'.repeat(43);
+  await assert.rejects(blockMyceliumDomain({ profileId: id, apiKey: other }, 'a.test', opts), (e) => /does not match/.test(e.message) && !e.message.includes(other));
+  await assert.rejects(fetchMyceliumBlocked({ profileId: id, apiKey: 'short' }, opts), /rejected the saved secret/);
 });
 
 test('wrong secret or mismatched id gives a plain error without the secret', async () => {

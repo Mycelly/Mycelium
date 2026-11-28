@@ -1,9 +1,10 @@
 // Owner: koiafk (since the role swap). Capture API used by the screens.
 import { mockConfig, mockContacts } from '../mocks';
 import type { CaptureConfig, Contact } from '../types';
-import { fetchNextDnsContacts } from './nextdns';
+import { blockNextDnsDomain, fetchNextDnsBlocked, fetchNextDnsContacts, unblockNextDnsDomain } from './nextdns';
 import { parsePrivacyReport } from './privacyReport';
-import { fetchMyceliumContacts, isMyceliumConfig } from './server';
+import { blockMyceliumDomain, fetchMyceliumBlocked, fetchMyceliumContacts, isMyceliumConfig, unblockMyceliumDomain } from './server';
+import { normalizeDomain } from './trackers';
 
 export { summarize } from './summarize';
 export { createMyceliumSecret, isMyceliumConfig, MYCELIUM_SERVER, myceliumProfileUrl } from './server';
@@ -21,7 +22,7 @@ export const sourceName = (s: CaptureSource) => (s === 'mycelium' ? 'the Myceliu
 /** Who receives the lookups. Show wherever live data is shown. */
 export function captureNotice(s: CaptureSource): string {
   if (s === 'mycelium')
-    return 'Your domain lookups go to the Mycelium server, which runs on Cloudflare. Both see every domain your phone looks up, and Cloudflare sees your IP address when the phone connects. The server keeps only the time and the domain, for 24 hours, and does not store your IP address. It does not know which app made each lookup. While this DNS profile is on, lookups from devices using the phone\'s Personal Hotspot can be included, and we can\'t tell which device made them.';
+    return 'Your domain lookups go to the Mycelium server, which runs on Cloudflare. Both see every domain your phone looks up, and Cloudflare sees your IP address when the phone connects. The server keeps only the time, the domain and whether it was blocked, for 24 hours, and does not store your IP address. Your block list is kept until you remove the domains. It does not know which app made each lookup. While this DNS profile is on, lookups from devices using the phone\'s Personal Hotspot can be included, and we can\'t tell which device made them.';
   if (s === 'nextdns')
     return 'Your domain lookups go through NextDNS so we can show them here. NextDNS receives every domain your phone looks up. It does not tell us which app made each lookup.';
   return 'Demo data. Nothing leaves this phone.';
@@ -31,6 +32,38 @@ export function captureNotice(s: CaptureSource): string {
 export async function fetchContacts(config: CaptureConfig, since?: string): Promise<Contact[]> {
   if (config === mockConfig) return mockContacts;
   return isMyceliumConfig(config) ? fetchMyceliumContacts(config, since) : fetchNextDnsContacts(config, since);
+}
+
+/** Live sources can block. Demo cannot (never fake a block). */
+export const canBlock = (source: CaptureSource | null): boolean => source === 'mycelium' || source === 'nextdns';
+
+const DOMAIN_RE = /^(?=.{1,253}$)[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?(?:\.[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?)+$/;
+
+function blockTarget(config: CaptureConfig, domain: string): string {
+  if (config === mockConfig) throw new Error('Demo data: nothing can be blocked.');
+  const d = normalizeDomain(domain);
+  if (!DOMAIN_RE.test(d)) throw new Error('This is not a domain that can be blocked.');
+  return d;
+}
+
+/** Domains on the block list (each also covers its subdomains). Errors are plain text without the key or secret. */
+export async function fetchBlocked(config: CaptureConfig): Promise<string[]> {
+  if (config === mockConfig) throw new Error('Demo data: nothing can be blocked.');
+  return isMyceliumConfig(config) ? fetchMyceliumBlocked(config) : fetchNextDnsBlocked(config);
+}
+
+/**
+ * Adds the domain (and its subdomains). New lookups get a blocked answer within about 30 s on the Mycelium
+ * server; the phone may keep using an earlier answer until its DNS cache expires.
+ */
+export async function blockDomain(config: CaptureConfig, domain: string): Promise<void> {
+  const d = blockTarget(config, domain);
+  return isMyceliumConfig(config) ? blockMyceliumDomain(config, d) : blockNextDnsDomain(config, d);
+}
+
+export async function unblockDomain(config: CaptureConfig, domain: string): Promise<void> {
+  const d = blockTarget(config, domain);
+  return isMyceliumConfig(config) ? unblockMyceliumDomain(config, d) : unblockNextDnsDomain(config, d);
 }
 
 /** Route B: iOS App Privacy Report (.ndjson text). Has app names (bundle IDs). Throws if not a report. */

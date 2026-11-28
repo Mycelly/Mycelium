@@ -15,7 +15,8 @@ const TIMEOUT_MS = 15_000;
 export const isMyceliumConfig = (c: CaptureConfig) => ID_RE.test(c.profileId.trim());
 export const myceliumProfileUrl = (id: string) => `${MYCELIUM_SERVER}/profile/${id}`;
 
-type LogsResponse = { id?: string; data?: { timestamp: string; domain: string }[]; meta?: { cursor?: string | null }; error?: string };
+type LogsResponse = { id?: string; data?: { timestamp: string; domain: string; status?: string }[]; meta?: { cursor?: string | null }; error?: string };
+type BlocksResponse = { id?: string; data?: string[]; error?: string };
 
 type Opts = { fetchImpl?: typeof fetch; base?: string };
 
@@ -59,4 +60,37 @@ export async function fetchMyceliumContacts(config: CaptureConfig, since = '-24h
     if (!cursor) break;
   }
   return out;
+}
+
+/** Block list call with the secret. Plain errors, never the secret. */
+async function blocksCall(config: CaptureConfig, method: 'GET' | 'POST' | 'DELETE', path: string, opts: Opts, body?: unknown): Promise<BlocksResponse> {
+  const secret = config.apiKey.trim();
+  if (!config.profileId.trim() || !secret) throw new Error('Create your Mycelium ID in Setup first.');
+  const headers: Record<string, string> = { Authorization: `Bearer ${secret}` };
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  const res = await call(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }, opts);
+  if (res.status === 401) throw new Error('The Mycelium server rejected the saved secret. Open Setup and reset.');
+  const out = (await res.json().catch(() => ({}))) as BlocksResponse & { limit?: number };
+  if (res.ok) {
+    if (out.id !== config.profileId.trim()) throw new Error('The saved secret does not match the saved ID. Open Setup and reset.');
+    return out;
+  }
+  if (out.error === 'own server') throw new Error('This domain runs the Mycelium server, so it cannot be blocked.');
+  if (out.error === 'list full') throw new Error(`Your block list is full (${out.limit ?? 500} domains). Unblock some first.`);
+  if (out.error === 'bad domain') throw new Error('This is not a domain that can be blocked.');
+  if (res.status === 503) throw new Error('The Mycelium server cannot read its storage right now. Try again later.');
+  throw new Error(`Mycelium server error ${res.status}.`);
+}
+
+/** Domains on this ID's block list. Each covers its subdomains. */
+export async function fetchMyceliumBlocked(config: CaptureConfig, opts: Opts = {}): Promise<string[]> {
+  return (await blocksCall(config, 'GET', '/blocks', opts)).data ?? [];
+}
+
+export async function blockMyceliumDomain(config: CaptureConfig, domain: string, opts: Opts = {}): Promise<void> {
+  await blocksCall(config, 'POST', '/blocks', opts, { domain });
+}
+
+export async function unblockMyceliumDomain(config: CaptureConfig, domain: string, opts: Opts = {}): Promise<void> {
+  await blocksCall(config, 'DELETE', `/blocks/${encodeURIComponent(domain)}`, opts);
 }
