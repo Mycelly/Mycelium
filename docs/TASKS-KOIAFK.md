@@ -9,6 +9,11 @@ Secrets in a gitignored .env. Never commit keys, DNS logs or real report files.
        (needs a small backend in server/ to hold the key). Write findings to docs/design/distribution.md.
 2. [ ] Android and Samsung check (moved from Luka). JDK 17 and SDK 36 only if building the Kotlin app.
        Ask before uninstalling anything.
+3. [ ] Own DNS capturer to replace NextDNS (NextDNS stays as fallback). server/: Cloudflare Worker (free plan),
+       DNS-over-HTTPS (RFC 8484, GET + POST) at /dns-query/<id>, forwards to a public resolver, stores only time +
+       domain for 24 h (no IPs), still answers if storing fails, iPhone .mobileconfig at /profile/<id>. Reading logs
+       needs a secret not in the profile; id derived from it (no signup). Capture code + guided setup use it,
+       fetchContacts signature unchanged. README privacy text; list app text Luka must change.
 
 ## Before the swap (koiafk owned UI: mobile/src/app, mobile/src/ui, mobile/src/theme, docs/design)
 No gamification. Clean, professional, plain language. Label demo data.

@@ -1,0 +1,161 @@
+// Real SQLite (node:sqlite) behind a D1-shaped wrapper, fake upstream. No network.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+
+import { b64urlDecode, questionName } from '../src/dns.ts';
+import worker, { type Env } from '../src/index.ts';
+import { type D1, deriveId, parseSince, readPage } from '../src/logs.ts';
+
+function fakeD1(): D1 & { sql: DatabaseSync } {
+  const sql = new DatabaseSync(':memory:');
+  sql.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
+  return {
+    sql,
+    prepare(q: string) {
+      let vals: unknown[] = [];
+      const s = {
+        bind(...v: unknown[]) {
+          vals = v;
+          return s;
+        },
+        async run() {
+          return sql.prepare(q).run(...(vals as never[]));
+        },
+        async all<T>() {
+          return { results: sql.prepare(q).all(...(vals as never[])) as T[] };
+        },
+      };
+      return s;
+    },
+  };
+}
+
+const brokenD1: D1 = {
+  prepare() {
+    throw new Error('D1 down');
+  },
+};
+
+function query(name: string): Uint8Array {
+  const parts = name.split('.').flatMap((l) => [l.length, ...[...l].map((c) => c.charCodeAt(0))]);
+  return new Uint8Array([0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, ...parts, 0, 0, 1, 0, 1]);
+}
+const b64url = (b: Uint8Array) => Buffer.from(b).toString('base64url');
+
+function harness(db: D1) {
+  const pending: Promise<unknown>[] = [];
+  const ctx = { waitUntil: (p: Promise<unknown>) => void pending.push(p) };
+  const env: Env = { DB: db, UPSTREAM: 'https://upstream.test/dns-query' };
+  const upstreamCalls: string[] = [];
+  globalThis.fetch = (async (url: string) => {
+    upstreamCalls.push(url);
+    return new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'application/dns-message', 'cache-control': 'max-age=60' } });
+  }) as typeof fetch;
+  const call = async (path: string, init?: RequestInit) => {
+    const res = await worker.fetch(new Request(`https://dns.test${path}`, init), env, ctx);
+    await Promise.allSettled(pending);
+    return res;
+  };
+  return { call, upstreamCalls };
+}
+
+test('questionName reads the first question, lowercase', () => {
+  assert.equal(questionName(query('WWW.Example.COM')), 'www.example.com');
+  assert.equal(questionName(new Uint8Array([1, 2, 3])), null);
+  assert.equal(b64urlDecode('***'), null);
+});
+
+test('parseSince: ISO, relative, never older than 24 h', () => {
+  const now = 1_800_000_000;
+  assert.equal(parseSince('-10m', now), now - 600);
+  assert.equal(parseSince('-48h', now), now - 86400);
+  assert.equal(parseSince(null, now), now - 86400);
+  assert.equal(parseSince(new Date((now - 30) * 1000).toISOString(), now), now - 30);
+  assert.equal(parseSince('yesterday', now), null);
+});
+
+test('GET and POST are answered and stored as time + domain only', async () => {
+  const db = fakeD1();
+  const { secret, id } = (await (await harness(db).call('/new', { method: 'POST' })).json()) as { secret: string; id: string };
+  assert.equal(id, await deriveId(secret));
+  const h = harness(db);
+  const get = await h.call(`/dns-query/${id}?dns=${b64url(query('ads.tracker.test'))}`);
+  assert.equal(get.status, 200);
+  assert.equal(get.headers.get('content-type'), 'application/dns-message');
+  assert.deepEqual([...new Uint8Array(await get.arrayBuffer())], [1, 2, 3]);
+  const post = await h.call(`/dns-query/${id}`, { method: 'POST', headers: { 'content-type': 'application/dns-message' }, body: query('cdn.example.test') });
+  assert.equal(post.status, 200);
+  // Same name again in the same second (A + AAAA + HTTPS): still one row.
+  await h.call(`/dns-query/${id}?dns=${b64url(query('ads.tracker.test'))}`);
+
+  const rows = db.sql.prepare('SELECT * FROM lookups').all() as Record<string, unknown>[];
+  assert.equal(rows.length, 2);
+  assert.deepEqual(Object.keys(rows[0]).sort(), ['domain', 'id', 'ts']);
+
+  const logs = await h.call('/logs?since=-1h', { headers: { authorization: `Bearer ${secret}` } });
+  const body = (await logs.json()) as { id: string; data: { domain: string }[] };
+  assert.equal(body.id, id);
+  assert.deepEqual(body.data.map((d) => d.domain).sort(), ['ads.tracker.test', 'cdn.example.test']);
+});
+
+test('DNS still answers when storing or decoding fails', async () => {
+  const h = harness(brokenD1);
+  const id = await deriveId('x'.repeat(43));
+  const ok = await h.call(`/dns-query/${id}?dns=${b64url(query('example.test'))}`);
+  assert.equal(ok.status, 200);
+  const garbage = await h.call(`/dns-query/${id}?dns=AAAA`);
+  assert.equal(garbage.status, 200);
+  const post = await h.call(`/dns-query/${id}`, { method: 'POST', body: new Uint8Array([9, 9, 9]) });
+  assert.equal(post.status, 200);
+  assert.equal(h.upstreamCalls.length, 3);
+});
+
+test('logs need the secret; the profile contains only the id', async () => {
+  const h = harness(fakeD1());
+  assert.equal((await h.call('/logs')).status, 401);
+  const { secret, id } = (await (await h.call('/new', { method: 'POST' })).json()) as { secret: string; id: string };
+  assert.equal((await h.call('/logs', { headers: { authorization: `Bearer ${id}` } })).status, 401);
+  const p = await h.call(`/profile/${id}`);
+  assert.equal(p.headers.get('content-type'), 'application/x-apple-aspen-config');
+  const xml = await p.text();
+  assert.ok(xml.includes(`https://dns.test/dns-query/${id}</string>`));
+  assert.ok(xml.includes('com.apple.dnsSettings.managed'));
+  assert.ok(!xml.includes(secret));
+  assert.equal((await h.call('/profile/not-an-id')).status, 404);
+});
+
+test('10,000 rows: paginated newest first, complete, fast pages', async () => {
+  const db = fakeD1();
+  const now = Math.floor(Date.now() / 1000);
+  const id = await deriveId('y'.repeat(43));
+  const ins = db.sql.prepare('INSERT INTO lookups (id, ts, domain) VALUES (?, ?, ?)');
+  db.sql.exec('BEGIN');
+  // 5 domains per second (ties) over 2,000 seconds, plus another id and expired rows that must not appear.
+  for (let i = 0; i < 10_000; i++) ins.run(id, now - Math.floor(i / 5), `d${i % 5}.s${Math.floor(i / 5)}.test`);
+  for (let i = 0; i < 500; i++) ins.run('other' + 'a'.repeat(19), now - i, `x${i}.test`);
+  for (let i = 0; i < 500; i++) ins.run(id, now - 90_000 - i, `old${i}.test`);
+  db.sql.exec('COMMIT');
+
+  const seen: { timestamp: string; domain: string }[] = [];
+  let cursor: string | null = null;
+  let pages = 0;
+  let slowest = 0;
+  do {
+    const t0 = performance.now();
+    const page = await readPage(db, id, now - 86400, cursor, 1000);
+    JSON.stringify(page);
+    slowest = Math.max(slowest, performance.now() - t0);
+    seen.push(...page.data);
+    cursor = page.meta.cursor;
+    pages++;
+  } while (cursor);
+
+  assert.equal(seen.length, 10_000);
+  assert.equal(pages, 10);
+  assert.equal(new Set(seen.map((r) => r.timestamp + r.domain)).size, 10_000);
+  for (let i = 1; i < seen.length; i++) assert.ok(seen[i - 1].timestamp >= seen[i].timestamp);
+  assert.ok(!seen.some((r) => r.domain.startsWith('old') || r.domain.startsWith('x')));
+  console.log(`slowest page: ${slowest.toFixed(1)} ms (node:sqlite, includes JSON)`);
+});

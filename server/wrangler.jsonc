@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "mycelium-dns",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  // No Workers Logs: nothing about requests is kept in the Cloudflare dashboard.
+  "observability": { "enabled": false },
+  // Hourly: delete lookups older than 24 h.
+  "triggers": { "crons": ["17 * * * *"] },
+  "vars": { "UPSTREAM": "https://cloudflare-dns.com/dns-query" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "mycelium-dns", "database_id": "local-only-replace-after-d1-create" }
+  ]
+}

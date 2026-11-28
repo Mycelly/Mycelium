@@ -15,3 +15,7 @@ mobile/.expo/
 mobile/dist/
 node_modules/
 .claude/settings.local.json
+
+.wrangler/
+.dev.vars
+.dev.vars*

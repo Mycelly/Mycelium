@@ -18,7 +18,7 @@ The Android app was built before Hack Days Georgia 2026 by LukaPh16.
       `mobile/src/theme`, `docs/design`).
 - Task lists: [docs/TASKS-KOIAFK.md](docs/TASKS-KOIAFK.md), [docs/TASKS-LUKA.md](docs/TASKS-LUKA.md).
 
-Mycelium shows which domains and trackers your phone contacts. No account, no analytics, no server of ours.
+Mycelium shows which domains and trackers your phone contacts. No account and no analytics. Live capture on iPhone uses our own small DNS server (`server/`), described below.
 
 ## Where your data goes
 
@@ -30,9 +30,20 @@ Mycelium shows which domains and trackers your phone contacts. No account, no an
   to Open-Meteo for the weather.
 
 **iPhone app (`mobile/`, in progress):**
-- Sent elsewhere: with live capture, all your phone's DNS lookups go to NextDNS (a third-party service), which keeps
-  the log. The app reads that log from the NextDNS API with your API key. NextDNS does not see which app made a lookup.
-- On device: the API key (secure storage), tracker matching and stats. An imported App Privacy Report is read on the phone.
+- Live capture, default on iPhone: the **Mycelium server**, a Cloudflare Worker in `server/`. With its profile
+  installed, every domain your iPhone looks up is sent, encrypted (DNS-over-HTTPS), to our server and on to
+  Cloudflare's public resolver (1.1.1.1) for the answer. **Our server and Cloudflare see every domain looked up.**
+  Cloudflare also sees your IP address when the phone connects, as any website host does.
+  The server stores only the time (to the second) and the domain, under a random ID, for 24 hours, then deletes it.
+  It does not store your IP address, the query type or the answer, and Cloudflare request logs are turned off for it.
+  It does not know which app made a lookup. Reading the stored lookups needs a secret that exists only on your
+  phone (in secure storage). The profile holds only the ID derived from it, so the profile cannot read anything.
+- Live capture fallback (and on Android, whose Private DNS cannot use our server): **NextDNS**, a third-party
+  service. All DNS lookups go to NextDNS, which keeps the log; the app reads it with your NextDNS API key.
+  NextDNS does not see which app made a lookup.
+- On device: the secret or API key (secure storage), tracker matching and stats. An imported App Privacy Report
+  is read on the phone and not sent anywhere.
+- Stop: remove the profile in Settings > General > VPN & Device Management.
 
 ## Build
 

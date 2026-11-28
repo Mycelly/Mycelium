@@ -43,14 +43,52 @@
     saves only if NextDNS accepts; turns demo off). Links open in Safari via `Linking`.
   - Entry points: "Live" on all three Overviews, "Guided setup" in Settings, "Set up NextDNS" on Connect NextDNS.
 
+- Role swap (Nov 28): koiafk now owns capture (mobile/src/capture, server/, tools/, app/, engine/,
+  mobile/src/ui/SetupScreen.tsx); Luka owns the UI. Updated CLAUDE.md, both TASKS files, README "Who built what".
+  Android/Samsung check moved from Luka to koiafk.
+
+- Task 3 (code done, not deployed): own DNS capturer, NextDNS kept as fallback.
+  - `server/`: Cloudflare Worker + D1 (free plan). DoH GET/POST at `/dns-query/<id>` -> cloudflare-dns.com.
+    Stores only (id, second, domain), D1 table WITHOUT ROWID with PK (id, ts, domain) = 1 row written per new
+    lookup; same name in the same second (A/AAAA/HTTPS) is one row. Store runs after answering, errors ignored;
+    undecodable queries are still forwarded. Hourly cron deletes > 24 h. Observability off, no IPs read.
+    `POST /new` -> {secret, id}, id = base32(SHA-256(secret))[:24]. `/logs` needs `Bearer <secret>`, since ISO or
+    -24h/-10m, max 1000 per page, cursor, newest first. `/profile/<id>`: .mobileconfig (dnsSettings, id only).
+    Checked against Apple's schema (manual install allowed, deprecated in iOS 27 but works) and Cloudflare limits.
+  - App: `capture/server.ts`. `fetchContacts` unchanged; a config whose profileId is a 24-char Mycelium id reads
+    our server (apiKey = secret), else NextDNS. New exports: `captureSource`, `sourceName`, `captureNotice`.
+    `MYCELIUM_SERVER` is empty until deploy (setup then says "not set up in this version, use NextDNS").
+  - SetupScreen: choose Mycelium server (default on iPhone) or NextDNS (default on Android: Private DNS needs DoT,
+    Workers can't do it). Create ID only if none saved (kept in own secure-store keys, survives switching to
+    NextDNS); Reset asks first. Open profile in Safari, Save and test. Notice says our server and Cloudflare see
+    every domain.
+  - README "Where your data goes" rewritten. server/README.md has test and deploy steps.
+
 ## In progress
-- Nothing. Next: task 5 (distribution research).
+- Task 3: deploy (needs koiafk's Cloudflare login), set MYCELIUM_SERVER, test from laptop, then iPhone.
 
 ## Blocked / needs Luka
-- `trackers.json is in sync with the engine copy` test fails on Windows (`core.autocrlf=true` gives one copy CRLF).
-  Same result before my changes. Suggest comparing parsed JSON, or a `.gitattributes` `*.json text eol=lf`.
+- Text that assumes NextDNS (live data can now come from the Mycelium server). Use
+  `captureSource(config)`, `sourceName(src)`, `captureNotice(src)` from `../capture`:
+  - `ui/data.ts` NEXTDNS_NOTICE -> `captureNotice(src)` everywhere it is shown (common.tsx, LiveScreen, Settings).
+  - `ui/common.tsx`: "Connect NextDNS" / "Add your NextDNS profile ID and API key", "NextDNS has no lookups…",
+    "Loading lookups from NextDNS…", "Set up NextDNS" button, "Live from NextDNS · … NextDNS receives these lookups."
+  - `ui/live.tsx`, `ui/liveFeed.ts`: fallback "Something went wrong reading NextDNS." (+ comments).
+  - `ui/LiveScreen.tsx`: "Connect NextDNS first", "Live view reads your NextDNS log", "Set up NextDNS",
+    "Checks NextDNS every 5 seconds".
+  - `ui/Settings.tsx`: section "NextDNS", demo note "your own NextDNS logs", "Remove NextDNS details?" alert,
+    note "Find both values at my.nextdns.io". With a Mycelium config the Profile ID field shows the 24-char id;
+    typing a NextDNS ID with an empty key would reuse the Mycelium secret as API key. Suggest: show "Mycelium
+    server, ID …" read-only for Mycelium configs and point to Guided setup.
+  - `ui/ReportScreen.tsx`: "use NextDNS on the Overview" -> "use live capture on the Overview".
+  - `app/_layout.tsx`: setup title "Set up NextDNS" -> "Set up live capture".
+  - Nothing calls NextDNS directly or checks a NextDNS ID format; Overview, Company, Live work unchanged.
 
 ## How to test
+- Server: `cd server; npm install; npm test; npm run check` (node:sqlite as D1; includes 10,000 rows paged).
+- Capture: `cd mobile; node --import ./src/capture/tests/register.mjs --test "src/capture/tests/*.test.ts"`
+  (16 tests, includes the app client against the real Worker code with 10,000 rows).
+- Local server: see server/README.md (`wrangler dev`, local D1).
 - `cd mobile; npm install; npx expo start`, scan the QR code in Expo Go.
 - Demo on: Overview shows the demo label, 11 of 15, 7 companies. Tap Google: 4 domains, doubleclick blocked.
 - Demo off, no details: "Connect NextDNS".
