@@ -1,10 +1,11 @@
 # Mycelium
 
-The Android app was built before Hack Days Georgia 2026 by LukaPh16.
+The Android app was built before Hack Days Georgia 2026 by koiafk and LukaPh16, about half each.
 
 ## Who built what
 
-- **Before the event:** the Android app (`app/`, `engine/`: Kotlin, local VPN, per app), by LukaPh16.
+- **Before the event:** the Android app (`app/`, `engine/`: Kotlin, local VPN, per app), by koiafk and LukaPh16,
+  about half each. koiafk had no GitHub account then, so their work does not appear under their name in that history.
 - **At Hack Days Georgia 2026** (`mobile/`, Expo app for iPhone and Android):
   - **Until Nov 28:**
     - **koiafk:** app screens, UI and design directions (`mobile/src/app`, `mobile/src/ui`, `mobile/src/theme`,
@@ -14,6 +15,9 @@ The Android app was built before Hack Days Georgia 2026 by LukaPh16.
   - **From Nov 28 (roles swapped):**
     - **koiafk:** capture and backend (`mobile/src/capture`, `server/`, `tools/`, `app/`, `engine/`,
       `mobile/src/ui/SetupScreen.tsx`), and the Android/Samsung checks.
+      Built the Mycelium DNS capturer that replaces the NextDNS setup on iPhone: the Cloudflare Worker and
+      database server (`server/`), its deployment, the iPhone DNS profile, reading it in the app
+      (`mobile/src/capture/server.ts`) and the new guided setup screen. Tested on Luka's iPhone together with Luka.
     - **Luka (LukaPh16):** app screens, UI and design (`mobile/src/app`, the rest of `mobile/src/ui`,
       `mobile/src/theme`, `docs/design`).
 - Task lists: [docs/TASKS-KOIAFK.md](docs/TASKS-KOIAFK.md), [docs/TASKS-LUKA.md](docs/TASKS-LUKA.md).

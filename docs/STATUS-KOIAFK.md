@@ -69,8 +69,13 @@
     (1 answer); both in /logs (since -5m and ISO), id matches; /logs without secret 401; profile downloads as
     application/x-apple-aspen-config, valid plist, dnsSettings HTTPS with the right URL, no secret inside.
 
+  - Built by koiafk: Mycelium DNS capturer replacing the NextDNS setup on iPhone (Worker + D1 server, deployment,
+    iPhone DNS profile, reading it in the app, new guided setup screen).
+  - Passed on a real iPhone (Luka's, tested together with Luka), Sat 28 Nov: setup test saw 58 lookups in the last
+    10 minutes; Overview showed 8 tracker lookups of 162 and 3 companies.
+
 ## In progress
-- Task 3: install the profile on the iPhone, Setup > Mycelium server > Save and test, then Live.
+- Task 1: distribution research written to docs/distribution.md (options, needs, costs). Waiting for koiafk to pick one; nothing built.
 
 ## Blocked / needs Luka
 - Text that assumes NextDNS (live data can now come from the Mycelium server). Use
