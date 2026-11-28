@@ -1,43 +1,320 @@
-import * as SecureStore from 'expo-secure-store';
 import { router } from 'expo-router';
-import { type ReactNode, useEffect, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, AppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { captureNotice, createMyceliumSecret, fetchContacts, isMyceliumConfig, MYCELIUM_SERVER, myceliumProfileUrl } from '../capture';
+import { captureNotice, fetchContacts, isMyceliumConfig, MYCELIUM_SERVER, myceliumProfileUrl } from '../capture';
+import { addDevice, type Device, ensureThisDevice, listDevices, onDevicesChanged, removeDevice, resetThisDevice, deviceConfig, shareDeviceProfile } from '../capture/devices';
 import { useTheme } from '../theme';
 import type { CaptureConfig } from '../types';
 import { Button } from './common';
 import { usePrefs } from './prefs';
 
 type Check = { kind: 'idle' } | { kind: 'busy' } | { kind: 'error'; message: string } | { kind: 'ok'; lookups: number };
-type Mode = 'mycelium' | 'nextdns';
-type Own = { id: string; secret: string };
+type Wait = { since: number; config: CaptureConfig; deviceId: string };
 
-// Kept apart from the active config, so trying NextDNS never loses the Mycelium secret.
-const OWN = { id: 'myceliumId', secret: 'myceliumSecret' };
-
+const POLL_MS = 5_000;
+const HINT_AFTER_MS = 30_000;
 const open = (url: string) => void Linking.openURL(url);
 const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+const short = (id: string) => id.slice(0, 4);
 
 export function SetupScreen() {
   const t = useTheme();
   const c = t.colors;
   const prefs = usePrefs();
   const ios = Platform.OS === 'ios';
-  const saved = prefs.config;
-  const [mode, setMode] = useState<Mode>(saved ? (isMyceliumConfig(saved) ? 'mycelium' : 'nextdns') : ios ? 'mycelium' : 'nextdns');
-  const [own, setOwn] = useState<Own | null>(null);
-  const [check, setCheck] = useState<Check>({ kind: 'idle' });
+  const [useNextDns, setUseNextDns] = useState(!ios || (!!prefs.config && !isMyceliumConfig(prefs.config)));
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={ios ? 'padding' : undefined}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" style={{ backgroundColor: c.bg }} contentContainerStyle={styles.content}>
+        {!MYCELIUM_SERVER ? (
+          <Text style={[styles.body, { color: c.danger }]}>The Mycelium server is not set up in this version of the app. Use NextDNS for now.</Text>
+        ) : ios ? (
+          <ThisPhone />
+        ) : (
+          <Text style={[styles.body, { color: c.muted }]}>
+            Android's Private DNS setting only accepts DNS-over-TLS servers, and the Mycelium server speaks DNS-over-HTTPS. Use NextDNS for this phone. You can still add an iPhone, iPad or Mac below.
+          </Text>
+        )}
+
+        {!!MYCELIUM_SERVER && <OtherDevices />}
+
+        <View style={[styles.step, { borderTopColor: c.separator }]}>
+          {ios && (
+            <Pressable accessibilityRole="button" onPress={() => setUseNextDns((v) => !v)}>
+              <Text style={[styles.body, { color: c.accent }]}>{useNextDns ? 'Hide NextDNS' : 'Use NextDNS instead'}</Text>
+            </Pressable>
+          )}
+          {useNextDns && <NextDnsSteps />}
+        </View>
+
+        {!!MYCELIUM_SERVER && <Text style={[styles.small, { color: c.muted, fontFamily: t.design === 'console' ? t.fonts.mono : undefined }]}>{captureNotice('mycelium')}</Text>}
+        <Text style={[styles.small, styles.gap, { color: c.faint }]}>You can change or remove this later in Settings.</Text>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+/** One button: create ID if needed, open the profile, wait for lookups, open Live. */
+function ThisPhone() {
+  const t = useTheme();
+  const c = t.colors;
+  const prefs = usePrefs();
+  const [wait, setWait] = useState<Wait | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [activeSince, setActiveSince] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  const [me, setMe] = useState<Device | null>(null);
+  const checking = useRef(false);
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
+
+  const loadMe = useCallback(async () => setMe((await listDevices()).find((d) => d.self) ?? null), []);
+  useEffect(() => {
+    void loadMe();
+    return onDevicesChanged(() => void loadMe());
+  }, [loadMe]);
+
+  const monitoringThisPhone = !!me && prefs.config?.profileId === me.id;
+
+  async function start() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const { device, config } = await ensureThisDevice();
+      setWait({ since: Date.now() - 5_000, config, deviceId: device.id });
+      setActiveSince(Date.now());
+      await Linking.openURL(myceliumProfileUrl(device.id));
+    } catch (e) {
+      setError(errText(e, 'Could not start. Try again.'));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
-    void (async () => {
-      const [id, secret] = await Promise.all([SecureStore.getItemAsync(OWN.id), SecureStore.getItemAsync(OWN.secret)]);
-      if (id && secret) setOwn({ id, secret });
-      else if (saved && isMyceliumConfig(saved)) setOwn({ id: saved.profileId, secret: saved.apiKey });
-    })();
-  }, [saved]);
+    if (!wait) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = async () => {
+      if (checking.current) return;
+      checking.current = true;
+      clearTimeout(timer);
+      try {
+        const got = await fetchContacts(wait.config, new Date(wait.since).toISOString());
+        if (stopped) return;
+        if (got.length > 0) {
+          await prefsRef.current.saveConfig(wait.config);
+          prefsRef.current.setDemo(false);
+          setWait(null);
+          router.replace('/live');
+          return;
+        }
+        setError(undefined);
+      } catch (e) {
+        if (!stopped) setError(errText(e, 'Could not check for lookups.'));
+      } finally {
+        checking.current = false;
+      }
+      if (!stopped) timer = setTimeout(() => void check(), POLL_MS);
+    };
+    void check();
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active') return;
+      setActiveSince(Date.now());
+      void check();
+    });
+    const tick = setInterval(() => setNow(Date.now()), 1_000);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      sub.remove();
+      clearInterval(tick);
+    };
+  }, [wait]);
 
-  async function saveAndTest(config: CaptureConfig) {
+  function reset() {
+    Alert.alert(
+      "Reset this phone's ID?",
+      'The secret is deleted from this phone and the lookups saved under the old ID can no longer be read. Remove the old profile in Settings > General > VPN & Device Management, then tap Start monitoring again.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Reset',
+          style: 'destructive',
+          onPress: () =>
+            void (async () => {
+              setWait(null);
+              await resetThisDevice();
+              if (prefs.config && isMyceliumConfig(prefs.config)) await prefs.clearConfig();
+            })(),
+        },
+      ],
+    );
+  }
+
+  const showHint = !!wait && now - activeSince >= HINT_AFTER_MS;
+
+  return (
+    <View>
+      <Text style={[styles.title, { color: c.text, fontFamily: t.design === 'console' ? t.fonts.mono : t.fonts.display }]}>This iPhone</Text>
+      {wait ? (
+        <>
+          <Text style={[styles.body, { color: c.muted }]}>Almost done:</Text>
+          <Text style={[styles.body, { color: c.text }]}>{`1  In Safari, tap Allow.\n2  Open Settings, tap Profile Downloaded, then Install.\n3  Come back here.`}</Text>
+          <Text style={[styles.body, styles.gap, { color: c.muted }]}>Live opens by itself when the first lookups arrive.</Text>
+          {showHint && (
+            <Text style={[styles.body, styles.gap, { color: c.text }]}>
+              {`Nothing yet. If another DNS profile is installed (like NextDNS), open Settings > General > VPN & Device Management > DNS and choose Mycelium DNS · ${short(wait.deviceId)}. Then use any app for a moment.`}
+            </Text>
+          )}
+          <View style={styles.btns}>
+            <Button label="Open profile again" onPress={() => open(myceliumProfileUrl(wait.deviceId))} />
+            <Button label="Stop" onPress={() => setWait(null)} />
+          </View>
+        </>
+      ) : monitoringThisPhone ? (
+        <>
+          <Text style={[styles.body, { color: c.muted }]}>{`Monitoring is on. Profile: Mycelium DNS · ${short(me!.id)}.`}</Text>
+          <View style={styles.btns}>
+            <Button label="Open Live" primary onPress={() => router.replace('/live')} />
+            <Button label="Install profile again" onPress={() => void start()} />
+          </View>
+        </>
+      ) : (
+        <>
+          <Text style={[styles.body, { color: c.muted }]}>Installs a DNS profile so Mycelium can show which trackers this iPhone contacts. No account needed.</Text>
+          <View style={styles.btns}>
+            <Button label={busy ? 'Starting…' : 'Start monitoring'} primary onPress={() => !busy && void start()} />
+          </View>
+        </>
+      )}
+      {error && <Text style={[styles.body, styles.gap, { color: c.danger }]}>{error}</Text>}
+      {me && !wait && (
+        <Pressable accessibilityRole="button" onPress={reset} style={styles.gap}>
+          <Text style={[styles.small, { color: c.danger, marginTop: 0 }]}>{`Reset this phone's ID (${short(me.id)}…)`}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+/** Other devices with their own profile and own list. Only the profile link is shared. */
+function OtherDevices() {
+  const t = useTheme();
+  const c = t.colors;
+  const prefs = usePrefs();
+  const [list, setList] = useState<Device[]>([]);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const load = useCallback(async () => setList(await listDevices()), []);
+  useEffect(() => {
+    void load();
+    return onDevicesChanged(() => void load());
+  }, [load]);
+
+  async function add() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const d = await addDevice(name);
+      setName('');
+      await shareDeviceProfile(d);
+    } catch (e) {
+      setError(errText(e, 'Could not add the device.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function view(d: Device) {
+    const cfg = await deviceConfig(d.id);
+    if (!cfg) return;
+    await prefs.saveConfig(cfg);
+    prefs.setDemo(false);
+    router.dismissTo('/');
+  }
+
+  function remove(d: Device) {
+    Alert.alert(`Remove ${d.name}?`, `Its secret is deleted from this phone. Also remove the profile "Mycelium DNS · ${short(d.id)}" on that device, or it keeps sending lookups.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () =>
+          void (async () => {
+            if (prefs.config?.profileId === d.id) await prefs.clearConfig();
+            await removeDevice(d.id);
+          })(),
+      },
+    ]);
+  }
+
+  const input = [styles.input, { color: c.text, backgroundColor: c.surface, borderColor: c.separator, borderRadius: t.radius }];
+  const others = list.filter((d) => !d.self);
+
+  return (
+    <View style={[styles.step, { borderTopColor: c.separator }]}>
+      <Text style={[styles.title, { color: c.text, fontFamily: t.design === 'console' ? t.fonts.mono : t.fonts.display }]}>Other devices</Text>
+      <Text style={[styles.body, { color: c.muted }]}>
+        A device with its own profile gets its own list. Devices on this iPhone's hotspot without their own profile are mixed into this iPhone's list and can't be separated.
+      </Text>
+
+      {list.map((d) => (
+        <View key={d.id} style={[styles.device, { borderColor: c.separator, borderRadius: t.radius, backgroundColor: c.surface }]}>
+          <Text style={[styles.body, { color: c.text, fontWeight: '600' }]}>
+            {d.name}
+            <Text style={{ color: c.muted, fontWeight: '400' }}>{`  · ${short(d.id)}${prefs.config?.profileId === d.id ? ' · showing' : ''}`}</Text>
+          </Text>
+          <View style={styles.btns}>
+            {prefs.config?.profileId !== d.id && <Button label="View" onPress={() => void view(d)} />}
+            {!d.self && <Button label="Share link" onPress={() => void shareDeviceProfile(d).catch(() => undefined)} />}
+            {!d.self && <Button label="Remove" onPress={() => remove(d)} />}
+          </View>
+        </View>
+      ))}
+
+      <Text style={[styles.label, { color: c.text }]}>Add a device</Text>
+      <TextInput value={name} onChangeText={setName} placeholder="Name, like MacBook" placeholderTextColor={c.faint} autoCorrect={false} style={input} maxLength={40} />
+      <View style={styles.btns}>
+        <Button label={busy ? 'Adding…' : 'Add and share link'} primary onPress={() => !busy && name.trim() && void add()} />
+      </View>
+      {error && <Text style={[styles.body, { color: c.danger }]}>{error}</Text>}
+
+      {others.length > 0 && (
+        <>
+          <Text style={[styles.body, styles.gap, { color: c.muted }]}>
+            {'iPhone or iPad: open the link in Safari, tap Allow, then Settings > Profile Downloaded > Install.\n\nMac (not tested yet): open the link in Safari and open the downloaded file. Then System Settings > General > Device Management, double-click the profile under Downloaded and click Install. To remove it, select it there and click Remove.'}
+          </Text>
+          <Text style={[styles.small, { color: c.muted }]}>Only the link is shared. The secret that reads a device's lookups stays on this phone. "View" shows that device's lookups in this app.</Text>
+        </>
+      )}
+    </View>
+  );
+}
+
+function NextDnsSteps() {
+  const t = useTheme();
+  const c = t.colors;
+  const prefs = usePrefs();
+  const ios = Platform.OS === 'ios';
+  const savedNext = prefs.config && !isMyceliumConfig(prefs.config) ? prefs.config : null;
+  const [profileId, setProfileId] = useState(savedNext?.profileId ?? '');
+  const [apiKey, setApiKey] = useState('');
+  const [check, setCheck] = useState<Check>({ kind: 'idle' });
+  const id = profileId.trim();
+  const key = apiKey.trim() || savedNext?.apiKey || '';
+  const canTest = id.length > 0 && key.length > 0 && check.kind !== 'busy';
+  const input = [styles.input, { color: c.text, backgroundColor: c.surface, borderColor: c.separator, borderRadius: t.radius, fontFamily: t.fonts.mono }];
+
+  async function saveAndTest() {
+    if (!canTest) return;
+    const config = { profileId: id, apiKey: key };
+    setApiKey('');
     setCheck({ kind: 'busy' });
     try {
       const got = await fetchContacts(config, new Date(Date.now() - 10 * 60_000).toISOString());
@@ -48,133 +325,6 @@ export function SetupScreen() {
       setCheck({ kind: 'error', message: errText(e, 'Could not save. Try again.') });
     }
   }
-
-  const pick = (m: Mode) => {
-    setMode(m);
-    setCheck({ kind: 'idle' });
-  };
-
-  return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={ios ? 'padding' : undefined}>
-      <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" style={{ backgroundColor: c.bg }} contentContainerStyle={styles.content}>
-        <Text style={[styles.body, { color: c.muted }]}>Choose where your phone sends its domain lookups so Mycelium can show them.</Text>
-        <View style={styles.btns}>
-          <Choice label="Mycelium server" note={ios ? 'Recommended on iPhone' : 'iPhone only'} on={mode === 'mycelium'} onPress={() => pick('mycelium')} />
-          <Choice label="NextDNS" note={ios ? 'Fallback' : 'Use this on Android'} on={mode === 'nextdns'} onPress={() => pick('nextdns')} />
-        </View>
-
-        {mode === 'mycelium' ? (
-          <MyceliumSteps own={own} setOwn={setOwn} check={check} setCheck={setCheck} onTest={(o) => void saveAndTest({ profileId: o.id, apiKey: o.secret })} />
-        ) : (
-          <NextDnsSteps check={check} onTest={(cfg) => void saveAndTest(cfg)} />
-        )}
-
-        <Result check={check} mode={mode} />
-        <Text style={[styles.small, { color: c.muted, fontFamily: t.design === 'console' ? t.fonts.mono : undefined }]}>{captureNotice(mode)}</Text>
-        <Text style={[styles.small, styles.gap, { color: c.faint }]}>You can change or remove this later in Settings.</Text>
-      </ScrollView>
-    </KeyboardAvoidingView>
-  );
-}
-
-function MyceliumSteps({ own, setOwn, check, setCheck, onTest }: { own: Own | null; setOwn: (o: Own | null) => void; check: Check; setCheck: (c: Check) => void; onTest: (o: Own) => void }) {
-  const t = useTheme();
-  const c = t.colors;
-  const prefs = usePrefs();
-  const ios = Platform.OS === 'ios';
-  const busy = check.kind === 'busy';
-
-  if (!MYCELIUM_SERVER) return <Text style={[styles.body, styles.gap, { color: c.danger }]}>The Mycelium server is not set up in this version of the app. Use NextDNS for now.</Text>;
-  if (!ios)
-    return (
-      <Text style={[styles.body, styles.gap, { color: c.muted }]}>
-        Android's Private DNS setting only accepts DNS-over-TLS servers, and the Mycelium server speaks DNS-over-HTTPS. Use NextDNS on Android.
-      </Text>
-    );
-
-  async function create() {
-    if (own) return; // Never replace a saved secret here. Reset does that.
-    setCheck({ kind: 'busy' });
-    try {
-      const o = await createMyceliumSecret();
-      await SecureStore.setItemAsync(OWN.secret, o.secret);
-      await SecureStore.setItemAsync(OWN.id, o.id);
-      setOwn(o);
-      setCheck({ kind: 'idle' });
-    } catch (e) {
-      setCheck({ kind: 'error', message: errText(e, 'Could not create an ID. Try again.') });
-    }
-  }
-
-  function reset() {
-    Alert.alert(
-      'Reset your Mycelium ID?',
-      'The secret is deleted from this phone and the lookups saved under the old ID can no longer be read. Remove the old profile in Settings > General > VPN & Device Management, then install the new one.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Reset',
-          style: 'destructive',
-          onPress: () =>
-            void (async () => {
-              await SecureStore.deleteItemAsync(OWN.secret);
-              await SecureStore.deleteItemAsync(OWN.id);
-              if (prefs.config && isMyceliumConfig(prefs.config)) await prefs.clearConfig();
-              setOwn(null);
-              setCheck({ kind: 'idle' });
-            })(),
-        },
-      ],
-    );
-  }
-
-  return (
-    <>
-      <Step n={1} title="Create your private ID">
-        {own ? (
-          <>
-            <Text style={[styles.body, { color: c.muted }]}>
-              Your ID is <Text style={{ color: c.text, fontFamily: t.fonts.mono }}>{own.id}</Text>. It goes into the profile. A separate secret, kept only on this phone, is
-              needed to read your lookups.
-            </Text>
-            <Button label="Reset" onPress={reset} />
-          </>
-        ) : (
-          <>
-            <Text style={[styles.body, { color: c.muted }]}>No account needed. This makes a random secret and stores it on this phone.</Text>
-            <Button label={busy ? 'Creating…' : 'Create ID'} primary onPress={() => !busy && void create()} />
-          </>
-        )}
-      </Step>
-
-      <Step n={2} title="Install the profile">
-        <Text style={[styles.body, { color: c.muted }]}>
-          Safari opens and asks to download a configuration profile: tap Allow. Then open Settings, tap Profile Downloaded and Install. If another DNS profile (like NextDNS) is installed, choose Mycelium DNS under Settings &gt;
-          General &gt; VPN &amp; Device Management &gt; DNS.
-        </Text>
-        {own && <Button label="Open profile in Safari" onPress={() => open(myceliumProfileUrl(own.id))} />}
-      </Step>
-
-      <Step n={3} title="Test it">
-        <Text style={[styles.body, { color: c.muted }]}>Open a website or two, come back, then test.</Text>
-        {own && <Button label={busy ? 'Checking…' : 'Save and test'} primary onPress={() => !busy && onTest(own)} />}
-      </Step>
-    </>
-  );
-}
-
-function NextDnsSteps({ check, onTest }: { check: Check; onTest: (cfg: CaptureConfig) => void }) {
-  const t = useTheme();
-  const c = t.colors;
-  const prefs = usePrefs();
-  const ios = Platform.OS === 'ios';
-  const savedNext = prefs.config && !isMyceliumConfig(prefs.config) ? prefs.config : null;
-  const [profileId, setProfileId] = useState(savedNext?.profileId ?? '');
-  const [apiKey, setApiKey] = useState('');
-  const id = profileId.trim();
-  const key = apiKey.trim() || savedNext?.apiKey || '';
-  const canTest = id.length > 0 && key.length > 0 && check.kind !== 'busy';
-  const input = [styles.input, { color: c.text, backgroundColor: c.surface, borderColor: c.separator, borderRadius: t.radius, fontFamily: t.fonts.mono }];
 
   return (
     <>
@@ -217,51 +367,27 @@ function NextDnsSteps({ check, onTest }: { check: Check; onTest: (cfg: CaptureCo
           style={input}
         />
         <View style={styles.btns}>
-          <Button
-            label={check.kind === 'busy' ? 'Checking…' : 'Save and test'}
-            primary
-            onPress={() => {
-              if (!canTest) return;
-              setApiKey('');
-              onTest({ profileId: id, apiKey: key });
-            }}
-          />
+          <Button label={check.kind === 'busy' ? 'Checking…' : 'Save and test'} primary onPress={() => void saveAndTest()} />
         </View>
         <Text style={[styles.body, { color: c.muted }]}>The key stays on this phone, in the secure store.</Text>
+        <Result check={check} />
       </Step>
+      <Text style={[styles.small, { color: c.muted }]}>{captureNotice('nextdns')}</Text>
     </>
   );
 }
 
-function Choice({ label, note, on, onPress }: { label: string; note: string; on: boolean; onPress: () => void }) {
+function Result({ check }: { check: Check }) {
   const t = useTheme();
   const c = t.colors;
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ selected: on }}
-      style={[styles.choice, { borderColor: on ? c.accent : c.separator, backgroundColor: c.surface, borderRadius: t.radius }]}
-    >
-      <Text style={[styles.body, { color: c.text, fontWeight: on ? '700' : '400' }]}>{label}</Text>
-      <Text style={[styles.label, { color: c.muted }]}>{note}</Text>
-    </Pressable>
-  );
-}
-
-function Result({ check, mode }: { check: Check; mode: Mode }) {
-  const t = useTheme();
-  const c = t.colors;
-  if (check.kind === 'error') return <Text style={[styles.body, styles.gap, { color: c.danger }]}>{check.message}</Text>;
+  if (check.kind === 'error') return <Text style={[styles.body, { color: c.danger }]}>{check.message}</Text>;
   if (check.kind !== 'ok') return null;
-  const who = mode === 'mycelium' ? 'The Mycelium server' : 'NextDNS';
-  const hint = mode === 'mycelium' ? 'Check that the profile is installed' : 'Check step 2';
   return (
-    <View style={[styles.result, styles.gap]}>
+    <View style={styles.result}>
       <Text style={[styles.body, { color: c.text }]}>
         {check.lookups > 0
-          ? `Connected. ${who} saw ${check.lookups} lookups from the last 10 minutes. Demo mode is now off.`
-          : `Connected, but no lookups from the last 10 minutes yet. ${hint}, use the phone for a minute, then open Live. Demo mode is now off.`}
+          ? `Connected. NextDNS saw ${check.lookups} lookups from the last 10 minutes. Demo mode is now off.`
+          : 'Connected, but no lookups from the last 10 minutes yet. Check step 2, use the phone for a minute, then open Live. Demo mode is now off.'}
       </Text>
       <View style={styles.btns}>
         <Button label="Open Live" primary onPress={() => router.replace('/live')} />
@@ -288,15 +414,16 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 
 const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 40 },
+  title: { fontSize: 20, fontWeight: '700', marginBottom: 8 },
   body: { fontSize: 15, lineHeight: 21 },
   small: { fontSize: 13, lineHeight: 18, marginTop: 20 },
   gap: { marginTop: 12 },
   step: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 18, paddingTop: 14 },
   stepTitle: { fontSize: 18, marginBottom: 8 },
   stepBody: { gap: 10, alignItems: 'flex-start' },
-  label: { fontSize: 13, marginTop: 4 },
-  input: { alignSelf: 'stretch', fontSize: 15, paddingHorizontal: 12, paddingVertical: 10, borderWidth: StyleSheet.hairlineWidth },
+  label: { fontSize: 13, marginTop: 14 },
+  input: { alignSelf: 'stretch', fontSize: 15, paddingHorizontal: 12, paddingVertical: 10, borderWidth: StyleSheet.hairlineWidth, marginTop: 6 },
   btns: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 10 },
-  choice: { flexGrow: 1, flexBasis: 140, borderWidth: 1.5, paddingHorizontal: 12, paddingVertical: 10 },
+  device: { borderWidth: StyleSheet.hairlineWidth, padding: 12, marginTop: 10 },
   result: { gap: 10, alignSelf: 'stretch' },
 });

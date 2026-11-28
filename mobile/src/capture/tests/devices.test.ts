@@ -1,0 +1,86 @@
+// @ts-nocheck -- node:test types need @types/node, which the app does not install.
+// devices.ts with in-memory secure store, recorded share sheet and the real Worker code. Fake data only.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { store } from './stubs/expo-secure-store.mjs';
+import { shared } from './stubs/react-native.mjs';
+import * as devices from '../devices';
+import { fetchContacts } from '../index';
+import { MYCELIUM_SERVER } from '../server';
+
+const { default: worker } = await import(new URL('../../../../server/src/index.ts', import.meta.url).href);
+const sql = new DatabaseSync(':memory:');
+sql.exec(readFileSync(new URL('../../../../server/schema.sql', import.meta.url), 'utf8'));
+const DB = {
+  prepare(q) {
+    let vals = [];
+    const s = { bind: (...v) => ((vals = v), s), run: async () => sql.prepare(q).run(...vals), all: async () => ({ results: sql.prepare(q).all(...vals) }) };
+    return s;
+  },
+};
+const env = { DB, UPSTREAM: 'https://upstream.test/dns-query' };
+globalThis.fetch = async (url, init) => worker.fetch(new Request(url, init), env, { waitUntil() {} });
+
+test('this phone: created once, never replaced, keeps the task 3 keys', async () => {
+  store.clear();
+  const a = await devices.ensureThisDevice();
+  const b = await devices.ensureThisDevice();
+  assert.equal(a.device.id, b.device.id);
+  assert.equal(a.config.apiKey, b.config.apiKey);
+  assert.equal(store.get('myceliumId'), a.device.id);
+  assert.equal(store.get('myceliumSecret'), a.config.apiKey);
+  assert.equal(a.device.self, true);
+});
+
+test('add, rename, list, config, remove; events fire', async () => {
+  store.clear();
+  let events = 0;
+  const off = devices.onDevicesChanged(() => events++);
+  await devices.ensureThisDevice();
+  const mac = await devices.addDevice('  Mac   Book ');
+  assert.equal(mac.name, 'Mac Book');
+  await devices.renameDevice(mac.id, 'MacBook');
+  const list = await devices.listDevices();
+  assert.deepEqual(list.map((d) => [d.name, d.self]), [['This phone', true], ['MacBook', false]]);
+  const cfg = await devices.deviceConfig(mac.id);
+  assert.equal(cfg.profileId, mac.id);
+  assert.notEqual(cfg.apiKey, (await devices.deviceConfig(list[0].id)).apiKey);
+  assert.equal((await devices.deviceForConfig(cfg)).name, 'MacBook');
+  await assert.rejects(devices.addDevice('   '), /Give the device a name/);
+  await devices.removeDevice(mac.id);
+  assert.equal(await devices.deviceConfig(mac.id), null);
+  assert.equal([...store.keys()].some((k) => k.includes(mac.id)), false);
+  assert.ok(events >= 4);
+  off();
+});
+
+test('share sheet gets the profile link only, never the secret', async () => {
+  store.clear();
+  shared.length = 0;
+  const d = await devices.addDevice('iPad');
+  await devices.shareDeviceProfile(d);
+  const text = JSON.stringify(shared);
+  assert.ok(text.includes(`${MYCELIUM_SERVER}/profile/${d.id}`));
+  assert.equal(text.includes((await devices.deviceConfig(d.id)).apiKey), false);
+});
+
+test("each device's lookups stay separate", async () => {
+  store.clear();
+  const me = await devices.ensureThisDevice();
+  const mac = await devices.addDevice('MacBook');
+  const now = Math.floor(Date.now() / 1000);
+  sql.prepare('INSERT INTO lookups VALUES (?, ?, ?)').run(me.device.id, now, 'phone.example');
+  sql.prepare('INSERT INTO lookups VALUES (?, ?, ?)').run(mac.id, now, 'youtube.com');
+  const phone = await fetchContacts(me.config, '-1h');
+  const laptop = await fetchContacts(await devices.deviceConfig(mac.id), '-1h');
+  assert.deepEqual(phone.map((c) => c.domain), ['phone.example']);
+  assert.deepEqual(laptop.map((c) => c.domain), ['youtube.com']);
+});
+
+test('max devices', async () => {
+  store.clear();
+  for (let i = 0; i < devices.MAX_DEVICES; i++) await devices.addDevice(`D${i}`);
+  await assert.rejects(devices.addDevice('one more'), /up to 10 devices/);
+});

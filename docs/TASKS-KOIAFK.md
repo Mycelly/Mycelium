@@ -19,6 +19,12 @@ Secrets in a gitignored .env. Never commit keys, DNS logs or real report files.
        App Privacy Report import in the browser, never uploaded. Before install: say our server and Cloudflare see
        every domain, and how to remove the profile. Secret stays in Safari, never in a URL. /dns-query unchanged,
        app setup not broken. Design A. Free plan only.
+5. [ ] Minimal setup and multiple devices. One "Start monitoring" button (create ID if none, open profile, show
+       only the remaining Settings steps, detect lookups automatically, open Live; DNS picker hint only after 30 s).
+       "Add a device": separate ID + secret, named, share only the profile link; device list API in
+       mobile/src/capture/devices.ts for Luka's tabs. fetchContacts and types.ts unchanged, no new packages.
+       Say plainly: own profile = own list; hotspot devices without one are mixed in. Mac steps from Apple's docs,
+       marked untested.
 
 ## Before the swap (koiafk owned UI: mobile/src/app, mobile/src/ui, mobile/src/theme, docs/design)
 No gamification. Clean, professional, plain language. Label demo data.

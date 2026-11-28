@@ -112,31 +112,38 @@
   Pinterest) did not appear. After undoing it, laptop lookups came back. So a hotspot device is captured only
   when it uses the iPhone's DNS.
 
+- Task 5 (code done, not tested on a device): minimal setup + multiple devices.
+  - `capture/devices.ts`: `listDevices`, `ensureThisDevice`, `resetThisDevice`, `addDevice(name)`, `renameDevice`,
+    `removeDevice`, `deviceConfig(id)` -> CaptureConfig for fetchContacts, `deviceForConfig`, `shareDeviceProfile`
+    (share sheet, profile link only), `onDevicesChanged`. This phone keeps the task 3 secure-store keys; other
+    devices: list in `myceliumDevices`, secret per device in `myceliumSecret.<id>`. Max 10.
+  - SetupScreen: one "Start monitoring" (creates ID if none, never replaces one; opens the profile; shows only
+    Allow / Profile Downloaded > Install / come back). Checks every 5 s and on return to the app; first new lookup
+    -> saves config, demo off, opens Live. DNS picker hint only after 30 s with nothing while the app is open.
+    NextDNS under "Use NextDNS instead" (default on Android). "Other devices": own profile = own list, hotspot
+    devices without one are mixed in. Add (name) -> share sheet; Share link / View (switches the app to that
+    device) / Remove. iPhone/iPad steps; Mac steps from Apple's Mac Help (General > Device Management), untested.
+  - Server: profile description says "this device" (not deployed yet).
+  - Tests: 5 devices tests (in-memory secure store + share stubs via register.mjs, real Worker code): created once,
+    add/rename/remove, share text has the link and not the secret, lookups stay separate per device, max 10.
+
 ## In progress
-- Nothing. Task 4 core done on iPhone; open: website report import on a real iPhone.
+- Task 5: deploy the profile text (needs OK); test Start monitoring and Add a device on the iPhone; Mac untested.
 
 ## Blocked / needs Luka
-- Text that assumes NextDNS (live data can now come from the Mycelium server). Use
-  `captureSource(config)`, `sourceName(src)`, `captureNotice(src)` from `../capture`:
-  - `ui/data.ts` NEXTDNS_NOTICE -> `captureNotice(src)` everywhere it is shown (common.tsx, LiveScreen, Settings).
-    `captureNotice('mycelium')` now also says hotspot devices' lookups can be included (device unknown).
-  - `ui/common.tsx`: "Connect NextDNS" / "Add your NextDNS profile ID and API key", "NextDNS has no lookups…",
-    "Loading lookups from NextDNS…", "Set up NextDNS" button, "Live from NextDNS · … NextDNS receives these lookups."
-  - `ui/live.tsx`, `ui/liveFeed.ts`: fallback "Something went wrong reading NextDNS." (+ comments).
-  - `ui/LiveScreen.tsx`: "Connect NextDNS first", "Live view reads your NextDNS log", "Set up NextDNS",
-    "Checks NextDNS every 5 seconds".
-  - `ui/Settings.tsx`: section "NextDNS", demo note "your own NextDNS logs", "Remove NextDNS details?" alert,
-    note "Find both values at my.nextdns.io". With a Mycelium config the Profile ID field shows the 24-char id;
-    typing a NextDNS ID with an empty key would reuse the Mycelium secret as API key. Suggest: show "Mycelium
-    server, ID …" read-only for Mycelium configs and point to Guided setup.
-  - `ui/ReportScreen.tsx`: "use NextDNS on the Overview" -> "use live capture on the Overview".
-  - `app/_layout.tsx`: setup title "Set up NextDNS" -> "Set up live capture".
-  - Nothing calls NextDNS directly or checks a NextDNS ID format; Overview, Company, Live work unchanged.
-
+- Done by Luka: source-aware texts (`captureNotice`), Settings no longer reuses the Mycelium secret for NextDNS.
+- Device tabs (task 5), using `../capture/devices`:
+  `const list = await listDevices()` (this phone first, `self: true`), `deviceConfig(id)` -> pass to
+  `fetchContacts`, `onDevicesChanged(cb)` returns an unsubscribe. Until then, "View" in setup switches the
+  saved config to a device.
+- Overview / Live / Settings should say which device is shown when it isn't this phone, e.g. "MacBook" from
+  `deviceForConfig(config)`. Right now after "View" the app shows that device's lookups without saying so.
+- Live: setup opens `/live` when the first lookups arrive; it would be nicer if Live started on its own then
+  (e.g. a `start=1` param). Setup screen title in `_layout.tsx`: maybe "Start monitoring".
 ## How to test
 - Server: `cd server; npm install; npm test; npm run check` (node:sqlite as D1; includes 10,000 rows paged).
 - Capture: `cd mobile; node --import ./src/capture/tests/register.mjs --test "src/capture/tests/*.test.ts"`
-  (16 tests, includes the app client against the real Worker code with 10,000 rows).
+  (26 tests: app client against the real Worker code with 10,000 rows, website parity, devices).
 - Local server: see server/README.md (`wrangler dev`, local D1).
 - iPhone (Mycelium server): Settings > Guided setup > Mycelium server > Create ID > Open profile in Safari > Allow,
   Settings > Profile Downloaded > Install (if NextDNS is installed too, pick Mycelium DNS under General > VPN &

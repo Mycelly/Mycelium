@@ -4,6 +4,10 @@ import { registerHooks } from 'node:module';
 
 registerHooks({
   resolve(specifier, context, next) {
+    // Native modules are replaced by in-memory stubs in tests.
+    if (specifier === 'expo-secure-store' || specifier === 'react-native') {
+      return { url: new URL(`./stubs/${specifier}.mjs`, import.meta.url).href, shortCircuit: true };
+    }
     if (!specifier.startsWith('.') || /\.\w+$/.test(specifier)) return next(specifier, context);
     for (const ext of ['.ts', '.tsx', '/index.ts']) {
       try { return next(specifier + ext, context); } catch {}

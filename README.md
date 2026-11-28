@@ -44,7 +44,9 @@ Mycelium shows which domains and trackers your phone contacts. No account and no
   It does not store your IP address, the query type or the answer, and Cloudflare request logs are turned off for it.
   It does not know which app made a lookup. **While this DNS profile is on, lookups from devices using the
   iPhone's Personal Hotspot (for example a laptop) can be included too, and we can't tell which device made
-  them.** Reading the stored lookups needs a secret that exists only on your
+  them.** Other devices (iPhone, iPad, Mac; Mac untested) can get their own profile from the app's setup
+  ("Add a device"): each has its own ID, secret and list. Only the profile link is shared; the secrets stay on
+  the phone. Reading the stored lookups needs a secret that exists only on your
   phone (in secure storage). The profile holds only the ID derived from it, so the profile cannot read anything.
 - Live capture fallback (and on Android, whose Private DNS cannot use our server): **NextDNS**, a third-party
   service. All DNS lookups go to NextDNS, which keeps the log; the app reads it with your NextDNS API key.
