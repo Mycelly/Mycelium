@@ -16,6 +16,11 @@
 - Block a company (live source): its parasite leaves, the next unblocked one takes its spot; the Trackers sheet still lists all companies.
 - Demo + sample report: app creatures stand on the ground and on the floating islands, none overlap; extra apps = "+N more apps" in Apps.
 - Re-open the app: every app creature is on the same spot as before.
-## P5 — info button on Pixel Home
+## P4b — info button on Pixel Home
 - Top bar shows only Home, "i" and This phone + status pill; tap "i" -> source line and lookup notice appear, tap again -> hidden.
 - Demo mode or a failed refresh: demo label / red error stays visible without tapping "i".
+## P5 — parasites orbit their pet, faint tether, needs-blocking marked
+- Pixel Home: up to 3 parasites circle close around each creature (one lap ~9 s, evenly spaced), never drifting off.
+- Each has a faint 1 px line to the creature's body, drawn behind the creature; red line + red "!" = needs blocking.
+- Tap a moving parasite -> company card; Block (live source) -> it and its line leave.
+- Reduce Motion on: parasites stand still around the creature, lines still shown.

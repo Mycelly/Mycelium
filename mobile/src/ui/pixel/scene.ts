@@ -43,11 +43,21 @@ export function overlaps(a: Body, b: Body): boolean {
   return Math.abs(a.x - b.x) * 2 < wa + wb && Math.abs(a.y - b.y) < BODY[lower.stage][1];
 }
 
-/** Android offsets from the feet for parasite n (0-2), returned as the snoop's anchor point. */
-export function parasiteSpot(island: Island, n: number): [number, number] {
-  const { w, h } = SPRITES[island.sprite];
-  const [dx, dy] = n === 0 ? [-w / 2 + 3, -h / 2] : n === 1 ? [w / 2 - 3, -h / 3] : [2, -h + 4];
-  return [Math.round(island.x + dx), Math.round(island.y + dy + 8)];
+/** One lap of a parasite around its pet, in ms. */
+export const ORBIT_MS = 9000;
+export interface Orbit { cx: number; cy: number; rx: number; ry: number }
+
+/** Ellipse close around the pet's visible body (center above the feet), in art px. */
+export function orbitOf(island: Island): Orbit {
+  const [bw, bh] = BODY[island.sprite.endsWith('_s4') ? 's4' : 's2'];
+  return { cx: island.x, cy: island.y - Math.round(bh / 2) - 3, rx: Math.round(bw / 2) + 7, ry: Math.round(bh / 2) };
+}
+
+/** Center of parasite n (of count) at time t: evenly spaced on the orbit, whole art pixels. */
+export function orbitPoint(o: Orbit, n: number, count: number, t: number): [number, number] {
+  'worklet';
+  const a = 2 * Math.PI * (t / ORBIT_MS + n / Math.max(1, count));
+  return [Math.round(o.cx + Math.cos(a) * o.rx), Math.round(o.cy + Math.sin(a) * o.ry)];
 }
 
 const parasites = (companies: string[]): Parasite[] =>

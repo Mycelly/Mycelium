@@ -183,8 +183,11 @@
   drawn at Android offsets, unblocked only (blocked ones leave; lists keep all companies). Creatures no longer bob;
   parasites wobble +-1.5 px sideways. No overlap means at most ~8 small / ~6 large app creatures; rest = "+N more apps".
   Test list: docs/pixel-test.md P4.
-- Pixel P5: Home top bar "i" button toggles the source line ("Live from … updated …") and the notice of who
+- Pixel P4b: Home top bar "i" button toggles the source line ("Live from … updated …") and the notice of who
   receives lookups. Demo label and refresh errors stay always visible.
+- Pixel P5: parasites orbit their creature (`orbitOf`/`orbitPoint` in ui/pixel/scene.ts: ellipse just outside the
+  visible body, 9 s lap, evenly spaced, whole art px) with a faint 1 px tether to the body; needs blocking = red tether + red "!".
+  Replaces the fixed Android spots + wobble. Test list: docs/pixel-test.md P5.
 
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},

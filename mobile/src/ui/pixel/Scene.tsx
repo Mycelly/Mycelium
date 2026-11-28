@@ -3,9 +3,8 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { SCENE, SPRITES } from './atlas';
-import { DRAWN_PARASITES, hash, parasiteSpot, type Island, type Parasite, type Scene } from './scene';
+import { DRAWN_PARASITES, hash, type Island, type Orbit, orbitOf, orbitPoint, type Parasite, type Scene } from './scene';
 import { Sprite } from './Sprite';
-import { wave2 } from './motion';
 
 const [W, H] = SCENE.world;
 const MAX_ZOOM = 3;
@@ -120,33 +119,47 @@ function IslandGroup({ island: i, font, clock, statusOf, onParasite }: {
   const phase = (hash(i.id) % 100) / 100;
   // Feet stay on the surface (no bob, like Android); blocked companies leave, at most 3 parasites drawn.
   const drawn = i.parasites.filter((p) => statusOf(p.company) !== 'blocked').slice(0, DRAWN_PARASITES);
+  const o = orbitOf(i);
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      {drawn.map((p, n) => (
+        <Tether key={p.company} o={o} n={n} count={drawn.length} clock={clock} needs={statusOf(p.company) === 'needs'} />
+      ))}
       <Sprite name={i.sprite} x={i.x} y={i.y} clock={clock} fps={6} phase={phase} />
       {i.id === 'this-phone' ? (
         <Text style={[styles.tag, { left: i.x - 40, top: i.y + 3, fontFamily: font }]} numberOfLines={1} maxFontSizeMultiplier={1}>
           {i.label}
         </Text>
       ) : null}
-      {drawn.map((p, n) => {
-        const [x, y] = parasiteSpot(i, n);
-        return <ParasiteSprite key={p.company} p={p} x={x} y={y} index={n} clock={clock} status={statusOf(p.company)} onPress={() => onParasite(p.company)} />;
-      })}
+      {drawn.map((p, n) => (
+        <ParasiteSprite key={p.company} p={p} o={o} n={n} count={drawn.length} clock={clock} status={statusOf(p.company)} onPress={() => onParasite(p.company)} />
+      ))}
     </View>
   );
 }
 
-function ParasiteSprite({ p, x, y, index, clock, status, onPress }: {
-  p: Parasite; x: number; y: number; index: number; clock: SharedValue<number>; status: ParasiteStatus; onPress: () => void;
+/** Faint 1 px line from the pet's body to its parasite (red when it needs blocking). Drawn behind the pet. */
+function Tether({ o, n, count, clock, needs }: { o: Orbit; n: number; count: number; clock: SharedValue<number>; needs: boolean }) {
+  const line = useAnimatedStyle(() => {
+    const [x, y] = orbitPoint(o, n, count, clock.get());
+    const dx = x - o.cx;
+    const dy = y - o.cy;
+    return { transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }, { scaleX: Math.max(1, Math.hypot(dx, dy)) }] };
+  });
+  return <Animated.View pointerEvents="none" style={[styles.tether, { left: o.cx, top: o.cy, backgroundColor: needs ? RED : INK, opacity: needs ? 0.55 : 0.3 }, line]} />;
+}
+
+/** A tracker company circling close to its pet; needs-blocking ones carry a red "!". */
+function ParasiteSprite({ p, o, n, count, clock, status, onPress }: {
+  p: Parasite; o: Orbit; n: number; count: number; clock: SharedValue<number>; status: ParasiteStatus; onPress: () => void;
 }) {
   const spec = SPRITES[p.sprite];
-  const phase = index / 3;
-  // Android: +-1.5 px sideways wobble.
-  const orbit = useAnimatedStyle(() => ({ transform: [{ translateX: wave2(clock.get(), 1900, phase, 1.5) }] }));
-  const left = x - spec.anchor[0];
-  const top = y - spec.anchor[1];
+  const move = useAnimatedStyle(() => {
+    const [x, y] = orbitPoint(o, n, count, clock.get());
+    return { transform: [{ translateX: x - Math.round(spec.w / 2) }, { translateY: y - Math.round(spec.h / 2) }] };
+  });
   return (
-    <Animated.View style={[styles.parasite, { left, top, width: spec.w, height: spec.h }, orbit]} pointerEvents="box-none">
+    <Animated.View style={[styles.parasite, { width: spec.w, height: spec.h }, move]} pointerEvents="box-none">
       <Pressable
         onPress={onPress}
         hitSlop={14}
@@ -154,7 +167,7 @@ function ParasiteSprite({ p, x, y, index, clock, status, onPress }: {
         accessibilityLabel={`${p.company}${status === 'needs' ? ', needs blocking' : ''}`}
         style={StyleSheet.absoluteFill}
       >
-        <Sprite name={p.sprite} x={0} y={0} anchored={false} clock={clock} fps={8} phase={phase} />
+        <Sprite name={p.sprite} x={0} y={0} anchored={false} clock={clock} fps={8} phase={n / 3} />
       </Pressable>
       {status === 'needs' ? (
         <View style={styles.mark} pointerEvents="none">
@@ -169,7 +182,8 @@ const styles = StyleSheet.create({
   view: { overflow: 'hidden', backgroundColor: DARK },
   world: { position: 'absolute', left: 0, top: 0, width: W, height: H, transformOrigin: '0 0' },
   tag: { position: 'absolute', width: 80, textAlign: 'center', fontSize: 10, color: INK, textShadowColor: DARK, textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 0 },
-  parasite: { position: 'absolute' },
+  parasite: { position: 'absolute', left: 0, top: 0 },
+  tether: { position: 'absolute', width: 1, height: 1, transformOrigin: '0 0' },
   mark: { position: 'absolute', left: 5, top: -10, width: 8, height: 9, backgroundColor: RED, borderWidth: 1, borderColor: DARK, alignItems: 'center', justifyContent: 'center' },
   markText: { color: INK, fontSize: 7, lineHeight: 8, fontWeight: '900' },
 });
