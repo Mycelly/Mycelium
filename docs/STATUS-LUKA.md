@@ -177,6 +177,12 @@
   (`SecureStore.getItem`) so the first frame is right; Pixel waits for its font. Root background follows the theme
   (expo-system-ui). app.json splash: Soft off-white, dark #0b0b0d (native builds only; Expo Go shows its own icon screen).
   The "JavaScript" bar is Expo's dev bundling banner: not in published updates (or use `npx expo start --no-dev --minify`).
+- Pixel P4 (pets placed like Android `placePets`/`drawPet`): `ui/pixel/scene.ts` uses the layout slots as-is (feet on
+  surfaces), This phone on slot 0, apps (max 16, sorted by id) at crc32(app) % min(slots, n+1), next free slot when
+  taken or overlapping (visible body sizes s2 24x31, s4 45x37). Stage s4 for 2+ companies, else s2. Max 3 parasites
+  drawn at Android offsets, unblocked only (blocked ones leave; lists keep all companies). Creatures no longer bob;
+  parasites wobble +-1.5 px sideways. No overlap means at most ~8 small / ~6 large app creatures; rest = "+N more apps".
+  Test list: docs/pixel-test.md P4.
 
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},

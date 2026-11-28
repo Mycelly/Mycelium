@@ -137,7 +137,7 @@ export function PixelHome() {
         </View>
       ))}
       <Text style={text(12, c.muted)}>
-        Parasites are tracker companies. Red ! = needs blocking; blocked ones fade away. This phone uses live monitoring (no app
+        Parasites are tracker companies (up to 3 drawn per creature). Red ! = needs blocking; blocked ones leave. This phone uses live monitoring (no app
         names). Pinch or double-tap the scene to zoom.
       </Text>
     </>

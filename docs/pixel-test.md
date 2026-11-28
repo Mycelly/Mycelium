@@ -10,3 +10,9 @@
 - Trackers: island groups with chips -> company card (Block only on live sources). Apps: island rows -> that island's trackers; "Import App Privacy Report" opens the Apps tab.
 - Tapping Apps/Trackers again while open closes the sheet; Live, Apps, Settings tabs look as before (no back button).
 - VoiceOver: handle reads as button, list hidden at peek; Reduce Motion: sheet jumps; Larger Text: peek not clipped.
+## P4 — pets placed like Android (feet on surfaces, no overlap)
+- Pixel Home, live: "This phone" stands on the ground left of the pond, feet on the grass, no bobbing; tag under its feet.
+- At most 3 parasites per creature, at the Android spots (left side, right side, over the head); they wobble sideways only.
+- Block a company (live source): its parasite leaves, the next unblocked one takes its spot; the Trackers sheet still lists all companies.
+- Demo + sample report: app creatures stand on the ground and on the floating islands, none overlap; extra apps = "+N more apps" in Apps.
+- Re-open the app: every app creature is on the same spot as before.

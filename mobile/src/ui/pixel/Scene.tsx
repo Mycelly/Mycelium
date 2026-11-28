@@ -1,12 +1,11 @@
-import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { SCENE, SPRITES } from './atlas';
-import { hash, type Island, type Parasite, type Scene } from './scene';
+import { DRAWN_PARASITES, hash, parasiteSpot, type Island, type Parasite, type Scene } from './scene';
 import { Sprite } from './Sprite';
-import { wave, wave2 } from './motion';
+import { wave2 } from './motion';
 
 const [W, H] = SCENE.world;
 const MAX_ZOOM = 3;
@@ -34,7 +33,7 @@ const clamp = (v: number, lo: number, hi: number) => {
   return Math.min(hi, Math.max(lo, v));
 };
 
-/** Islands bob, parasites orbit, the scene pans and pinch-zooms (snaps to whole zoom steps so pixels stay sharp). */
+/** Creatures stand on their slots, parasites wobble, the scene pans and pinch-zooms (snaps to whole zoom steps so pixels stay sharp). */
 export function PixelScene({ scene, font, label, clock, still, statusOf, onParasite, viewW, viewH }: Props) {
   const fitK = Math.max(viewW / W, viewH / H);
   const s = useSharedValue(fitK);
@@ -119,38 +118,35 @@ function IslandGroup({ island: i, font, clock, statusOf, onParasite }: {
   island: Island; font?: string; clock: SharedValue<number>; statusOf: (c: string) => ParasiteStatus; onParasite: (c: string) => void;
 }) {
   const phase = (hash(i.id) % 100) / 100;
-  const bob = useAnimatedStyle(() => ({ transform: [{ translateY: wave(clock.get(), 1600, phase, 1) }] }));
+  // Feet stay on the surface (no bob, like Android); blocked companies leave, at most 3 parasites drawn.
+  const drawn = i.parasites.filter((p) => statusOf(p.company) !== 'blocked').slice(0, DRAWN_PARASITES);
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, bob]} pointerEvents="box-none">
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Sprite name={i.sprite} x={i.x} y={i.y} clock={clock} fps={6} phase={phase} />
       {i.id === 'this-phone' ? (
         <Text style={[styles.tag, { left: i.x - 40, top: i.y + 3, fontFamily: font }]} numberOfLines={1} maxFontSizeMultiplier={1}>
           {i.label}
         </Text>
       ) : null}
-      {i.parasites.map((p, n) => (
-        <ParasiteSprite key={p.company} p={p} index={n} clock={clock} status={statusOf(p.company)} onPress={() => onParasite(p.company)} />
-      ))}
-    </Animated.View>
+      {drawn.map((p, n) => {
+        const [x, y] = parasiteSpot(i, n);
+        return <ParasiteSprite key={p.company} p={p} x={x} y={y} index={n} clock={clock} status={statusOf(p.company)} onPress={() => onParasite(p.company)} />;
+      })}
+    </View>
   );
 }
 
-function ParasiteSprite({ p, index, clock, status, onPress }: { p: Parasite; index: number; clock: SharedValue<number>; status: ParasiteStatus; onPress: () => void }) {
+function ParasiteSprite({ p, x, y, index, clock, status, onPress }: {
+  p: Parasite; x: number; y: number; index: number; clock: SharedValue<number>; status: ParasiteStatus; onPress: () => void;
+}) {
   const spec = SPRITES[p.sprite];
-  const phase = index / 6;
-  const opacity = useSharedValue(status === 'blocked' ? 0 : 1);
-  useEffect(() => {
-    // Fades away once blocked. withTiming follows the system Reduce Motion setting (jumps to the end).
-    opacity.set(withTiming(status === 'blocked' ? 0 : 1, { duration: 700 }, undefined));
-  }, [status, opacity]);
-  const orbit = useAnimatedStyle(() => ({
-    opacity: opacity.get(),
-    transform: [{ translateX: wave2(clock.get(), 2400, phase, 3) }, { translateY: wave(clock.get(), 2400, phase, 2) }],
-  }));
-  const left = p.x - spec.anchor[0];
-  const top = p.y - spec.anchor[1];
+  const phase = index / 3;
+  // Android: +-1.5 px sideways wobble.
+  const orbit = useAnimatedStyle(() => ({ transform: [{ translateX: wave2(clock.get(), 1900, phase, 1.5) }] }));
+  const left = x - spec.anchor[0];
+  const top = y - spec.anchor[1];
   return (
-    <Animated.View style={[styles.parasite, { left, top, width: spec.w, height: spec.h }, orbit]} pointerEvents={status === 'blocked' ? 'none' : 'box-none'}>
+    <Animated.View style={[styles.parasite, { left, top, width: spec.w, height: spec.h }, orbit]} pointerEvents="box-none">
       <Pressable
         onPress={onPress}
         hitSlop={14}
