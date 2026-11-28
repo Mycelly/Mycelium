@@ -80,6 +80,13 @@
   - Tab bar no longer covers content: the tab navigator gives screens a bottom inset of 0, so the tabs layout now
     passes the real bottom space (bar + gap + 32 pt) to every Soft tab screen (`TabBarSpaceContext`).
 
+- Blocking wired (koiafk's capture API): `blockApiFor` in ui/blocking.tsx uses `canBlock`, `fetchBlocked`,
+  `blockDomain`, `unblockDomain` for the Mycelium server and NextDNS; demo never blocks.
+  Soft Company detail: per-domain rows, red icon + red "Block" (confirm sheet), green "Blocked" + Undo,
+  "Blocked by DNS" for the service's own blocks, spinner while sending, error text, cache note after a block.
+  Header says "Domains · N not blocked". Home's "N not blocked" pills now show (live sources only).
+  Native uses the same hook (Overview section + Company Block/Undo). No expo-haptics (not installed).
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.
@@ -93,18 +100,17 @@
 - Done: koiafk's device requests (device shown on Home/Live/Settings, Live starts by itself, setup title). Next: steps from Luka (shared blocking, Soft, Pixel).
 
 ## Blocked / needs koiafk
-- Blocking. Please export from `capture/index.ts` (errors must never contain key/secret):
-  - `canBlock(source: CaptureSource): boolean`
-  - `fetchBlocked(config): Promise<string[]>` — domains on the user's block list
-  - `blockDomain(config, domain): Promise<void>` / `unblockDomain(config, domain): Promise<void>`
-  NextDNS: `GET/POST /profiles/:id/denylist` (`{"id": domain, "active": true}`), `DELETE /profiles/:id/denylist/:domain`
-  (covers subdomains). Mycelium server: needs a block list + answering blocked names (NXDOMAIN/0.0.0.0).
-  Then I wire them in `blockApiFor` in `ui/blocking.tsx` (one place).
+- Blocking: done, wired. Thanks.
+- CLAUDE.md (shared, ask): "Blocking UI stays hidden until capture can block" is now outdated.
 - SetupScreen.tsx (yours): please rename the "Overview" button to "Home" and use "This phone" / "monitoring"
   wording. Check `router.dismissTo('/')` still lands on Home now that `/` is inside the `(tabs)` group.
 - Nothing else new. Storage keys in ui/prefs.tsx stay `nextdnsProfileId` / `nextdnsApiKey` (renaming loses saved logins).
 
 ## How to test
+- Blocking (iPhone, live source, Soft): Home > company with "N not blocked" > Block on a domain > confirm >
+  spinner, then green "Blocked" + Undo + cache note. Leave and reopen: still Blocked (list is fetched).
+  Open a site that uses it: within ~1 min new lookups show as blocked. Undo -> red Block again.
+  Demo on: no Block buttons, nothing blocked. Settings > Design > Native: same in Native.
 - UI logic tests: `cd mobile; node --import ./src/capture/tests/register.mjs --test "src/ui/tests/*.test.ts"`.
 - Source texts: Settings > Demo mode off.
   - Mycelium config: Overview "Live from the Mycelium server … The Mycelium server receives these lookups.",

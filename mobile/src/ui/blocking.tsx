@@ -1,16 +1,13 @@
 // "Needs blocking" for every design: one provider, one hook. Designs only draw it.
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-import type { CaptureSource } from '../capture';
+import { blockDomain, canBlock, type CaptureSource, fetchBlocked, unblockDomain } from '../capture';
 import type { CaptureConfig } from '../types';
 import { type BlockDomain, type BlockingView, blockingView } from './blockingView';
 import { useData, useSource } from './live';
 import { usePrefs } from './prefs';
 
-/**
- * What the UI needs from the capture layer (owner: koiafk). capture/index.ts does not export it yet, so
- * `blockApiFor` returns null and the UI says blocking is unavailable. Never fake a block.
- */
+/** What the UI needs from the capture layer. Never fake a block. */
 export interface BlockApi {
   fetchBlocked: () => Promise<string[]>;
   block: (domain: string) => Promise<void>;
@@ -18,12 +15,18 @@ export interface BlockApi {
 }
 
 function blockApiFor(src: CaptureSource | null, config: CaptureConfig | null): { api: BlockApi | null; reason: string } {
-  void config; // wire here: e.g. canBlock(src) ? { fetchBlocked: () => fetchBlocked(config), ... } : null
+  if (config && canBlock(src)) {
+    return {
+      api: { fetchBlocked: () => fetchBlocked(config), block: (d) => blockDomain(config, d), unblock: (d) => unblockDomain(config, d) },
+      reason: '',
+    };
+  }
   if (src === 'demo') return { api: null, reason: 'Demo data: blocking is off. Nothing is blocked for real.' };
-  if (src === 'nextdns') return { api: null, reason: 'Blocking is not available yet. This version cannot add domains to your NextDNS denylist.' };
-  if (src === 'mycelium') return { api: null, reason: 'Blocking is not available yet. The Mycelium server cannot block domains yet.' };
   return { api: null, reason: 'Start monitoring first.' };
 }
+
+/** Shown after a block: DNS caches mean it is not instant. */
+export const BLOCK_NOTE = 'Blocked for new lookups within a minute. Apps that already connected may keep working until they reconnect.';
 
 export interface Blocking extends BlockingView {
   available: boolean;

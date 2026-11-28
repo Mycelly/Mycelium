@@ -69,7 +69,7 @@ export function NeedsBlockingSection() {
   );
 }
 
-function confirmBlock(domain: string, company: string, onConfirm: () => void) {
+export function confirmBlock(domain: string, company: string, onConfirm: () => void) {
   const title = `Block ${domain}?`;
   const message = `This may break apps from ${company} that need this domain. You can undo it here.`;
   if (Platform.OS === 'ios') {
