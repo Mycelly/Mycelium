@@ -24,7 +24,7 @@ export function Card({ children, index, onPress, accessibilityLabel, padded = tr
   const k = softTokens(t.dark);
   const press = usePressScale();
   const look: StyleProp<ViewStyle> = [
-    { backgroundColor: dark ? k.hero : t.colors.surface, borderRadius: k.radius.card, padding: padded ? 16 : 0 },
+    { backgroundColor: dark ? k.hero : t.colors.surface, borderRadius: k.radius.card, borderCurve: 'continuous', padding: padded ? 16 : 0 },
     k.shadow,
     k.border && !dark ? { borderWidth: StyleSheet.hairlineWidth, borderColor: k.border } : null,
     style,

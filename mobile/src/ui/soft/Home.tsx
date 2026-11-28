@@ -160,10 +160,10 @@ const styles = StyleSheet.create({
   device: { fontSize: 17, fontWeight: '600', flexShrink: 1 },
   meta: { gap: 4 },
   metaText: { fontSize: 13, lineHeight: 18 },
-  body: { fontSize: 15, lineHeight: 20 },
+  body: { fontSize: 17, lineHeight: 22 },
   notice: { fontSize: 13, lineHeight: 18 },
   center: { alignItems: 'center', gap: 16, paddingVertical: 32 },
   centerText: { textAlign: 'center' },
   stateCard: { gap: 16, padding: 24 },
-  stateTitle: { fontSize: 22, fontWeight: '700', letterSpacing: -0.3 },
+  stateTitle: { fontSize: 17, fontWeight: '600' },
 });

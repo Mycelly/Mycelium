@@ -113,10 +113,10 @@ function DomainControl({ d }: { d: BlockDomain }) {
 
 const styles = StyleSheet.create({
   controls: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  action: { borderRadius: 999, paddingHorizontal: 14, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
-  actionText: { fontSize: 14, fontWeight: '600' },
+  action: { borderRadius: 999, borderCurve: 'continuous', paddingHorizontal: 14, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
+  actionText: { fontSize: 13, fontWeight: '600' },
   small: { fontSize: 13, lineHeight: 18 },
   about: { gap: 8, padding: 24 },
-  cardTitle: { fontSize: 18, fontWeight: '700' },
-  body: { fontSize: 15, lineHeight: 20 },
+  cardTitle: { fontSize: 17, fontWeight: '600' },
+  body: { fontSize: 17, lineHeight: 22 },
 });

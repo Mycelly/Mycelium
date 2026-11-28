@@ -53,8 +53,8 @@ export function SoftTabBar({ state, emitter, navigateToTab, insets }: BottomTabB
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 16, right: 16 },
-  bar: { height: TAB_BAR_HEIGHT, borderRadius: 32, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },
+  bar: { height: TAB_BAR_HEIGHT, borderRadius: 32, borderCurve: 'continuous', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },
   item: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  iconWrap: { width: 40, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  iconWrap: { width: 40, height: 28, borderRadius: 14, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
   label: { fontSize: 11, fontWeight: '600' },
 });

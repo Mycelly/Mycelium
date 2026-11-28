@@ -114,16 +114,16 @@ function Results({ report }: { report: Report }) {
 }
 
 const styles = StyleSheet.create({
-  subtitle: { fontSize: 15, lineHeight: 20 },
+  subtitle: { fontSize: 17, lineHeight: 22 },
   btns: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  body: { fontSize: 15, lineHeight: 20 },
+  body: { fontSize: 17, lineHeight: 22 },
   small: { fontSize: 13, lineHeight: 18 },
   center: { alignItems: 'center', gap: 16, paddingVertical: 32 },
   steps: { gap: 16, padding: 24 },
-  cardTitle: { fontSize: 18, fontWeight: '700' },
+  cardTitle: { fontSize: 17, fontWeight: '600' },
   step: { flexDirection: 'row', gap: 16, alignItems: 'flex-start' },
   num: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   numText: { fontSize: 13, fontWeight: '700' },
   stepText: { flex: 1 },
-  count: { fontSize: 15, fontVariant: ['tabular-nums'] },
+  count: { fontSize: 17, fontVariant: ['tabular-nums'] },
 });

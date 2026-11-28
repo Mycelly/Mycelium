@@ -60,7 +60,7 @@ export function IconButton({ icon, glyph, label, onPress, variant = 'surface', s
       onPressOut={press.onPressOut}
       style={[
         styles.icon,
-        { width: size, height: size, borderRadius: size / 2, backgroundColor: bg },
+        { width: size, height: size, borderRadius: size / 2, borderCurve: 'continuous', backgroundColor: bg },
         variant === 'surface' ? k.shadow : null,
         variant === 'surface' && k.border ? { borderWidth: StyleSheet.hairlineWidth, borderColor: k.border } : null,
         press.style,
@@ -101,7 +101,7 @@ export function StatTile({ value, label, tone, index, suffix }: { value: number;
   const k = softTokens(t.dark);
   const c = useTone(tone ?? 'neutral');
   return (
-    <Card index={index} padded={false} style={[styles.tile, { borderRadius: k.radius.tile }]} accessibilityLabel={`${value.toLocaleString()}${suffix ?? ''} ${label}`}>
+    <Card index={index} padded={false} style={[styles.tile, { borderRadius: k.radius.tile, borderCurve: 'continuous' }]} accessibilityLabel={`${value.toLocaleString()}${suffix ?? ''} ${label}`}>
       <Text style={[styles.tileNum, { color: tone ? c.fg : t.colors.text }]} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>
         {`${value.toLocaleString()}${suffix ?? ''}`}
       </Text>
@@ -192,24 +192,24 @@ export function ListRow({ title, subtitle, icon, glyph = '•', tone = 'neutral'
 }
 
 const styles = StyleSheet.create({
-  pill: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4, gap: 4 },
+  pill: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', borderRadius: 999, borderCurve: 'continuous', paddingHorizontal: 8, paddingVertical: 4, gap: 4 },
   dot: { width: 6, height: 6, borderRadius: 3 },
-  pillText: { fontSize: 12, fontWeight: '600' },
+  pillText: { fontSize: 13, fontWeight: '600' },
   icon: { alignItems: 'center', justifyContent: 'center' },
-  btn: { borderRadius: 999, paddingHorizontal: 24, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  btnText: { fontSize: 16, fontWeight: '600' },
+  btn: { borderRadius: 999, borderCurve: 'continuous', paddingHorizontal: 24, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  btnText: { fontSize: 17, fontWeight: '600' },
   tile: { flex: 1, paddingHorizontal: 16, paddingVertical: 16, justifyContent: 'flex-start' },
   tileNum: { fontSize: 24, lineHeight: 28, fontWeight: '700', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
   tileLbl: { fontSize: 13, lineHeight: 16, marginTop: 4 },
   sh: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 8, minHeight: 32 },
-  shTitle: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3, flexShrink: 1 },
-  shAction: { fontSize: 15, fontWeight: '500' },
+  shTitle: { fontSize: 17, fontWeight: '600', flexShrink: 1 },
+  shAction: { fontSize: 17 },
   listCard: { overflow: 'visible' },
   sep: { height: StyleSheet.hairlineWidth, marginLeft: 64 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8, minHeight: 56, gap: 16 },
-  rowIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  rowIcon: { width: 32, height: 32, borderRadius: 10, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
   rowText: { flex: 1, minWidth: 0 },
-  rowTitle: { fontSize: 16, fontWeight: '500' },
+  rowTitle: { fontSize: 17 },
   rowSub: { fontSize: 13, lineHeight: 18 },
   rowRightLarge: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
 });

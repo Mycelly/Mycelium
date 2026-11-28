@@ -39,6 +39,6 @@ export const softTokens = (dark: boolean): SoftTokens => ({
   neutralBg: dark ? '#26262b' : '#efeee9',
   shadow: dark ? null : { shadowColor: '#2b2a26', shadowOpacity: 0.07, shadowRadius: 24, shadowOffset: { width: 0, height: 8 } },
   border: dark ? '#26262a' : null,
-  radius: { card: 28, tile: 22, pill: 999 },
+  radius: { card: 12, tile: 12, pill: 999 },
   space: { xs: 4, s: 8, m: 16, l: 24, xl: 32 },
 });

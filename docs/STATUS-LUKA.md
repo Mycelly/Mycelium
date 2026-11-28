@@ -144,6 +144,10 @@
   to ui/blocking.tsx. Company detail uses the Soft layout in both designs. Tabs: Soft or Pixel bar only.
   CLAUDE.md: Native and B/C lines removed.
 
+- S2 Soft iOS metrics: cards, lists and tiles radius 12; row icons and inputs 10; buttons, pills, tab bar capsules;
+  borderCurve 'continuous' on all of them. Type 34 (titles) / 17 (body, rows, headings, buttons) / 13 (secondary,
+  pills). Kept: hero number 48, tile number 24, tab labels 11.
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.

@@ -66,9 +66,9 @@ export function HeroCard({ label, value, suffix, caption, series = [], highlight
 const styles = StyleSheet.create({
   hero: { padding: 24 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 24 },
-  label: { fontSize: 15, fontWeight: '500' },
+  label: { fontSize: 13, fontWeight: '500' },
   value: { fontSize: 48, fontWeight: '700', letterSpacing: -1.5, marginTop: 8 },
-  caption: { fontSize: 15, lineHeight: 20 },
+  caption: { fontSize: 17, lineHeight: 22 },
   chart: { height: CHART_H, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 24 },
   line: { width: 3, borderRadius: 1.5 },
 });
