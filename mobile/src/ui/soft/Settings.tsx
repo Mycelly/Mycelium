@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { type Device, listDevices, onDevicesChanged, THIS_PHONE } from '../../capture/devices';
-import { DESIGNS, useTheme } from '../../theme';
+import { useTheme } from '../../theme';
+import { DesignPicker } from '../DesignPicker';
 import { noticeFor } from '../data';
 import { useNextDnsForm } from '../nextdnsForm';
 import { usePrefs } from '../prefs';
@@ -58,12 +59,7 @@ export function SoftSettings() {
         <SoftButton label="Start monitoring or add a device" primary onPress={() => router.push('/setup')} />
 
         <SectionHeader title="Design" />
-        <ListCard index={1}>
-          {DESIGNS.filter((d) => d.ready).map((d) => (
-            <ListRow key={d.id} title={d.name} subtitle={d.hint} right={prefs.design === d.id ? check : null} selected={prefs.design === d.id} onPress={() => prefs.setDesign(d.id)} />
-          ))}
-          {__DEV__ ? <ListRow key="pixel" title="Pixel preview" subtitle="Work in progress, dev builds only" chevron onPress={() => router.push('/pixel-preview')} /> : null}
-        </ListCard>
+        <Card index={1} style={styles.picker}><DesignPicker /></Card>
 
         <SectionHeader title="Demo mode" />
         <ListCard index={2}>
@@ -120,6 +116,7 @@ export function SoftSettings() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  picker: { padding: 8 },
   form: { gap: 16, padding: 24 },
   cardTitle: { fontSize: 18, fontWeight: '700' },
   small: { fontSize: 13, lineHeight: 18 },

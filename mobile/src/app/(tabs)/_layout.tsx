@@ -6,13 +6,15 @@ import { useTheme } from '../../theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TAB_BAR_HEIGHT, TabBarSpaceContext, tabBarBottom } from '../../ui/soft/Screen';
+import { PixelTabBar } from '../../ui/pixel/TabBar';
 import { SoftTabBar, TABS } from '../../ui/soft/TabBar';
 
-/** Home, Live, Apps, Settings. Soft: floating pill bar, titles inside the screens. Native: system bar and headers. */
+/** Home, Live, Apps, Settings. Soft: floating pill bar; Pixel: docked pixel bar (both: titles inside the screens). Native: system bar and headers. */
 export default function TabsLayout() {
   const t = useTheme();
   const c = t.colors;
   const soft = t.design === 'soft';
+  const pixel = t.design === 'pixel';
   const insets = useSafeAreaInsets(); // real insets here, outside the tab screens
   const space = TAB_BAR_HEIGHT + tabBarBottom(insets.bottom) + 32;
   const icon = (name: string) => ({ color, size }: { color: ColorValue; size: number }) => (
@@ -23,9 +25,9 @@ export default function TabsLayout() {
   return (
     <TabBarSpaceContext.Provider value={space}>
     <Tabs
-      tabBar={soft ? (props) => <SoftTabBar {...props} /> : undefined}
+      tabBar={soft ? (props) => <SoftTabBar {...props} /> : pixel ? (props) => <PixelTabBar {...props} /> : undefined}
       screenOptions={{
-        headerShown: !soft,
+        headerShown: !soft && !pixel,
         headerStyle: { backgroundColor: c.bg },
         headerTitleStyle: { color: c.text },
         headerShadowVisible: false,

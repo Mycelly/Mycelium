@@ -36,7 +36,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
       try {
         const [d, m, profileId, apiKey] = await Promise.all([K.design, K.demo, K.profile, K.key].map((k) => SecureStore.getItemAsync(k)));
         if (isSelectable(d)) setDesignState(d);
-        else if (d) void SecureStore.setItemAsync(K.design, DEFAULT_DESIGN); // old B/C, Pixel or unknown -> default (Soft)
+        else if (d) void SecureStore.setItemAsync(K.design, DEFAULT_DESIGN); // old B/C or unknown -> default (Soft)
         if (m === 'false') setDemoState(false);
         if (profileId && apiKey) setConfig({ profileId, apiKey });
       } finally {

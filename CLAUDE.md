@@ -25,7 +25,9 @@ Designs, same data and screens, chosen in Settings. Bottom tab bar: Home, Live, 
   (red = needs blocking, green = blocked). Floating dark pill tab bar with text labels. One accent colour.
   Dot-matrix texture only as a subtle accent.
 - Native: grouped lists in the iOS Settings style (former design A), fallback only.
-- Pixel: paused. (Plan: pixel-art skin with the Android demo's assets; live data = one island "This phone".)
+- Pixel: pixel-art skin with the Android demo's assets (mobile/assets/pixel, from docs/design/pixel_assets.py).
+  Home = island scene: one "This phone" island for live data, app islands only from an imported report,
+  parasites = tracker companies. Live/Apps/Settings in pixel font and borders, docked pixel tab bar.
 Blocking UI ("Needs blocking", Block buttons) stays hidden until capture can block.
 Words: "This phone", "lookups", "tracker lookups", "companies", "monitoring".
 All designs: iPhone feel (native stack, large titles, swipe-back, safe areas, light + dark). Quiet Reanimated

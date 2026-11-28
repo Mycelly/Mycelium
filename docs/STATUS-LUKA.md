@@ -114,7 +114,14 @@
     Parasites that need blocking get a red "!" and blocked ones fade away (shared `useBlocking`, live sources only).
     Tap a parasite (or its chip in the list) -> pixel company card: category, needs-blocking line, domains with
     Block (confirm sheet) / Undo, cache note, Details -> company screen. Report-only companies say there is
-    nothing to block. Still dev-only (Settings > Design > Pixel preview).
+    nothing to block.
+  - Step 9: Pixel is a real, selectable design (CLAUDE.md UI rule updated, approved). Pixelify Sans loads at the root
+    (`fonts.display`, system font until loaded). `theme/pixel.ts` (parchment light / plum dark, borders, shadows),
+    `ui/pixel/kit.tsx` (PixScreen, PixPanel, PixButton, PixPill, PixList/PixRow, PixTile, PixSection).
+    Home = island scene + list of islands/parasites; Live, Apps, Settings = same data as Soft in pixel skin;
+    docked pixel tab bar; native headers use the pixel font; Company detail uses the Native layout in pixel colours.
+    `ui/DesignPicker.tsx`: one mini preview per design (Soft, Native, Pixel), used in all three Settings.
+    Dev-only preview route removed.
 
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
@@ -136,7 +143,7 @@
 - Nothing else new. Storage keys in ui/prefs.tsx stay `nextdnsProfileId` / `nextdnsApiKey` (renaming loses saved logins).
 
 ## How to test
-- Pixel preview (`npx expo start` only): Settings > Design > Pixel preview. Demo on: "This phone" island with 6
+- Pixel: Settings > Design > tap the Pixel preview card. All four tabs change; switch back via the Soft card. Demo on: "This phone" island with 6
   parasites, demo label. Apps tab > Try sample report, reopen: 4 app islands. Pixels crisp, no blur; Pixelify font.
   Re-generate assets: `python3 docs/design/pixel_assets.py` (needs Pillow).
   Step 8: creatures blink/bob, parasites circle. Pinch, drag, double-tap; releasing snaps to 1x/2x/3x. Live source:

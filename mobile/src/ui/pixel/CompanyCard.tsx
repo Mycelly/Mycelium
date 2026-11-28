@@ -6,20 +6,21 @@ import { BLOCK_NOTE, useBlocking } from '../blocking';
 import { categoryBlurb, categoryLabel, timeAgo } from '../data';
 import { confirmBlock } from '../native/NeedsBlocking';
 import { hash } from './scene';
+import { PixButton, usePix } from './kit';
 import { Sprite } from './Sprite';
 import type { SpriteName } from './atlas';
 
-export const PIX = { bg: '#2a1e2e', panel: '#3b2a3f', ink: '#fff7e6', muted: '#c9b8a6', red: '#e8455a', green: '#7fd04a', line: '#d9b98a' };
-
-interface Props { company: string | null; category?: string; inLive: boolean; font?: string; onClose: () => void }
+interface Props { company: string | null; category?: string; inLive: boolean; onClose: () => void }
 
 /** Pixel company card: needs-blocking info from the shared hook, Block (with confirm) and Undo per domain. */
-export function CompanyCard({ company, category, inLive, font, onClose }: Props) {
+export function CompanyCard({ company, category, inLive, onClose }: Props) {
+  const { c, k, text } = usePix();
+  const PIX = { bg: c.bg, panel: c.track, ink: c.text, muted: c.muted, red: c.danger, green: c.good, line: k.border };
   const b = useBlocking();
   const reduce = useReducedMotion();
   const domains = company ? b.forCompany(company) : [];
   const needs = domains.filter((d) => d.status === 'needs').length;
-  const f = (size: number, color: string = PIX.ink) => ({ fontFamily: font, fontSize: size, lineHeight: size + 6, color });
+  const f = (size: number, color: string = PIX.ink) => text(size, color);
 
   let status: string;
   if (!inLive || domains.length === 0) status = 'Seen only in the App Privacy Report, not in live monitoring, so there is nothing to block here.';
@@ -30,11 +31,11 @@ export function CompanyCard({ company, category, inLive, font, onClose }: Props)
   return (
     <Modal visible={company !== null} transparent animationType={reduce ? 'none' : 'fade'} onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button">
-        <Pressable style={styles.panel} onPress={() => {}} accessible={false}>
+        <Pressable style={[styles.panel, { backgroundColor: PIX.bg, borderColor: PIX.line }]} onPress={() => {}} accessible={false}>
           {company ? (
             <ScrollView contentContainerStyle={styles.content}>
               <View style={styles.head}>
-                <View style={styles.portrait} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <View style={[styles.portrait, { backgroundColor: PIX.panel, borderColor: PIX.line }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                   <View style={{ width: 18, height: 16 }}>
                     <Sprite name={`snoop_${(hash(company) % 3) + 1}` as SpriteName} x={0} y={0} anchored={false} />
                   </View>
@@ -48,9 +49,9 @@ export function CompanyCard({ company, category, inLive, font, onClose }: Props)
               <Text style={f(14, b.available && needs > 0 ? PIX.red : PIX.ink)}>{status}</Text>
 
               {inLive && domains.length > 0 ? (
-                <View style={styles.list}>
+                <View style={[styles.list, { borderColor: PIX.line }]}>
                   {domains.map((d) => (
-                    <View key={d.domain} style={styles.row}>
+                    <View key={d.domain} style={[styles.row, { borderColor: PIX.line }]}>
                       <View style={styles.rowText} accessible accessibilityLabel={`${d.domain}, ${d.hits} lookups, ${timeAgo(d.lastSeen)}`}>
                         <Text style={f(13)} numberOfLines={1}>{d.domain}</Text>
                         <Text style={f(11, PIX.muted)}>{`${d.hits} ${d.hits === 1 ? 'lookup' : 'lookups'} · ${timeAgo(d.lastSeen)}`}</Text>
@@ -58,10 +59,10 @@ export function CompanyCard({ company, category, inLive, font, onClose }: Props)
                       {d.status === 'pending' ? <ActivityIndicator color={PIX.muted} accessibilityLabel={`Updating ${d.domain}`} /> : null}
                       {d.status === 'blocked' ? <Text style={f(12, PIX.green)}>Blocked by DNS</Text> : null}
                       {d.status === 'yours' ? (
-                        <PixButton font={font} label="Undo" a11y={`Undo block of ${d.domain}`} onPress={() => void b.undo(d.domain)} />
+                        <PixButton label="Undo" a11y={`Undo block of ${d.domain}`} onPress={() => void b.undo(d.domain)} />
                       ) : null}
                       {d.status === 'needs' && b.available ? (
-                        <PixButton font={font} label="Block" a11y={`Block ${d.domain}`} danger onPress={() => confirmBlock(d.domain, company, () => void b.block(d.domain))} />
+                        <PixButton label="Block" a11y={`Block ${d.domain}`} danger onPress={() => confirmBlock(d.domain, company, () => void b.block(d.domain))} />
                       ) : null}
                     </View>
                   ))}
@@ -72,9 +73,9 @@ export function CompanyCard({ company, category, inLive, font, onClose }: Props)
 
               <View style={styles.buttons}>
                 {inLive ? (
-                  <PixButton font={font} label="Details" a11y={`Open ${company} details`} onPress={() => { onClose(); router.push({ pathname: '/company/[name]', params: { name: company } }); }} />
+                  <PixButton label="Details" a11y={`Open ${company} details`} onPress={() => { onClose(); router.push({ pathname: '/company/[name]', params: { name: company } }); }} />
                 ) : null}
-                <PixButton font={font} label="Close" a11y="Close" onPress={onClose} />
+                <PixButton label="Close" a11y="Close" onPress={onClose} />
               </View>
             </ScrollView>
           ) : null}
@@ -84,30 +85,15 @@ export function CompanyCard({ company, category, inLive, font, onClose }: Props)
   );
 }
 
-function PixButton({ label, a11y, onPress, danger, font }: { label: string; a11y: string; onPress: () => void; danger?: boolean; font?: string }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={a11y}
-      hitSlop={6}
-      onPress={onPress}
-      style={({ pressed }) => [styles.btn, { backgroundColor: danger ? PIX.red : PIX.panel, transform: [{ translateY: pressed ? 2 : 0 }] }]}
-    >
-      <Text style={{ fontFamily: font, fontSize: 14, color: PIX.ink }}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(20,12,22,0.6)', justifyContent: 'center', padding: 16 },
-  panel: { maxHeight: '80%', backgroundColor: PIX.bg, borderWidth: 3, borderColor: PIX.line, borderRadius: 0 },
+  panel: { maxHeight: '80%', borderWidth: 3 },
   content: { padding: 16, gap: 12 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  portrait: { width: 40, height: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: PIX.panel, borderWidth: 2, borderColor: PIX.line },
+  portrait: { width: 40, height: 36, alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
   headText: { flex: 1 },
-  list: { borderTopWidth: 2, borderColor: PIX.panel },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderBottomWidth: 2, borderColor: PIX.panel, minHeight: 48 },
+  list: { borderTopWidth: 2 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderBottomWidth: 2, minHeight: 48 },
   rowText: { flex: 1, minWidth: 0 },
   buttons: { flexDirection: 'row', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' },
-  btn: { minHeight: 44, minWidth: 64, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: PIX.line },
 });

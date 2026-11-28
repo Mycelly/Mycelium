@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
-import { DESIGNS, useTheme } from '../theme';
+import { useTheme } from '../theme';
+import { DesignPicker } from './DesignPicker';
 import { noticeFor } from './data';
 import { Group, Note, Row, SectionHeader } from './native/list';
 import { useNextDnsForm } from './nextdnsForm';
@@ -93,21 +94,7 @@ export function SettingsScreen() {
         <Note>{`Keys and secrets are stored only on this phone, in the secure store. NextDNS: find both values at my.nextdns.io (Setup and Account). ${noticeFor(saved)}`}</Note>
 
         <SectionHeader>Design</SectionHeader>
-        <Group>
-          {DESIGNS.map((d) => {
-            const ok = d.ready;
-            const selected = prefs.design === d.id;
-            return (
-              <Row
-                key={d.id}
-                title={d.name}
-                subtitle={ok ? d.hint : 'Coming next'}
-                onPress={ok ? () => prefs.setDesign(d.id) : undefined}
-                right={selected ? <Text style={[styles.check, { color: c.accent }]}>✓</Text> : undefined}
-              />
-            );
-          })}
-        </Group>
+        <View style={[styles.picker, { backgroundColor: c.surface }]}><DesignPicker /></View>
         <Note>All designs show the same data. Your choice is saved on this phone.</Note>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -115,6 +102,7 @@ export function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+  picker: { borderRadius: 12, padding: 8, marginBottom: 8 },
   content: { padding: 16, paddingBottom: 40 },
   field: { paddingHorizontal: 14, paddingVertical: 10 },
   label: { fontSize: 13, marginBottom: 4 },

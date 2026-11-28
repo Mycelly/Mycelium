@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import { Platform } from 'react-native';
 
+import { PIXEL_FONT, pixelColors } from './pixel';
 import { softColors } from './soft';
 
 // 'report' (B) and 'console' (C) are old designs: still in the code, hidden from the switcher.
@@ -10,7 +11,7 @@ export type DesignId = 'native' | 'soft' | 'pixel' | 'report' | 'console';
 export const DESIGNS: { id: DesignId; name: string; hint: string; ready: boolean }[] = [
   { id: 'soft', name: 'Soft', hint: 'Calm cards and a dark summary card', ready: true },
   { id: 'native', name: 'Native', hint: 'Plain grouped lists, like iOS Settings', ready: true },
-  // Pixel is paused: not listed.
+  { id: 'pixel', name: 'Pixel', hint: 'Islands and parasites, pixel art', ready: true },
 ];
 
 export const isSelectable = (d: string | null): d is DesignId => DESIGNS.some((x) => x.id === d && x.ready);
@@ -95,8 +96,18 @@ const consoleTheme = (): Theme => ({
 
 const softTheme = (dark: boolean): Theme => ({ design: 'soft', dark, colors: softColors(dark), fonts: { mono }, radius: 22 });
 
-export function makeTheme(design: DesignId, dark: boolean): Theme {
+const pixelTheme = (dark: boolean, fontReady: boolean): Theme => ({
+  design: 'pixel',
+  dark,
+  colors: pixelColors(dark),
+  fonts: { display: fontReady ? PIXEL_FONT : undefined, mono },
+  radius: 0,
+});
+
+/** `fontReady`: Pixelify Sans has loaded (Pixel falls back to the system font until then). */
+export function makeTheme(design: DesignId, dark: boolean, fontReady = false): Theme {
   if (design === 'soft') return softTheme(dark);
+  if (design === 'pixel') return pixelTheme(dark, fontReady);
   if (design === 'report') return report(dark);
   if (design === 'console') return consoleTheme();
   return native(dark);
