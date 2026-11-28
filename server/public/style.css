@@ -2,7 +2,7 @@
 :root {
   --bg: #f2f2f7; --surface: #ffffff; --text: #000000; --muted: #6b6b70; --faint: #c7c7cc;
   --separator: #e5e5ea; --accent: #007aff; --on-accent: #ffffff; --tracker: #007aff; --track: #e5e5ea;
-  --danger: #ff3b30; --note-bg: #fff4d6; --note-text: #8a5a00;
+  --danger: #ff3b30; --note-bg: #fff4d6; --note-text: #8a5a00; --good-bg: #e2f5e7; --good-text: #1b7a35;
   --radius: 12px; --mono: ui-monospace, Menlo, monospace;
   color-scheme: light dark;
 }
@@ -10,7 +10,7 @@
   :root {
     --bg: #000000; --surface: #1c1c1e; --text: #ffffff; --muted: #8e8e93; --faint: #48484a;
     --separator: #38383a; --accent: #0a84ff; --tracker: #0a84ff; --track: #2c2c2e;
-    --danger: #ff453a; --note-bg: #3a2e10; --note-text: #ffd60a;
+    --danger: #ff453a; --note-bg: #3a2e10; --note-text: #ffd60a; --good-bg: #12351d; --good-text: #5ee07f;
   }
 }
 * { box-sizing: border-box; }
@@ -33,7 +33,7 @@ h2 { font-size: 13px; font-weight: 400; text-transform: uppercase; letter-spacin
 ol, ul { padding-left: 20px; margin: 0; }
 li + li { margin-top: 4px; }
 b { font-weight: 600; }
-code, .mono { font-family: var(--mono); font-size: 15px; word-break: break-all; }
+code, .mono { font-family: var(--mono); font-size: 15px; overflow-wrap: anywhere; }
 .btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
 button, .button {
   appearance: none; border: 0; border-radius: 10px; padding: 11px 16px; font: inherit; font-weight: 600;
@@ -69,4 +69,6 @@ details:not([open]) .company .count::after { content: " ▸"; }
 .lookup.t { box-shadow: inset 3px 0 0 var(--tracker); }
 .lookup .who { color: var(--muted); white-space: nowrap; font-size: 13px; }
 .tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 9px; background: var(--note-bg); color: var(--note-text); margin-left: 6px; vertical-align: 2px; }
+.tag.ok { background: var(--good-bg); color: var(--good-text); font: 600 11px/1.5 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; word-break: normal; }
+button:focus-visible, .button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 [hidden] { display: none !important; }

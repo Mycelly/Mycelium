@@ -47,4 +47,10 @@ test('mergeLogs drops duplicates and classifies', () => {
   assert.equal(web.mergeLogs(seen, rows, webTrackers), 2);
   assert.equal(web.mergeLogs(seen, rows, webTrackers), 0);
   assert.equal(seen.get('2026-11-28T10:00:00.000Z|stats.g.doubleclick.net').company, 'Google');
+  assert.equal(seen.get('2026-11-28T10:00:00.000Z|stats.g.doubleclick.net').blocked, undefined);
+  // The same row read again after it was blocked in that second (server upsert) turns blocked, without counting twice.
+  assert.equal(web.mergeLogs(seen, [{ ...rows[0], status: 'blocked' }], webTrackers), 0);
+  assert.equal(seen.get('2026-11-28T10:00:00.000Z|stats.g.doubleclick.net').blocked, true);
+  web.mergeLogs(seen, [{ timestamp: '2026-11-28T10:00:01.000Z', domain: 'ad.doubleclick.net', status: 'blocked' }], webTrackers);
+  assert.equal(seen.get('2026-11-28T10:00:01.000Z|ad.doubleclick.net').blocked, true);
 });

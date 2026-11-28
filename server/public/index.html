@@ -19,6 +19,7 @@
 
   <!-- 1. Before install -->
   <section id="intro" hidden>
+    <p class="lead">Three steps, about two minutes: create an ID, install a DNS profile, watch your lookups. Read this first, then tap the blue button below.</p>
     <h2>Before you start</h2>
     <div class="group">
       <div class="row">
@@ -26,7 +27,7 @@
       </div>
       <div class="row">
         <p><b>Our server and Cloudflare see every domain your iPhone looks up.</b> The server runs on Cloudflare, which also sees your IP address when the phone connects.</p>
-        <p>The server keeps only the time and the domain, for 24 hours, then deletes them. It does not store your IP address and does not know which app made a lookup.</p>
+        <p>The server keeps only the time, the domain and whether it was blocked, and deletes them after 24 hours. It does not store your IP address and does not know which app made a lookup.</p>
         <p><b>While this profile is on, lookups from devices using your iPhone's Personal Hotspot (like a laptop) can be included too, and we can't tell which device made them.</b></p>
       </div>
       <div class="row">
@@ -46,15 +47,15 @@
     <div class="btns">
       <button id="create" class="primary">I understand, create my ID</button>
     </div>
-    <p id="create-error" class="error" hidden></p>
+    <p id="create-error" class="error" role="alert" hidden></p>
 
     <h2>Already have a secret?</h2>
     <div class="group">
       <div class="row">
         <p class="small">If you saved your secret before, paste it to see your lookups again in this browser.</p>
-        <input id="restore-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Secret (43 characters)">
+        <input id="restore-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Secret (43 characters)" aria-label="Secret">
         <div class="btns"><button id="restore">Restore</button></div>
-        <p id="restore-error" class="error" hidden></p>
+        <p id="restore-error" class="error" role="alert" hidden></p>
       </div>
     </div>
   </section>
@@ -88,8 +89,8 @@
 
   <!-- 3. Results -->
   <section id="dash" hidden>
-    <p class="status"><span id="live-dot" class="dot"></span><span id="status">Loading…</span></p>
-    <p id="dash-error" class="error" hidden></p>
+    <p class="status"><span id="live-dot" class="dot" aria-hidden="true"></span><span id="status">Loading…</span></p>
+    <p id="dash-error" class="error" role="alert" hidden></p>
 
     <div id="empty" class="group" hidden>
       <div class="row">
@@ -105,7 +106,7 @@
         <div class="row">
           <p class="big" id="headline"></p>
           <p class="sub" id="subline"></p>
-          <div class="bar"><span id="bar"></span></div>
+          <div class="bar" aria-hidden="true"><span id="bar"></span></div>
         </div>
       </div>
 
@@ -120,7 +121,7 @@
     <h2>Privacy</h2>
     <div class="group">
       <div class="row">
-        <p class="small">Your lookups go to the Mycelium server on Cloudflare. <b>Both see every domain your iPhone looks up</b>, and Cloudflare sees your IP address when the phone connects. The server keeps time and domain for 24 hours, without your IP address.</p>
+        <p class="small">Your lookups go to the Mycelium server on Cloudflare. <b>Both see every domain your iPhone looks up</b>, and Cloudflare sees your IP address when the phone connects. The server keeps the time, the domain and whether it was blocked, deletes them after 24 hours, and never stores your IP address.</p>
         <p class="small">Lookups from devices on your iPhone's Personal Hotspot can be included, and we can't tell which device made them.</p>
       </div>
       <div class="row">
@@ -154,12 +155,12 @@
           <li>Choose that file here.</li>
         </ol>
         <div class="btns">
-          <label class="button" for="report-file">Choose file</label>
+          <button id="report-pick">Choose file</button>
           <input id="report-file" type="file" accept=".ndjson,.json,.txt,application/x-ndjson,application/json,text/plain" hidden>
           <button id="report-clear" hidden>Clear</button>
         </div>
         <p class="small">The file is read on this phone only. It is never uploaded.</p>
-        <p id="report-error" class="error" hidden></p>
+        <p id="report-error" class="error" role="alert" hidden></p>
       </div>
     </div>
     <div id="report-results" hidden>

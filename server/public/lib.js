@@ -123,14 +123,20 @@ export async function deriveId(secret) {
   return out.slice(0, 24);
 }
 
-/** Adds new log rows to `seen` (key time|domain). Returns how many were new. */
+/** Adds new log rows to `seen` (key time|domain); a row seen again as blocked becomes blocked. Returns how many were new. */
 export function mergeLogs(seen, rows, list) {
   let added = 0;
   for (const r of rows) {
     if (!r || typeof r.domain !== 'string' || typeof r.timestamp !== 'string') continue;
     const key = `${r.timestamp}|${r.domain}`;
-    if (seen.has(key)) continue;
-    seen.set(key, toContact(r.domain, r.timestamp, list));
+    const old = seen.get(key);
+    if (old) {
+      if (r.status === 'blocked') old.blocked = true;
+      continue;
+    }
+    const c = toContact(r.domain, r.timestamp, list);
+    if (r.status === 'blocked') c.blocked = true;
+    seen.set(key, c);
     added++;
   }
   return added;

@@ -74,7 +74,9 @@ $('create').addEventListener('click', async () => {
   const btn = $('create');
   hide('create-error');
   if (store.get(KEY.secret)) return render(); // never replace a saved secret
+  const label = btn.textContent;
   btn.disabled = true;
+  btn.textContent = 'Creating your ID…';
   try {
     const res = await fetch('/new', { method: 'POST' });
     const body = await res.json();
@@ -85,6 +87,7 @@ $('create').addEventListener('click', async () => {
     show('create-error', e instanceof TypeError ? 'Could not reach the Mycelium server. Check the internet connection.' : e.message);
   } finally {
     btn.disabled = false;
+    btn.textContent = label;
   }
 });
 
@@ -114,7 +117,7 @@ $('copy-secret').addEventListener('click', async () => {
 });
 
 $('forget').addEventListener('click', () => {
-  const ok = confirm('Forget your ID on this browser? Without the secret you cannot read these lookups again. The profile keeps sending lookups until you remove it in Settings > General > VPN & Device Management.');
+  const ok = confirm('Forget your ID on this browser? Without the secret you cannot read these lookups again; the server deletes them after 24 hours. The profile keeps sending lookups until you remove it in Settings > General > VPN & Device Management.');
   if (!ok) return;
   for (const k of Object.values(KEY)) store.del(k);
   render();
@@ -192,8 +195,9 @@ const live = (() => {
     if (!contacts.length) return;
     const s = summarize(contacts);
     const pct = Math.round((100 * s.trackerHits) / s.total);
+    const blocked = contacts.filter((c) => c.blocked).length;
     $('headline').textContent = `${s.trackerHits} of ${s.total} lookups went to trackers`;
-    $('subline').textContent = `${pct}% · ${s.companies.length} ${s.companies.length === 1 ? 'company' : 'companies'}`;
+    $('subline').textContent = `${pct}% · ${s.companies.length} ${s.companies.length === 1 ? 'company' : 'companies'}${blocked ? ` · ${blocked} blocked` : ''}`;
     $('bar').style.width = `${pct}%`;
 
     const companies = $('companies');
@@ -217,7 +221,9 @@ const live = (() => {
     lookups.replaceChildren();
     for (const c of contacts.slice(0, 30)) {
       const r = el('div', c.company ? 'lookup t' : 'lookup');
-      r.append(el('span', 'd', c.domain), el('span', 'who', c.company ? `${c.company} · ${time(c.timestamp)}` : time(c.timestamp)));
+      const d = el('span', 'd', c.domain);
+      if (c.blocked) d.append(el('span', 'tag ok', 'blocked'));
+      r.append(d, el('span', 'who', c.company ? `${c.company} · ${time(c.timestamp)}` : time(c.timestamp)));
       lookups.append(r);
     }
   }
@@ -266,6 +272,8 @@ const live = (() => {
 })();
 
 // ---- App Privacy Report (read here, never uploaded) ----
+
+$('report-pick').addEventListener('click', () => $('report-file').click());
 
 $('report-file').addEventListener('change', async (ev) => {
   const file = ev.target.files?.[0];
