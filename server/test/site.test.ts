@@ -104,3 +104,17 @@ test('site: report data stays in this browser: no upload, Forget and Remove clea
   assert.match(html, /App names come from that report, never from live lookups\./);
   assert.match(app, /From Apple's App Privacy Report, \$\{days\(range\.from, range\.to\)\}\. It shows which apps contacted these domains then, not which app made a live lookup\./);
 });
+
+test('site: Block known trackers is on by default on Start, saved before the profile download, honest text', () => {
+  assert.match(html, /<input id="shield-start" type="checkbox" role="switch" class="switch" checked/);
+  assert.match(html, /Some apps or sites may break/);
+  assert.match(html, /It does not block all tracking/);
+  assert.match(html, /connections that were already open can continue until they close/);
+  const start = app.slice(app.indexOf("$('create').addEventListener"));
+  const set = start.indexOf('shieldApi(body.secret).set(true)');
+  assert.ok(set > 0 && set < start.indexOf('await save(') && set < start.indexOf('location.assign('));
+  // Forget removes Shield first, then the block list.
+  const forget = app.slice(app.indexOf("$('forget').addEventListener"));
+  assert.ok(forget.indexOf('blocks.sapi.clear()') < forget.indexOf('blocks.api.list()'));
+  assert.doesNotMatch(app + html, /(blocks|stops) all tracking/i);
+});

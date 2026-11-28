@@ -2,8 +2,8 @@
 // in the Authorization header, never in a URL. Home Screen apps on iOS have their own storage: the key is pasted there.
 import {
   batchSummary, coveredBy, loadReport, reportApps, reportIndex, reportRange, reportRows, saveReport, BLOCK_MAX, blockAllPlan, blocksApi, companyCards, deriveId, hasLookups, hourlySeries,
-  mergeLogs, parsePrivacyReport, parseRecoveryKey, parseTrackers, readLogs, requestJson, runBatch, SECRET_RE, summarize,
-  trackerDomains,
+  mergeLogs, needsBlocking, parsePrivacyReport, parseRecoveryKey, parseTrackers, readLogs, requestJson, runBatch, SECRET_RE, shieldApi,
+  summarize, trackerDomains,
 } from './lib.js';
 
 // mycelium.report: only app, domain, count and dates from an App Privacy Report. Never uploaded; Forget deletes it.
@@ -18,6 +18,9 @@ const DOMAINS_SHOWN = 4;
 const BLOCK_NOTE = 'Applies to new connections in about 30 seconds. If a page still loads, turn mobile data or Airplane Mode off and on.';
 const UNBLOCK_NOTE = 'Applies to new connections in about 30 seconds. If something still does not load, turn mobile data or Airplane Mode off and on.';
 const STOP_PATH = 'Settings > General > VPN & Device Management';
+const OPEN_NOTE = 'Connections that were already open can continue until they close.';
+const SHIELD_ON_NOTE = `Block known trackers is on. Tracker domains on our list are refused from their next lookup, within about 30 seconds. ${OPEN_NOTE}`;
+const SHIELD_OFF_NOTE = 'Block known trackers is off. Only domains on your block list are blocked.';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -151,6 +154,14 @@ $('create').addEventListener('click', async () => {
       throw new Error(`${e.message} Check the internet connection.`);
     }
     if (!res.ok || !SECRET_RE.test(body.secret) || (await deriveId(body.secret)) !== body.id) throw new Error('The server could not create an ID. Try again.');
+    // Saved before the profile exists, so trackers are refused from the very first lookup.
+    if ($('shield-start').checked) {
+      try {
+        await shieldApi(body.secret).set(true);
+      } catch (e) {
+        throw new Error(`Could not switch on Block known trackers. ${e.message} Nothing was saved. Try again, or switch it off to start without it.`);
+      }
+    }
     await save(body.secret, body.id);
     go('install');
     location.assign(`/profile/${body.id}`);
@@ -202,8 +213,8 @@ $('forget').addEventListener('click', async () => {
   hide('forget-anyway');
   const ok = await ask({
     title: 'Forget on this browser?',
-    text: `First your block list is removed from the server, so the profile stops blocking. Then your ID, recovery key and report data are deleted from this browser. Without the key you cannot read these lookups again; the server deletes them after 24 hours. The profile keeps sending lookups until you remove it in ${STOP_PATH}.`,
-    ok: 'Remove block list and forget',
+    text: `First Block known trackers, your allowed domains and your block list are removed from the server, so the profile stops blocking. Then your ID, recovery key and report data are deleted from this browser. Without the key you cannot read these lookups again; the server deletes them after 24 hours. The profile keeps sending lookups until you remove it in ${STOP_PATH}.`,
+    ok: 'Remove and forget',
   });
   if (!ok) return;
   const btn = $('forget');
@@ -211,6 +222,11 @@ $('forget').addEventListener('click', async () => {
   btn.disabled = true;
   btn.textContent = 'Removing block list…';
   try {
+    try {
+      await blocks.sapi.clear();
+    } catch (e) {
+      return forgetFailed(`Could not switch off Block known trackers (${e.message}).`);
+    }
     let list;
     try {
       list = await blocks.api.list();
@@ -228,14 +244,14 @@ $('forget').addEventListener('click', async () => {
 });
 
 function forgetFailed(why) {
-  show('forget-error', `${why} Nothing was forgotten, so you can try again. If you forget anyway, the profile keeps blocking those domains until you remove it in ${STOP_PATH}.`);
+  show('forget-error', `${why} Nothing was forgotten on this browser, so you can try again. If you forget anyway, the profile keeps blocking until you remove it in ${STOP_PATH}.`);
   show('forget-anyway');
 }
 
 $('forget-anyway').addEventListener('click', async () => {
   const ok = await ask({
     title: 'Forget anyway?',
-    text: `Your block list stays on the server and the profile keeps blocking it until you remove the profile in ${STOP_PATH}. Without the recovery key nobody can change the list.`,
+    text: `What is left of your block list and Block known trackers stays on the server, and the profile keeps blocking until you remove the profile in ${STOP_PATH}. Without the recovery key nobody can change it.`,
     ok: 'Forget anyway',
   });
   if (ok) forgetNow();
@@ -311,7 +327,10 @@ const waiter = (() => {
 
 const blocks = {
   api: null,
+  sapi: null,
   secret: null,
+  /** Block known trackers (Shield): { on, allow: Set of Allow exceptions }. */
+  shield: { on: false, allow: new Set() },
   gen: 0,
   list: new Set(),
   ready: false,
@@ -325,11 +344,12 @@ const blocks = {
     this.stop();
     this.secret = secret;
     this.api = blocksApi(secret);
+    this.sapi = shieldApi(secret);
     this.load();
   },
   stop() {
     this.gen++;
-    Object.assign(this, { api: null, secret: null, list: new Set(), ready: false, error: '', pending: new Set(), busy: false, note: null });
+    Object.assign(this, { api: null, sapi: null, secret: null, list: new Set(), shield: { on: false, allow: new Set() }, ready: false, error: '', pending: new Set(), busy: false, note: null });
   },
   loads: 0,
   /** Reads the list. Only the newest read counts; a slow older one never overwrites it. */
@@ -338,9 +358,9 @@ const blocks = {
     const n = ++this.loads;
     if (!this.api) return;
     try {
-      const list = await this.api.list();
+      const [list, shield] = await Promise.all([this.api.list(), this.sapi.get()]);
       if (g !== this.gen || n !== this.loads) return;
-      Object.assign(this, { list: new Set(list), ready: true, error: '' });
+      Object.assign(this, { list: new Set(list), shield: { on: shield.on, allow: new Set(shield.allow) }, ready: true, error: '' });
     } catch (e) {
       if (g !== this.gen || n !== this.loads) return;
       if (!this.ready) this.error = e.message;
@@ -375,12 +395,72 @@ async function changeOne(domain, add, company) {
   }
 }
 
-/** Block / Undo buttons in company cards and in the Apps view. `where` is the card that shows the result. */
+/** Allow exception on (Block known trackers lets `domain` through) or off. No answer: read again, never guess. */
+async function changeAllow(domain, allow, where) {
+  const g = blocks.gen;
+  let unsure = false;
+  blocks.note = null;
+  blocks.pending.add(domain);
+  draw();
+  try {
+    await (allow ? blocks.sapi.allow(domain) : blocks.sapi.unallow(domain));
+    if (g !== blocks.gen) return;
+    if (allow) blocks.shield.allow.add(domain);
+    else blocks.shield.allow.delete(domain);
+    say(where, allow
+      ? `Allowed ${domain}. It is let through from its next lookup, within about 30 seconds. Tap Undo to refuse it again.`
+      : `${domain} is refused again from its next lookup, within about 30 seconds. ${OPEN_NOTE}`);
+  } catch (e) {
+    if (g !== blocks.gen) return;
+    unsure = e.code === 'timeout' || e.code === 'network';
+    say(where, unsure ? `${e.message} Not sure it was applied, so your settings are read again.` : e.message, true);
+  } finally {
+    blocks.pending.delete(domain);
+    draw();
+    if (unsure && g === blocks.gen) blocks.load();
+  }
+}
+
+/** The master switch and its Undo. */
+async function changeShield(on) {
+  const g = blocks.gen;
+  if (!blocks.sapi || blocks.busy) return;
+  blocks.busy = true;
+  blocks.note = null;
+  draw();
+  let unsure = false;
+  try {
+    await blocks.sapi.set(on);
+    if (g !== blocks.gen) return;
+    blocks.shield.on = on;
+    blocks.note = { where: 'all', text: on ? SHIELD_ON_NOTE : SHIELD_OFF_NOTE, undo: true };
+  } catch (e) {
+    if (g !== blocks.gen) return;
+    unsure = e.code === 'timeout' || e.code === 'network';
+    say('all', unsure ? `${e.message} Not sure it was applied, so your settings are read again.` : e.message, true);
+  } finally {
+    if (g === blocks.gen) {
+      blocks.busy = false;
+      draw();
+      if (unsure) blocks.load();
+    }
+  }
+}
+$('shield-switch').addEventListener('change', (e) => {
+  const on = e.target.checked;
+  e.target.checked = blocks.shield.on; // the server's state until the change is confirmed
+  changeShield(on);
+});
+$('shield-undo').addEventListener('click', () => changeShield(!blocks.shield.on));
+
+/** Block / Undo / Allow buttons in company cards and in the Apps view. `where` is the card that shows the result. */
 async function onBlockButton(ev) {
   const b = ev.target.closest('button[data-act]');
   if (!b || blocks.busy || !blocks.api) return;
   const { domain, company, where } = b.dataset;
   if (b.dataset.act === 'undo') return changeOne(domain, false, where);
+  if (b.dataset.act === 'allow') return changeAllow(domain, true, where);
+  if (b.dataset.act === 'unallow') return changeAllow(domain, false, where);
   const ok = await ask({
     title: `Block ${domain}?`,
     text: `Apps and sites that need this ${company} domain may stop working. ${BLOCK_NOTE} You can undo it here.`,
@@ -408,7 +488,7 @@ async function batch(kind) {
     let verb;
     let note;
     if (kind === 'block') {
-      const plan = blockAllPlan(trackerDomains(live.contacts(), blocks.list, since24h()), blocks.list.size);
+      const plan = blockAllPlan(trackerDomains(live.contacts(), blocks.list, since24h(), blocks.shield), blocks.list.size);
       if (!plan.want) return say('all', 'Every tracker domain seen in the last 24 hours is already blocked.');
       if (!plan.send.length) return say('all', `Your block list is full (${BLOCK_MAX} domains). Unblock some first.`, true);
       const n = plan.send.length;
@@ -475,7 +555,7 @@ function draw() {
   $('results').hidden = contacts.length === 0;
   if (!contacts.length) return;
   const s = summarize(contacts);
-  const domains = trackerDomains(contacts, blocks.list, since24h());
+  const domains = trackerDomains(contacts, blocks.list, since24h(), blocks.shield);
   const cards = companyCards(domains);
   const blockedLookups = contacts.filter((c) => c.blocked).length;
   $('headline').textContent = s.trackerHits.toLocaleString();
@@ -483,7 +563,7 @@ function draw() {
   $('blocked-count').textContent = `${blockedLookups.toLocaleString()} blocked`;
   $('subline').textContent = `of ${plural(s.total, 'lookup')} · ${plural(cards.length, 'company', 'companies')}`;
   drawChart(hourlySeries(contacts, Date.now()));
-  drawBlocking(domains);
+  drawBlocking(domains, blockedLookups);
   drawCompanies(cards);
   drawLookups(contacts);
   drawReport();
@@ -504,14 +584,23 @@ function pill(cls, text) {
   return el('span', `pill ${cls}`, text);
 }
 
-function drawBlocking(domains) {
+function drawBlocking(domains, refused) {
   const b = blocks;
-  const needs = domains.filter((d) => !d.blockedBy).length;
+  const on = b.ready && b.shield.on;
+  const needs = domains.filter(needsBlocking).length;
+  const allowed = domains.filter((d) => d.allowedBy).length;
   $('block-head').textContent = !b.ready
     ? b.error ? `Could not read your block list. ${b.error}` : 'Reading your block list…'
+    : on ? `Shield on, ${plural(refused, 'lookup')} refused`
     : !domains.length ? 'No tracker domains in the last 24 hours'
     : needs ? `${plural(needs, 'tracker domain')} not blocked` : 'All tracker domains blocked';
-  $('block-sub').textContent = b.ready ? `Seen in the last 24 hours · ${plural(b.list.size, 'domain')} on your block list` : '';
+  $('block-sub').textContent = !b.ready ? ''
+    : on ? `Last 24 hours${allowed ? ` · ${plural(allowed, 'tracker domain')} allowed by you` : ''} · ${plural(b.list.size, 'domain')} on your block list`
+    : `Seen in the last 24 hours · ${plural(b.list.size, 'domain')} on your block list`;
+  $('shield-row').hidden = !b.ready;
+  $('shield-switch').checked = on;
+  $('shield-switch').disabled = b.busy;
+  $('shield-info').hidden = !on;
   $('block-pill').replaceChildren(b.ready && domains.length ? (needs ? pill('bad', 'Needs blocking') : pill('ok', 'Blocked')) : '');
   $('block-retry').hidden = b.ready || !b.error;
   $('block-all').hidden = !b.ready || needs === 0;
@@ -520,6 +609,8 @@ function drawBlocking(domains) {
   $('unblock-all').disabled = b.busy;
   const n = b.note?.where === 'all' ? b.note : null;
   $('block-note').hidden = !n;
+  $('shield-undo').hidden = !n?.undo;
+  $('shield-undo').disabled = b.busy;
   if (n) {
     $('block-note').textContent = n.text;
     $('block-note').className = n.error ? 'error' : '';
@@ -536,7 +627,7 @@ const span = (first, last) => (clock(first) === clock(last) ? `At ${clock(last)}
 function drawCompanies(cards) {
   const b = blocks;
   const sig = JSON.stringify([b.ready, b.busy, [...b.pending], b.note, new Date().toDateString(), report.version,
-    cards.map((c) => [c.company, c.hits, c.firstSeen.slice(0, 16), c.lastSeen.slice(0, 16), c.domains.map((d) => [d.domain, d.hits, d.blockedBy, d.refused])])]);
+    cards.map((c) => [c.company, c.hits, c.firstSeen.slice(0, 16), c.lastSeen.slice(0, 16), c.domains.map((d) => [d.domain, d.hits, d.blockedBy, d.shielded, d.allowedBy, d.refused])])]);
   if (sig === companiesSig) return;
   companiesSig = sig;
   const box = $('companies');
@@ -581,30 +672,39 @@ function domainRow(d, company) {
   const b = blocks;
   const li = el('li', 'domain');
   const info = el('div', 'dinfo');
-  info.append(el('span', 'mono', d.domain), el('span', 'sub', `${plural(d.hits, 'lookup')} · last ${clock(d.lastSeen)}${d.blockedBy && d.blockedBy !== d.domain ? ` · blocked with ${d.blockedBy}` : ''}`));
+  const via = d.blockedBy && d.blockedBy !== d.domain ? ` · blocked with ${d.blockedBy}` : d.allowedBy && d.allowedBy !== d.domain ? ` · allowed with ${d.allowedBy}` : '';
+  info.append(el('span', 'mono', d.domain), el('span', 'sub', `${plural(d.hits, 'lookup')} · last ${clock(d.lastSeen)}${via}`));
   // Proof from the logs: only lookups the server answered as blocked count.
-  if (b.ready && d.blockedBy) info.append(el('span', d.refused ? 'proof ok' : 'proof', d.refused ? `Confirmed: ${plural(d.refused, 'lookup')} refused` : 'Waiting for next lookup'));
+  if (b.ready && (d.blockedBy || d.shielded)) info.append(el('span', d.refused ? 'proof ok' : 'proof', d.refused ? `Confirmed: ${plural(d.refused, 'lookup')} refused` : 'Waiting for next lookup'));
   li.append(info);
   if (b.ready) li.append(domainActions(d, company, company));
   return li;
 }
 
-/** Block, or Blocked + Undo, for `d` ({ domain, blockedBy }). `where`: the card that shows the result. */
+/**
+ * For `d` ({ domain, blockedBy, shielded, allowedBy }): Blocked + Undo (block list), Blocked + Allow (Block known
+ * trackers), Allowed + Undo (exception), else Block. `where`: the card that shows the result.
+ */
 function domainActions(d, company, where) {
   const b = blocks;
   const act = el('div', 'dact');
   const button = (kind, text, label, cls) => {
     const btn = el('button', cls, text);
     btn.type = 'button';
-    Object.assign(btn.dataset, { act: kind, domain: kind === 'undo' ? d.blockedBy : d.domain, company, where, key: `a:${where}:${d.domain}` });
+    const target = kind === 'undo' ? d.blockedBy : kind === 'unallow' ? d.allowedBy : d.domain;
+    Object.assign(btn.dataset, { act: kind, domain: target, company, where, key: `a:${where}:${d.domain}` });
     btn.setAttribute('aria-label', label);
     btn.disabled = b.busy;
     return btn;
   };
-  if (b.pending.has(d.domain) || (d.blockedBy && b.pending.has(d.blockedBy))) {
+  if ([d.domain, d.blockedBy, d.allowedBy].some((x) => x && b.pending.has(x))) {
     act.append(el('span', 'small', 'Updating…'));
   } else if (d.blockedBy) {
     act.append(pill('ok', 'Blocked'), button('undo', 'Undo', `Unblock ${d.blockedBy}`, 'link small-btn'));
+  } else if (d.shielded) {
+    act.append(pill('ok', 'Blocked'), button('allow', 'Allow', `Allow ${d.domain}`, 'link small-btn'));
+  } else if (d.allowedBy) {
+    act.append(pill('neutral', 'Allowed'), button('unallow', 'Undo', `Refuse ${d.allowedBy} again`, 'link small-btn'));
   } else {
     act.append(button('block', 'Block', `Block ${d.domain}`, 'secondary small-btn'));
   }
@@ -789,9 +889,9 @@ function drawReport() {
 
   const b = blocks;
   const canBlock = onDash && b.ready;
-  const liveDomains = onDash ? new Map(trackerDomains(live.contacts(), b.list, since24h()).map((d) => [d.domain, d])) : new Map();
+  const liveDomains = onDash ? new Map(trackerDomains(live.contacts(), b.list, since24h(), b.shield).map((d) => [d.domain, d])) : new Map();
   const apps = reportApps(rows, trackers);
-  const sig = JSON.stringify([report.version, canBlock, b.busy, [...b.pending], [...b.list].sort(), b.note, new Date().toDateString(),
+  const sig = JSON.stringify([report.version, canBlock, b.busy, [...b.pending], [...b.list].sort(), b.shield.on, [...b.shield.allow].sort(), b.note, new Date().toDateString(),
     [...liveDomains.values()].filter((d) => d.blockedBy).map((d) => [d.domain, d.refused])]);
   if (sig === reportSig) return;
   reportSig = sig;
@@ -830,12 +930,14 @@ function drawReport() {
         const info = el('div', 'dinfo');
         info.append(el('span', 'mono', d.domain), el('span', 'sub', `${plural(d.hits, 'contact')} · ${days(d.first, d.last)}`));
         const blockedBy = canBlock ? coveredBy(d.domain, b.list) : null;
-        if (blockedBy) {
+        const allowedBy = canBlock && b.shield.on ? coveredBy(d.domain, b.shield.allow) : null;
+        const shielded = canBlock && b.shield.on && !allowedBy;
+        if (blockedBy || shielded) {
           const refused = liveDomains.get(d.domain)?.refused ?? 0;
           info.append(el('span', refused ? 'proof ok' : 'proof', refused ? `Confirmed: ${plural(refused, 'lookup')} refused` : 'Waiting for next lookup'));
         }
         li.append(info);
-        if (canBlock) li.append(domainActions({ domain: d.domain, blockedBy }, c.company, `app:${a.app}`));
+        if (canBlock) li.append(domainActions({ domain: d.domain, blockedBy, shielded, allowedBy }, c.company, `app:${a.app}`));
         ul.append(li);
       }
       card.append(ul);

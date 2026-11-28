@@ -43,6 +43,7 @@
         <p>The profile sends every domain your iPhone looks up (like <code>instagram.com</code> or <code>doubleclick.net</code>), encrypted, to the Mycelium server on Cloudflare. <b>Our server and Cloudflare see every domain.</b> Cloudflare also sees your IP address when the phone connects.</p>
         <p>The server keeps the time, the domain and whether it was blocked, and deletes them after 24 hours. It does not store your IP address and cannot tell which app made a lookup.</p>
         <p>If you block domains, the server keeps your block list (only the domains) until you unblock them or tap Forget on this browser.</p>
+        <p>If Block known trackers is on, the server keeps that setting and the domains you allow until you change them or tap Forget on this browser. It refuses lookups of domains on our tracker list; connections that were already open can continue until they close, and it does not block all tracking.</p>
         <p>While the profile is on, lookups from devices using your iPhone's Personal Hotspot can be included, and we can't tell which device made them.</p>
         <p>An App Privacy Report you choose is read in this browser and never uploaded. This browser keeps only the app, domain, count and dates from it, until you tap Remove report data or Forget on this browser. App names come from that report, never from live lookups.</p>
         <p>Your recovery key stays in this browser. It is sent only to read your lookups and change your block list, never in a link.</p>
@@ -50,6 +51,14 @@
       </div>
       </div>
     </details>
+    <div class="card pad shield">
+      <div class="switch-row">
+        <label for="shield-start" class="head">Block known trackers</label>
+        <input id="shield-start" type="checkbox" role="switch" class="switch" checked aria-describedby="shield-start-text">
+      </div>
+      <p id="shield-start-text" class="small">Refuses every domain on our tracker list from its first lookup, so nothing has to be blocked later. Some apps or sites may break, for example logins, payments, maps or videos. You can allow single domains or switch it off later.</p>
+      <p class="small">It does not block all tracking: domains not on our list and tracking inside apps or websites still get through.</p>
+    </div>
     <p id="not-iphone" class="callout" hidden>Made for iPhone and iPad in Safari. The profile does not work on Android.</p>
     <button id="create" class="primary wide" type="button">Start</button>
     <p class="fine">Creates your private ID and downloads the profile.</p>
@@ -144,10 +153,16 @@
       <div class="card pad blocking">
         <div class="between"><p id="block-head" class="head"></p><span id="block-pill"></span></div>
         <p id="block-sub" class="sub"></p>
+        <div id="shield-row" class="switch-row" hidden>
+          <label for="shield-switch">Block known trackers</label>
+          <input id="shield-switch" type="checkbox" role="switch" class="switch">
+        </div>
+        <p id="shield-info" class="small" hidden>Tracker domains on our list are refused from their first lookup. Tap Allow on a domain if something breaks. Connections that were already open can continue until they close. It does not block all tracking.</p>
         <button id="block-all" type="button" class="primary wide" hidden>Block all trackers</button>
         <button id="block-retry" type="button" class="secondary" hidden>Try again</button>
         <p id="block-progress" class="small" role="status" hidden></p>
         <p id="block-note" role="status" hidden></p>
+        <button id="shield-undo" type="button" class="link" hidden>Undo</button>
         <p id="unblock-line" class="small" hidden>Something broke? <button id="unblock-all" type="button" class="link">Unblock all</button></p>
       </div>
 
@@ -174,7 +189,7 @@
           <p id="copy-note" class="small" role="status" hidden></p>
           <p class="small">ID: <span id="my-id" class="mono"></span></p>
           <h3>This browser</h3>
-          <p class="small">Forget removes your block list from the server, then the ID, recovery key and report data from this browser.</p>
+          <p class="small">Forget removes Block known trackers, your allowed domains and your block list from the server, then the ID, recovery key and report data from this browser.</p>
           <button id="forget" type="button" class="link danger">Forget on this browser</button>
           <p id="forget-error" class="error" role="alert" hidden></p>
           <button id="forget-anyway" type="button" class="link danger" hidden>Forget anyway</button>

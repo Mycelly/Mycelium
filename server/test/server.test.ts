@@ -1259,3 +1259,207 @@ test('website app names are the same as the app (mobile/src/ui/apps.ts)', () => 
   assert.deepEqual(web.APP_NAMES, names);
   assert.equal(web.appLabel('com.unknown.app'), 'com.unknown.app');
 });
+
+// ---- Shield: refuse every tracker name from its first lookup ----
+
+const shieldSet = (h: ReturnType<typeof harness>, secret: string, on: unknown) =>
+  h.call('/shield', { method: 'PUT', headers: auth(secret), body: JSON.stringify({ on }) });
+const allowOne = (h: ReturnType<typeof harness>, secret: string, domain: string) =>
+  h.call('/shield/allow', { method: 'POST', headers: auth(secret), body: JSON.stringify({ domain }) });
+const shieldGet = async (h: ReturnType<typeof harness>, secret: string) =>
+  (await (await h.call('/shield', { headers: auth(secret) })).json()) as { id: string; on: boolean; allow: string[] };
+const refused = async (h: ReturnType<typeof harness>, id: string, name: string, type = 1) => {
+  const m = await bytes(await h.call(`/dns-query/${id}?dns=${b64url(query(name, type))}`));
+  if (m.length === 3) return false; // the fake upstream answer
+  assert.equal(rcode(m), 0, name);
+  return true;
+};
+
+test('shield: off by default; on refuses tracker names and subdomains from the first lookup; off again forwards', async () => {
+  const db = fakeD1();
+  const h = harness(db);
+  const { secret, id } = await newId(h);
+  assert.deepEqual(await shieldGet(h, secret), { id, on: false, allow: [] });
+  assert.equal(await refused(h, id, 'ad.doubleclick.net'), false);
+
+  assert.equal((await shieldSet(h, secret, true)).status, 200);
+  assert.deepEqual(await shieldGet(h, secret), { id, on: true, allow: [] });
+  for (const name of ['doubleclick.net', 'first.doubleclick.net', 'x.y.2mdn.net']) assert.equal(await refused(h, id, name), true, name);
+  const aaaa = await bytes(await h.call(`/dns-query/${id}?dns=${b64url(query('stats.doubleclick.net', 28))}`));
+  assert.deepEqual([...aaaa.slice(-16)], new Array(16).fill(0));
+  for (const name of ['example.test', 'doubleclick.net.evil.test', 'notdoubleclick.net']) assert.equal(await refused(h, id, name), false, name);
+  const other = await newId(h);
+  assert.equal(await refused(h, other.id, 'ad.doubleclick.net'), false);
+
+  const logs = (await (await h.call('/logs?since=-1h', { headers: auth(secret) })).json()) as { data: { domain: string; status: string }[] };
+  const status = Object.fromEntries(logs.data.map((d) => [d.domain, d.status]));
+  assert.equal(status['x.y.2mdn.net'], 'blocked');
+  assert.equal(status['first.doubleclick.net'], 'blocked');
+  assert.equal(status['example.test'], 'default');
+
+  assert.equal((await shieldSet(h, secret, false)).status, 200);
+  assert.equal(await refused(h, id, 'other.doubleclick.net'), false);
+  for (const bad of ['yes', 1, null]) assert.equal((await shieldSet(h, secret, bad)).status, 400, String(bad));
+  assert.equal((await h.call('/shield', { method: 'PUT', headers: auth(secret), body: 'not json' })).status, 400);
+});
+
+test('shield: Allow exceptions let a domain and its subdomains through; Undo refuses again; your own block list still wins', async () => {
+  const h = harness(fakeD1());
+  const { secret, id } = await newId(h);
+  await shieldSet(h, secret, true);
+  assert.equal((await allowOne(h, secret, 'Ad.DoubleClick.net.')).status, 200);
+  assert.deepEqual((await shieldGet(h, secret)).allow, ['ad.doubleclick.net']);
+  assert.equal(await refused(h, id, 'ad.doubleclick.net'), false);
+  assert.equal(await refused(h, id, 'x.ad.doubleclick.net'), false);
+  assert.equal(await refused(h, id, 'stats.doubleclick.net'), true);
+  await block(h, secret, 'ad.doubleclick.net');
+  assert.equal(await refused(h, id, 'ad.doubleclick.net'), true);
+  await h.call('/blocks/ad.doubleclick.net', { method: 'DELETE', headers: auth(secret) });
+  assert.equal((await h.call('/shield/allow/ad.doubleclick.net', { method: 'DELETE', headers: auth(secret) })).status, 200);
+  assert.equal(await refused(h, id, 'ad.doubleclick.net'), true);
+  // Exceptions are kept while Shield is off and apply again when it is back on.
+  await allowOne(h, secret, '2mdn.net');
+  await shieldSet(h, secret, false);
+  await shieldSet(h, secret, true);
+  assert.equal(await refused(h, id, 's.2mdn.net'), false);
+  for (const bad of ['', 'com', '~shield', 'a b.test']) assert.equal((await allowOne(h, secret, bad)).status, 400, bad);
+  assert.equal((await h.call('/shield/allow/%E0%A4%A', { method: 'DELETE', headers: auth(secret) })).status, 400);
+});
+
+test('shield: needs the secret; wrong paths and methods are refused', async () => {
+  const h = harness(fakeD1());
+  const { id } = await newId(h);
+  assert.equal((await h.call('/shield')).status, 401);
+  assert.equal((await h.call('/shield', { method: 'PUT', headers: auth(id), body: '{"on":true}' })).status, 401);
+  assert.equal((await h.call('/shield/allow', { method: 'POST', body: '{"domain":"a.test"}' })).status, 401);
+  const { secret } = await newId(h);
+  assert.equal((await h.call('/shield', { method: 'POST', headers: auth(secret) })).status, 405);
+  assert.equal((await h.call('/shield/allow', { method: 'GET', headers: auth(secret) })).status, 405);
+  assert.equal((await h.call('/shield/other', { headers: auth(secret) })).status, 404);
+});
+
+test('shield: the server never refuses its own host, even if it were on the tracker list', async () => {
+  const db = fakeD1();
+  const h = harness(db);
+  const { secret, id } = await newId(h);
+  await shieldSet(h, secret, true);
+  const env: Env = { DB: db, UPSTREAM: 'https://upstream.test/dns-query' };
+  const ask = async (name: string) =>
+    bytes(await worker.fetch(new Request(`https://dns.doubleclick.net/dns-query/${id}?dns=${b64url(query(name))}`), env, { waitUntil() {} }));
+  assert.deepEqual([...(await ask('dns.doubleclick.net'))], [1, 2, 3]);
+  assert.equal(ancount(await ask('ad.doubleclick.net')), 1);
+});
+
+test('shield: old /blocks calls never see, count or change the reserved rows', async () => {
+  const db = fakeD1();
+  const h = harness(db);
+  const { secret, id } = await newId(h);
+  await shieldSet(h, secret, true);
+  await allowOne(h, secret, 'ad.doubleclick.net');
+  await block(h, secret, 'a.test');
+  assert.deepEqual(await (await h.call('/blocks', { headers: auth(secret) })).json(), { id, data: ['a.test'] });
+  for (const d of ['~shield', '~allow:ad.doubleclick.net']) {
+    assert.equal((await block(h, secret, d)).status, 400, d);
+    assert.equal((await h.call(`/blocks/${encodeURIComponent(d)}`, { method: 'DELETE', headers: auth(secret) })).status, 400, d);
+  }
+  // The 500 limit counts only your own domains.
+  const ins = db.sql.prepare('INSERT INTO blocks (id, domain) VALUES (?, ?)');
+  for (let i = 0; i < 498; i++) ins.run(id, `d${i}.test`);
+  assert.equal((await block(h, secret, 'last.test')).status, 200);
+  assert.equal((await block(h, secret, 'one-more.test')).status, 409);
+  // The published app's "Unblock all" (list, then remove each) leaves Shield and exceptions alone.
+  const api = web.blocksApi(secret, viaWorker(h));
+  await web.runBatch(await api.list(), api.remove);
+  assert.deepEqual(await api.list(), []);
+  assert.deepEqual(await shieldGet(h, secret), { id, on: true, allow: ['ad.doubleclick.net'] });
+  assert.equal(await refused(h, id, 'stats.doubleclick.net'), true);
+});
+
+test('shield: allow list limit is 500, separate from the block list', async () => {
+  const db = fakeD1();
+  const h = harness(db);
+  const { secret, id } = await newId(h);
+  const ins = db.sql.prepare('INSERT INTO blocks (id, domain) VALUES (?, ?)');
+  for (let i = 0; i < 500; i++) ins.run(id, `~allow:a${i}.test`);
+  const full = await allowOne(h, secret, 'more.test');
+  assert.equal(full.status, 409);
+  assert.deepEqual(await full.json(), { error: 'allow list full', limit: 500 });
+  assert.equal((await block(h, secret, 'b.test')).status, 200);
+  await assert.rejects(web.shieldApi(secret, viaWorker(h)).allow('more.test'), (e: Error & { code: string }) => e.code === 'full' && !e.message.includes(secret));
+});
+
+test('shield: no extra D1 read per lookup (Shield and exceptions come with the one list read)', async () => {
+  const db = fakeD1();
+  let reads = 0;
+  const counting: D1 = {
+    prepare(q: string) {
+      if (q.startsWith('SELECT')) reads++;
+      return db.prepare(q);
+    },
+  };
+  const h = harness(counting);
+  const { secret, id } = await newId(h);
+  await shieldSet(h, secret, true);
+  await allowOne(h, secret, '2mdn.net');
+  reads = 0;
+  for (let i = 0; i < 20; i++) await h.call(`/dns-query/${id}?dns=${b64url(query(i % 2 ? `n${i}.doubleclick.net` : `n${i}.example.test`))}`);
+  assert.equal(reads, 1);
+});
+
+test('shield: a change applies at once in this isolate, also when the next read fails', async () => {
+  const db = fakeD1();
+  let broken = false;
+  const flaky: D1 = {
+    prepare(q: string) {
+      if (broken && q === 'SELECT domain FROM blocks WHERE id = ?1') throw new Error('D1 down');
+      return db.prepare(q);
+    },
+  };
+  const h = harness(flaky);
+  const { secret, id } = await newId(h);
+  assert.equal(await refused(h, id, 'ad.doubleclick.net'), false);
+  await shieldSet(h, secret, true);
+  broken = true;
+  assert.equal(await refused(h, id, 'ad.doubleclick.net'), true);
+  broken = false;
+  await allowOne(h, secret, 'ad.doubleclick.net');
+  broken = true;
+  assert.equal(await refused(h, id, 'ad.doubleclick.net'), false);
+});
+
+test('shield: Forget (DELETE /shield) removes the setting and every exception, not the block list', async () => {
+  const h = harness(fakeD1());
+  const { secret, id } = await newId(h);
+  const s = web.shieldApi(secret, viaWorker(h));
+  await s.set(true);
+  await s.allow('ad.doubleclick.net');
+  await block(h, secret, 'a.test');
+  assert.deepEqual(await s.get(), { on: true, allow: ['ad.doubleclick.net'] });
+  await s.clear();
+  assert.deepEqual(await s.get(), { on: false, allow: [] });
+  assert.equal(await refused(h, id, 'stats.doubleclick.net'), false);
+  assert.deepEqual(await web.blocksApi(secret, viaWorker(h)).list(), ['a.test']);
+  await s.set(true);
+  assert.equal(await refused(h, id, 'ad.doubleclick.net'), true);
+});
+
+test('website: with Shield on, tracker domains are refused or allowed, never "needs blocking"; off keeps manual blocking', () => {
+  const t = '2026-11-28T10:00:00.000Z';
+  const contacts = [contact('ad.doubleclick.net', 'Google', t, 3), contact('s.2mdn.net', 'Google', t), contact('x.tracker.test', 'Other', t)];
+  const off = web.trackerDomains(contacts, new Set(['tracker.test']), '', { on: false, allow: new Set(['2mdn.net']) });
+  assert.deepEqual(off.map((d) => [d.domain, d.blockedBy, d.shielded, d.allowedBy, web.needsBlocking(d)]), [
+    ['ad.doubleclick.net', null, false, null, true],
+    ['s.2mdn.net', null, false, null, true],
+    ['x.tracker.test', 'tracker.test', false, null, false],
+  ]);
+  assert.deepEqual(web.blockAllPlan(off, 1).send, ['ad.doubleclick.net', 's.2mdn.net']);
+  const on = web.trackerDomains(contacts, new Set(), '', { on: true, allow: new Set(['2mdn.net']) });
+  assert.deepEqual(on.map((d) => [d.domain, d.shielded, d.allowedBy, web.needsBlocking(d)]), [
+    ['ad.doubleclick.net', true, null, false],
+    ['s.2mdn.net', false, '2mdn.net', false],
+    ['x.tracker.test', true, null, false],
+  ]);
+  assert.equal(web.blockAllPlan(on, 0).want, 0);
+  assert.deepEqual(web.companyCards(on).map((c) => c.needs), [0, 0]);
+  assert.deepEqual(web.trackerDomains(contacts, new Set()).map((d) => d.shielded), [false, false, false]);
+});

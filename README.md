@@ -6,13 +6,17 @@ iPhone looks up and which ones belong to tracking companies (Google, Meta, …).
 ## Try it (2 minutes, iPhone + Safari)
 
 1. Open **https://mycelium-dns.mycelium-server.workers.dev** in Safari and tap **Start**. That creates your ID
-   and downloads the profile in one tap (if Safari shows nothing, tap **Download profile**).
+   and downloads the profile in one tap (if Safari shows nothing, tap **Download profile**). **Block known
+   trackers** above Start is on by default: it is saved before the profile exists, so tracker domains are refused
+   from their very first lookup (switch it off to only watch).
 2. **Allow** > Close > Settings > **Profile Downloaded** > Install.
 3. Back in Safari the results open by themselves after the first lookup (the page checks every 5 s and on return):
    tracker lookups of the last 24 h, then the companies with first and last time, updated every 10 s.
-4. **Block (optional):** **Block** on a domain in a company card, or **Block all trackers** ("Something broke?
-   Unblock all" undoes it). Applies to new connections in about 30 s; if a page still loads, turn mobile data or
-   Airplane Mode off and on.
+4. **Block:** with Block known trackers on, the results say "Shield on, N lookups refused"; tap **Allow** on a
+   domain if something breaks (Undo refuses it again), or use the switch. With it off: **Block** on a domain in a
+   company card, or **Block all trackers** ("Something broke? Unblock all" undoes it). Blocking a domain after it
+   was visited applies to new connections in about 30 s; if a page still loads, turn mobile data or Airplane Mode
+   off and on.
 5. **Stop:** Settings > General > VPN & Device Management > Mycelium DNS > Remove Profile.
 
 The iPhone app (Expo Go, ask us for the QR code) does the same with one "Start monitoring" button, a Live screen,
@@ -30,7 +34,8 @@ App / website ──secret──> /logs ─────┘ matches domains again
 - A configuration profile sets the iPhone's encrypted DNS to our server. The URL holds a random ID; reading needs
   a secret that only your phone has (ID = SHA-256 of the secret), so the profile itself cannot read anything.
 - Tracker list and matching come from our Android app (`engine/`), the same code on phone, website and server tests.
-- Blocking: domains on your list (and their subdomains) get `0.0.0.0` / `::` answers.
+- Blocking: domains on your list (and their subdomains) get `0.0.0.0` / `::` answers. **Block known trackers**
+  (Shield, per ID) does the same for every domain on the tracker list from its first lookup, except domains you allow.
 - Per-app view: the iPhone's own App Privacy Report, read on the phone, never uploaded.
 - Free: Cloudflare Workers + D1 free plan, Expo Go. No Mac, no paid Apple account.
 
@@ -47,6 +52,8 @@ App / website ──secret──> /logs ─────┘ matches domains again
   within about 15 s, and an unblock takes about as long. With NextDNS, NextDNS's own timing applies. On a real
   iPhone a page or app sometimes still loads until mobile data or Airplane Mode is turned off and on, because open
   connections and answers the phone already has stay; the app and website say so (about 30 s, then that tip).
+  Block known trackers avoids this when it is on before the first lookup; switched on later, connections already
+  open can continue until they close. It covers only the domains on our list and never blocks all tracking.
 - The tracker list is small (186 domains); a domain not on it counts as "not a tracker".
 - **Free plan: about 12-20 phones in daily use** (estimate: 100,000 requests/day, an iPhone makes roughly 5-8k
   lookups a day). When the daily requests run out, phones with the profile cannot look up names until 00:00 UTC;
@@ -145,8 +152,13 @@ settings, then paste it in the Home Screen app ("Have a recovery key?").
 The website can block: per domain (in each company card), or **Block all trackers** (tracker domains seen in the last
 24 h that are not blocked yet, up to the 500-domain list limit; it says how many fit and which failed).
 **Unblock all** empties the list. The list is stored on the server as described above.
-**Forget on this browser** removes the block list from the server first; if that fails it says so and keeps the
-ID, because otherwise the profile would keep blocking with nobody able to change the list.
+**Block known trackers** (on by default on Start, saved before the profile download) refuses every domain on the
+tracker list and its subdomains from the first lookup; **Allow** on a domain makes an exception (Undo removes it),
+the switch in the results turns it off or on again (with Undo). The server keeps the setting and your exceptions
+until you change them or Forget. Manual blocking works as before when it is off.
+**Forget on this browser** removes Block known trackers, your exceptions and the block list from the server first;
+if that fails it says so and keeps the ID, because otherwise the profile would keep blocking with nobody able to
+change it.
 A blocked domain shows "Waiting for next lookup" until the logs show a refused lookup, then "Confirmed: N lookups
 refused". Every website request has an 8 s limit, so a stalled one never holds the buttons or the polling.
 An App Privacy Report chosen on the page is read in the browser and never uploaded. It gives the **Apps** view

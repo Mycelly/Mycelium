@@ -298,6 +298,14 @@
   - "Needs blocking" list (top 6 unblocked companies, Block). Usage access card when missing.
   - Live data only (sim=0, last 24 h). Help (Private DNS etc.) and Block all / Unblock all return in Step 2 Settings.
 
+- Shield, "Block known trackers" (Nov 28, server + website, NOT deployed): per-ID switch that refuses every domain
+  on `server/public/trackers.json` (and subdomains) from its first lookup, so no mobile-data toggle is needed.
+  Reserved rows `~shield` / `~allow:<domain>` in `blocks`: no migration, no extra D1 read per lookup, hidden from
+  `/blocks` and its 500 limit (published app safe). New routes `/shield`, `/shield/allow`. Allow exceptions override
+  Shield only, own host never refused, refused lookups logged as blocked. Website: switch on Start (on by default,
+  saved before the profile download), "Shield on, N lookups refused", master switch + Undo, Allow / Undo per domain
+  (cards and Apps view), Forget clears Shield first. Tests: server 69/69 (11 new), app capture 34/34.
+
 ## In progress
 - Not verified yet: the new website on an iPhone (Start downloads the profile in one tap? results open alone?
   Add to Home Screen + paste key), not deployed. Faster blocking and the install page on the iPhone (server deployed, app not republished);
@@ -346,6 +354,10 @@
 - Live: setup opens `/live` when the first lookups arrive; it would be nicer if Live started on its own then
   (e.g. a `start=1` param). Setup screen title in `_layout.tsx`: maybe "Start monitoring".
 ## How to test
+- Shield (after "deploy"; or locally with `npx wrangler dev`): new Safari tab > Start with Block known trackers on
+  > install profile > open a news site: tracker domains show "Blocked" + "Confirmed: N lookups refused", no mobile
+  data toggle. Allow on one > Allowed + Undo. Switch off > "Needs blocking" + Block buttons, Undo turns it on.
+  Forget > Shield and list removed, intro shown. Old app: its block list and Unblock all still work.
 - Setup screen (iPhone, `npx expo start`): no ID yet -> one Start monitoring button. After tapping: 3 numbered
   steps and "Waiting for lookups"; Live opens when lookups arrive. Then Setup shows "On" + Open Live, with
   Install profile again / Reset as links. Add a device, tap it > View -> Setup shows "View this phone"; tap it ->

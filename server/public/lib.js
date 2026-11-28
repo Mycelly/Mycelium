@@ -284,14 +284,18 @@ export function coveredBy(domain, list) {
   return null;
 }
 export const onList = (domain, list) => coveredBy(domain, list) !== null;
+/** Not on the block list, not refused by Shield and not allowed on purpose. */
+export const needsBlocking = (d) => !d.blockedBy && !d.shielded && !d.allowedBy;
 
 /**
  * Tracker domains seen at or after `sinceIso`, most lookups first:
- * [{ domain, company, category, hits, firstSeen, lastSeen, blockedBy, refused }]. `blockedBy` = the list entry
- * covering it, or null. `refused` = lookups the server answered as blocked after the last one it let through
- * (0 while the newest lookup was still allowed), so it proves the block from the logs.
+ * [{ domain, company, category, hits, firstSeen, lastSeen, blockedBy, shielded, allowedBy, refused }]. `blockedBy` =
+ * the list entry covering it, or null. `shield` ({ on, allow: Set }, optional): `allowedBy` = the Allow exception
+ * covering it while Shield is on, `shielded` = Shield refuses it (on, no exception). `refused` = lookups the server
+ * answered as blocked after the last one it let through (0 while the newest lookup was still allowed), so it proves
+ * the block from the logs.
  */
-export function trackerDomains(contacts, list, sinceIso = '') {
+export function trackerDomains(contacts, list, sinceIso = '', shield = null) {
   const by = new Map();
   for (const c of contacts) {
     if (!c.company || c.timestamp < sinceIso) continue;
@@ -307,17 +311,22 @@ export function trackerDomains(contacts, list, sinceIso = '') {
     else if (c.timestamp > d.allowedAt) d.allowedAt = c.timestamp;
   }
   return [...by.values()]
-    .map(({ allowedAt, refusals, ...d }) => ({
-      ...d,
-      blockedBy: coveredBy(d.domain, list),
-      refused: refusals.reduce((n, c) => (c.timestamp > allowedAt ? n + c.hits : n), 0),
-    }))
+    .map(({ allowedAt, refusals, ...d }) => {
+      const allowedBy = shield?.on ? coveredBy(d.domain, shield.allow) : null;
+      return {
+        ...d,
+        blockedBy: coveredBy(d.domain, list),
+        shielded: !!shield?.on && !allowedBy,
+        allowedBy,
+        refused: refusals.reduce((n, c) => (c.timestamp > allowedAt ? n + c.hits : n), 0),
+      };
+    })
     .sort((a, b) => b.hits - a.hits || a.domain.localeCompare(b.domain));
 }
 
 /**
  * Company cards from `trackerDomains`: [{ company, category, hits, firstSeen, lastSeen, needs, domains }], most lookups
- * first. Category = the one with most lookups. `needs` = domains not blocked.
+ * first. Category = the one with most lookups. `needs` = domains neither blocked, refused by Shield nor allowed.
  */
 export function companyCards(domains) {
   const by = new Map();
@@ -327,7 +336,7 @@ export function companyCards(domains) {
     c.cats.set(d.category, (c.cats.get(d.category) ?? 0) + d.hits);
     if (d.firstSeen < c.firstSeen) c.firstSeen = d.firstSeen;
     if (d.lastSeen > c.lastSeen) c.lastSeen = d.lastSeen;
-    if (!d.blockedBy) c.needs++;
+    if (needsBlocking(d)) c.needs++;
     c.domains.push(d);
     by.set(d.company, c);
   }
@@ -421,7 +430,7 @@ export async function readLogs(secret, since, fetchImpl = defaultFetch, { maxPag
 
 /** "Block all trackers": domains not blocked yet, most lookups first, cut to the room left on the list. */
 export function blockAllPlan(domains, listSize, max = BLOCK_MAX) {
-  const want = domains.filter((d) => !d.blockedBy).map((d) => d.domain);
+  const want = domains.filter(needsBlocking).map((d) => d.domain);
   const room = Math.max(0, max - listSize);
   return { want: want.length, send: want.slice(0, room), left: Math.max(0, want.length - room) };
 }
@@ -433,22 +442,45 @@ const blockError = requestError;
  * ('network', 'timeout', 'unauthorized', 'full', 'own', 'bad', 'storage', 'server').
  */
 export function blocksApi(secret, fetchImpl = defaultFetch, ms = REQUEST_MS) {
-  async function call(method, path, body) {
+  const call = apiCall(secret, fetchImpl, ms);
+  return {
+    list: async () => (await call('GET', '/blocks')).data ?? [],
+    add: (domain) => call('POST', '/blocks', { domain }),
+    remove: (domain) => call('DELETE', `/blocks/${encodeURIComponent(domain)}`),
+  };
+}
+
+function apiCall(secret, fetchImpl, ms) {
+  return async function call(method, path, body) {
     const headers = authHeader(secret);
     if (body !== undefined) headers['content-type'] = 'application/json';
     const { res, body: out } = await requestJson(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }, fetchImpl, ms);
     if (res.ok) return out;
     if (res.status === 401) throw blockError('unauthorized', 'The server did not accept the saved recovery key.');
     if (out.error === 'list full') throw blockError('full', `Your block list is full (${out.limit ?? BLOCK_MAX} domains). Unblock some first.`);
+    if (out.error === 'allow list full') throw blockError('full', `You allow the most domains possible (${out.limit ?? BLOCK_MAX}). Remove some first.`);
     if (out.error === 'own server') throw blockError('own', 'This domain runs the Mycelium server, so it cannot be blocked.');
     if (out.error === 'bad domain') throw blockError('bad', 'This is not a domain that can be blocked.');
     if (res.status === 503) throw blockError('storage', 'The server cannot read its storage right now.');
     throw blockError('server', `Server error ${res.status}.`);
-  }
+  };
+}
+
+/**
+ * Shield calls (same errors as blocksApi). get() -> { on, allow: string[] }. Shield refuses every domain on
+ * trackers.json and its subdomains from the first lookup; an Allow exception lets one domain (and subdomains) through.
+ */
+export function shieldApi(secret, fetchImpl = defaultFetch, ms = REQUEST_MS) {
+  const call = apiCall(secret, fetchImpl, ms);
   return {
-    list: async () => (await call('GET', '/blocks')).data ?? [],
-    add: (domain) => call('POST', '/blocks', { domain }),
-    remove: (domain) => call('DELETE', `/blocks/${encodeURIComponent(domain)}`),
+    get: async () => {
+      const b = await call('GET', '/shield');
+      return { on: b.on === true, allow: Array.isArray(b.allow) ? b.allow : [] };
+    },
+    set: (on) => call('PUT', '/shield', { on }),
+    clear: () => call('DELETE', '/shield'),
+    allow: (domain) => call('POST', '/shield/allow', { domain }),
+    unallow: (domain) => call('DELETE', `/shield/allow/${encodeURIComponent(domain)}`),
   };
 }
 

@@ -1,5 +1,7 @@
 // Mycelium DNS: DNS-over-HTTPS forwarder that remembers (time, domain) for 24 h per id. No IPs are read or stored.
-import { addBlock, BLOCK_MAX, cleanDomain, covers, isBlocked, listBlocks, removeBlock } from './blocks.ts';
+import {
+  addAllow, addBlock, ALLOW_MAX, BLOCK_MAX, clearShield, cleanDomain, covers, getShield, isBlocked, listBlocks, removeAllow, removeBlock, setShield,
+} from './blocks.ts';
 import { b64urlDecode, BLOCK_TTL, blockedAnswer, canAnswer, capTtls, parseQuestion, type Question, servfail, TRACKER_TTL } from './dns.ts';
 import { type D1, deriveId, ID_RE, newSecret, PAGE_MAX, parseSince, purge, readPage, SECRET_RE, store } from './logs.ts';
 import { installPage, mobileconfig } from './profile.ts';
@@ -159,6 +161,26 @@ async function authId(req: Request): Promise<string | null> {
   return SECRET_RE.test(secret) ? deriveId(secret) : null;
 }
 
+/** Small JSON request body, or null. */
+async function jsonBody(req: Request): Promise<Record<string, unknown> | null> {
+  const raw = await readCapped(req.body, req.headers.get('content-length'), 4096);
+  try {
+    const v: unknown = raw ? JSON.parse(new TextDecoder().decode(raw)) : null;
+    return v && typeof v === 'object' ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A domain from a URL path segment, or null. */
+function pathDomain(path: string): string | null {
+  try {
+    return cleanDomain(decodeURIComponent(path));
+  } catch {
+    return null;
+  }
+}
+
 /** GET /blocks, POST /blocks {domain}, DELETE /blocks/<domain>. Subdomains are covered. */
 async function blocks(req: Request, env: Env, path: string | undefined): Promise<Response> {
   const id = await authId(req);
@@ -166,14 +188,7 @@ async function blocks(req: Request, env: Env, path: string | undefined): Promise
   try {
     if (req.method === 'GET' && path === undefined) return json({ id, data: await listBlocks(env.DB, id) });
     if (req.method === 'POST' && path === undefined) {
-      const raw = await readCapped(req.body, req.headers.get('content-length'), 4096);
-      let body: { domain?: unknown } | null = null;
-      try {
-        body = raw ? JSON.parse(new TextDecoder().decode(raw)) : null;
-      } catch {
-        // stays null -> bad domain
-      }
-      const domain = cleanDomain(body?.domain);
+      const domain = cleanDomain((await jsonBody(req))?.domain);
       if (!domain) return json({ error: 'bad domain' }, 400);
       // Blocking our own host (or a parent like workers.dev) would cut the phone off from this server.
       if (covers(domain, new URL(req.url).hostname)) return json({ error: 'own server' }, 409);
@@ -181,13 +196,7 @@ async function blocks(req: Request, env: Env, path: string | undefined): Promise
       return json({ id, domain });
     }
     if (req.method === 'DELETE' && path !== undefined) {
-      let raw = '';
-      try {
-        raw = decodeURIComponent(path);
-      } catch {
-        // stays empty -> bad domain
-      }
-      const domain = cleanDomain(raw);
+      const domain = pathDomain(path);
       if (!domain) return json({ error: 'bad domain' }, 400);
       await removeBlock(env.DB, id, domain);
       return json({ id, domain });
@@ -196,6 +205,48 @@ async function blocks(req: Request, env: Env, path: string | undefined): Promise
     return json({ error: 'storage unavailable' }, 503);
   }
   return json({ error: 'method not allowed' }, 405);
+}
+
+/**
+ * Shield: refuse every tracker name from its first lookup. GET /shield, PUT /shield {on}, DELETE /shield (off + no
+ * exceptions), POST /shield/allow {domain}, DELETE /shield/allow/<domain>.
+ */
+async function shield(req: Request, env: Env, parts: string[]): Promise<Response> {
+  const id = await authId(req);
+  if (!id) return json({ error: 'unauthorized' }, 401);
+  const [sub, path, extra] = parts;
+  try {
+    if (sub === undefined) {
+      if (req.method === 'GET') return json({ id, ...(await getShield(env.DB, id)) });
+      if (req.method === 'PUT') {
+        const on = (await jsonBody(req))?.on;
+        if (typeof on !== 'boolean') return json({ error: 'bad body' }, 400);
+        await setShield(env.DB, id, on);
+        return json({ id, on });
+      }
+      if (req.method === 'DELETE') {
+        await clearShield(env.DB, id);
+        return json({ id, on: false, allow: [] });
+      }
+    }
+    if (sub === 'allow' && extra === undefined) {
+      if (req.method === 'POST' && path === undefined) {
+        const domain = cleanDomain((await jsonBody(req))?.domain);
+        if (!domain) return json({ error: 'bad domain' }, 400);
+        if ((await addAllow(env.DB, id, domain)) === 'full') return json({ error: 'allow list full', limit: ALLOW_MAX }, 409);
+        return json({ id, domain });
+      }
+      if (req.method === 'DELETE' && path !== undefined) {
+        const domain = pathDomain(path);
+        if (!domain) return json({ error: 'bad domain' }, 400);
+        await removeAllow(env.DB, id, domain);
+        return json({ id, domain });
+      }
+    }
+  } catch {
+    return json({ error: 'storage unavailable' }, 503);
+  }
+  return sub === undefined || sub === 'allow' ? json({ error: 'method not allowed' }, 405) : text('not found', 404);
 }
 
 async function logs(req: Request, env: Env): Promise<Response> {
@@ -237,6 +288,7 @@ export default {
     if (url.pathname === '/new' && req.method === 'POST') return json(await newSecret());
     if (url.pathname === '/logs' && req.method === 'GET') return logs(req, env);
     if (head === 'blocks' && extra === undefined) return blocks(req, env, id || undefined);
+    if (head === 'shield') return shield(req, env, url.pathname.split('/').slice(2));
     if (url.pathname === '/') return text('Mycelium DNS. See the Mycelium app.', 200);
     return text('not found', 404);
   },

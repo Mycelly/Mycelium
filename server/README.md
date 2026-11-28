@@ -10,6 +10,8 @@ Cloudflare Worker (free plan) + D1. DNS-over-HTTPS forwarder that keeps (id, sec
 | `POST /new` | `{ secret, id }`. `id = base32(SHA-256(secret))[:24]`. Nothing is stored. |
 | `GET /logs?since=-24h\|ISO&cursor=&limit=1000` | `Authorization: Bearer <secret>`. `{ id, data: [{timestamp, domain, status}], meta: { cursor } }`, newest first, max 1000 per page. `status` is `default` or `blocked`. |
 | `GET /blocks`, `POST /blocks {domain}`, `DELETE /blocks/<domain>` | `Authorization: Bearer <secret>`. Block list per id, max 500, kept until removed. A domain covers its subdomains. 400 bad domain, 409 own server / list full, 503 storage down. |
+| `GET /shield`, `PUT /shield {on}`, `DELETE /shield` | `Authorization: Bearer <secret>`. Shield ("Block known trackers"): `{ id, on, allow: [domains] }`. DELETE = off and every exception removed (Forget). 400 `on` not a boolean. |
+| `POST /shield/allow {domain}`, `DELETE /shield/allow/<domain>` | Allow exception: Shield lets the domain and its subdomains through. Max 500. 400 bad domain, 409 allow list full. |
 
 ## Blocking
 
@@ -23,6 +25,13 @@ Cloudflare Worker (free plan) + D1. DNS-over-HTTPS forwarder that keeps (id, sec
   the last good copy (none yet: answered normally). Failed reads are retried after 10 s; a read still running after
   10 s is replaced. Added delay: ~0 on a cached list, else hidden behind the upstream.
 - Never blocked: this server's own host and its subdomains (adding the host or a parent like `workers.dev` is 409).
+- Shield: refused = on your block list, or (Shield on, name on `public/trackers.json` or a subdomain, no Allow
+  exception covering it). Exceptions only override Shield, never your own block list. Refused lookups are logged as
+  `blocked`. Stored as reserved rows in the same `blocks` table (`~shield`, `~allow:<domain>`), so no migration and
+  no extra read per lookup: they arrive with the one list read and use the same 5 s cache, last-good fallback and
+  1500 ms tracker wait. `~` is never valid in a domain, so `/blocks` (and the published app) cannot add, list,
+  count or remove them; the app's Unblock all leaves Shield on. Turned on before the first lookup, the phone never
+  gets a real answer for a tracker; turned on later, connections already open can continue until they close.
 - Applies: a change is live at once in the isolate that took it (also in its fallback copy), in others after their
   next read (within 5 s). The phone may keep an earlier tracker answer for up to 10 s, and open connections keep
   working. Unblock: same 5 s + up to 10 s for the cached blocked answer.
@@ -37,8 +46,10 @@ App Privacy Report, privacy and settings. Add to Home Screen: `manifest.webmanif
 `node tools/make-icons.mjs`; the Home Screen app has its own storage, so the key is pasted there.
 Live dashboard (10 s, paused in background), blocking through `/blocks` (per domain with a confirm; Block all
 trackers = tracker domains of the last 24 h not blocked yet, cut to the room left of 500, 4 calls at a time,
-stops on 409 list full or 401 and reports done / failed / not sent; Unblock all; Forget removes the list first
-and keeps the ID if that fails), App Privacy Report import read in the browser. `public/lib.js`
+stops on 409 list full or 401 and reports done / failed / not sent; Unblock all; Forget removes Shield and the
+list first and keeps the ID if that fails). Start has a "Block known trackers" switch (on by default): `PUT /shield`
+runs after `POST /new` and before the profile download; if it fails nothing is saved. Results with Shield on:
+"Shield on, N lookups refused", the master switch (Undo), Allow / Undo per refused domain (also in the Apps view), App Privacy Report import read in the browser. `public/lib.js`
 must match `mobile/src/capture` (parity tests in `mobile/src/capture/tests/web.test.ts`).
 `public/trackers.json` is a copy of the engine list (test fails if it drifts).
 
@@ -50,7 +61,7 @@ written/day, 5M rows read/day, all reset at 00:00 UTC. Measured per statement on
 | Statement | Rows read | Rows written |
 |---|---|---|
 | new (second, domain) / same one again | 0 / 0 | 1 / 0 |
-| block-list check (per ID, per isolate, per 5 s while lookups arrive) | list size | 0 |
+| block-list check (per ID, per isolate, per 5 s while lookups arrive) | list size + Shield rows | 0 |
 | `/logs` | rows returned + 1 | 0 |
 | hourly purge | whole table | 1 per deleted row |
 
