@@ -235,6 +235,9 @@
   - Local preview (wrangler dev, headless Edge, fake lookups in the local D1): block one, Block all (7), Forget
     emptied all 9 entries and showed the intro.
 
+- README "Who built what" rewritten from `git log` (Sat 28 Nov): before/after the role swap (both on Nov 28),
+  specific work per person; website blocking marked as not tested on an iPhone, Android/Samsung check as not done.
+
 ## In progress
 - Not verified yet: faster blocking and the install page on the iPhone (server deployed, app not republished);
   Add a device on a second Apple device or a Mac.
