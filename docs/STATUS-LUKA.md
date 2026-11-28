@@ -127,6 +127,15 @@
   `expo install --check` all pass; no console.log/TODO/keys in mobile/src. Server tests not run (no server
   node_modules here; koiafk's). Demo script + second-iPhone checklist: docs/design/DEMO.md.
 
+- Fixes before publish (koiafk's notes):
+  - Mycelium server: after Block + Undo a domain showed "Blocked by DNS" with no Block button (its latest lookup was
+    still blocked). `blockingView(..., dnsBlocks)`: false for the Mycelium source, so only your own list counts there;
+    NextDNS and demo keep "Blocked by DNS". Test added (43 tests).
+  - nextdnsForm.ts remove text for the Mycelium config uses koiafk's wording (ID stays in Setup, Reset ID deletes it).
+
+- Native hidden from the design switcher (approved; CLAUDE.md UI rule + Step workflow added). Code kept; a saved
+  Native choice opens Soft. Designs: Soft (default) and Pixel.
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.

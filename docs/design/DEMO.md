@@ -2,17 +2,17 @@
 
 ## Before the demo
 - iPhone: Mycelium monitoring installed and on (Setup > Start monitoring), Wi-Fi on, Do Not Disturb on.
-- App: Settings > Design > **Native**, Settings > **Demo mode on**. Open Instagram or Safari once so live has fresh lookups.
+- App: Settings > Design > **Soft**, Settings > **Demo mode on**. Open Instagram or Safari once so live has fresh lookups.
 - Pick the company to block in advance: one with a single tracker domain, so its parasite fades in Pixel.
 - Optional: an App Privacy Report `.ndjson` saved in Files (for the Pixel app islands).
 - Close every other app. Brightness up. Text size default.
 
-## Script (Native, then Soft, then Pixel; demo, then live)
+## Script (Soft, then Pixel; demo, then live)
 | Time | Do | Say |
 |---|---|---|
-| 0:00 | Home (Native), demo label visible | "Mycelium shows which trackers your phone talks to. This is labelled demo data." |
+| 0:00 | Home (Soft), demo label visible | "Mycelium shows which trackers your phone talks to. This is labelled demo data." |
 | 0:08 | Point at 11 of 15, tap **Google** | "11 of 15 lookups went to trackers, from 7 companies. Google: these domains, this often." |
-| 0:18 | Back, Settings > Design > **Soft** card | "Same data, three designs. This is Soft, our main one." |
+| 0:18 | Back, Settings: point at the design cards | "Same data, two designs: Soft, our main one, and Pixel." |
 | 0:24 | Settings > **Demo mode off**, Home | "Now real data from this phone, live. Monitoring is on, the server receives the lookups, and the app says so." |
 | 0:34 | **Live** tab | "Live checks every 5 seconds. Each row is one lookup; red ones are trackers." |
 | 0:44 | Home > a company with "1 not blocked" (one domain) > **Block** > confirm | "One tap blocks a tracker domain for the whole phone. Green means blocked, with Undo. It takes up to a minute." |
@@ -33,7 +33,7 @@ Setup
 - [ ] Start monitoring: profile downloads, install in Settings > General > VPN & Device Management, back to the app,
       "Waiting for lookups", then Live opens. Home shows "This phone" and "Monitoring on".
 
-Every design (Native, Soft, Pixel; switch with the preview cards in Settings)
+Every design (Soft, Pixel; switch with the preview cards in Settings)
 - [ ] Home, Live, Apps, Settings open; tab bar never covers content; no leftover bar or header after switching.
 - [ ] Live starts by itself, pauses when you leave, catches up when you return.
 - [ ] Company: Block > confirm > Blocked + Undo; after about a minute the domain shows as blocked in Live. Undo works.

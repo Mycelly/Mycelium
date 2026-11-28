@@ -90,7 +90,9 @@ export function BlockingProvider({ children }: { children: ReactNode }) {
   }, [api]);
 
   const contacts = state.kind === 'ready' ? state.contacts : [];
-  const view = useMemo(() => blockingView(contacts, yours, pending), [contacts, yours, pending]);
+  // Mycelium server: blocked lookups only come from your own list, so they never mean "Blocked by DNS".
+  const dnsBlocks = src !== 'mycelium';
+  const view = useMemo(() => blockingView(contacts, yours, pending, dnsBlocks), [contacts, yours, pending, dnsBlocks]);
 
   const value = useMemo<Blocking>(() => ({
     ...view,

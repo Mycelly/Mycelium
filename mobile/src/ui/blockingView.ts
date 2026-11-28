@@ -3,7 +3,8 @@ import type { Contact } from '../types';
 
 /**
  * needs   = tracker domain seen, not blocked
- * blocked = the DNS service already blocked its latest lookup (e.g. a NextDNS blocklist)
+ * blocked = the DNS service already blocked its latest lookup (e.g. a NextDNS blocklist). Only with `dnsBlocks`:
+ *           on the Mycelium server a blocked lookup only comes from your own list, so after Undo it must show Block again.
  * yours   = on your own block list (added from this app)
  * pending = a block or undo is being sent
  */
@@ -19,7 +20,7 @@ export function onList(domain: string, list: ReadonlySet<string>): boolean {
   return false;
 }
 
-export function blockingView(contacts: Contact[], yours: ReadonlySet<string>, pending: ReadonlySet<string>): BlockingView {
+export function blockingView(contacts: Contact[], yours: ReadonlySet<string>, pending: ReadonlySet<string>, dnsBlocks = true): BlockingView {
   const byDomain = new Map<string, { c: Contact; hits: number; latest: Contact }>();
   for (const c of contacts) {
     if (!c.company || !c.category) continue;
@@ -34,7 +35,7 @@ export function blockingView(contacts: Contact[], yours: ReadonlySet<string>, pe
   const domains: BlockDomain[] = [...byDomain.values()].map(({ c, hits, latest }) => {
     const status: DomainStatus = pending.has(c.domain) ? 'pending'
       : onList(c.domain, yours) ? 'yours'
-      : latest.status === 'blocked' ? 'blocked'
+      : dnsBlocks && latest.status === 'blocked' ? 'blocked'
       : 'needs';
     return { domain: c.domain, company: c.company!, category: c.category!, hits, lastSeen: latest.timestamp, status };
   });

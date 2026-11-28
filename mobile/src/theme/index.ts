@@ -10,7 +10,8 @@ export type DesignId = 'native' | 'soft' | 'pixel' | 'report' | 'console';
 /** The switcher. `ready: false` shows "Coming next" and cannot be picked yet. */
 export const DESIGNS: { id: DesignId; name: string; hint: string; ready: boolean }[] = [
   { id: 'soft', name: 'Soft', hint: 'Calm cards and a dark summary card', ready: true },
-  { id: 'native', name: 'Native', hint: 'Plain grouped lists, like iOS Settings', ready: true },
+  // Native: hidden from the switcher (code kept). Saved 'native' falls back to Soft.
+  { id: 'native', name: 'Native', hint: 'Plain grouped lists, like iOS Settings', ready: false },
   { id: 'pixel', name: 'Pixel', hint: 'Islands and parasites, pixel art', ready: true },
 ];
 

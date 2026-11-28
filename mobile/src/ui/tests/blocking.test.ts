@@ -37,3 +37,14 @@ test('onList walks parents', () => {
   assert.equal(onList('a.b.x.com', new Set(['x.com'])), true);
   assert.equal(onList('notx.com', new Set(['x.com'])), false);
 });
+
+test('Mycelium server: a blocked lookup not on your list shows Block again (after Undo); NextDNS keeps "Blocked by DNS"', () => {
+  const at = '2026-11-28T10:00:00.000Z';
+  const contacts = [{ timestamp: at, domain: 'graph.facebook.com', company: 'Meta', category: 'social', status: 'blocked' }];
+  const mycelium = blockingView(contacts, none, none, false);
+  assert.equal(mycelium.domains[0].status, 'needs');
+  assert.equal(mycelium.needsDomains, 1);
+  assert.equal(blockingView(contacts, new Set(['facebook.com']), none, false).domains[0].status, 'yours');
+  assert.equal(blockingView(contacts, none, none, true).domains[0].status, 'blocked');
+  assert.equal(blockingView(contacts, none, none).domains[0].status, 'blocked'); // default = NextDNS / demo
+});

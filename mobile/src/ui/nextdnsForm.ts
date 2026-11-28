@@ -32,7 +32,7 @@ export function useNextDnsForm() {
 
   function remove() {
     const body = saved === 'mycelium'
-      ? 'The Mycelium server ID and secret are deleted from this phone. The DNS profile stays installed until you remove it in iPhone Settings.'
+      ? 'This phone stops showing these lookups here. The ID stays in Setup (Reset ID there deletes it). The DNS profile stays installed until you remove it in iPhone Settings.'
       : 'The NextDNS profile ID and API key are deleted from this phone.';
     Alert.alert('Stop monitoring on this phone?', body, [
       { text: 'Cancel', style: 'cancel' },

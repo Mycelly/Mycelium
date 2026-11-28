@@ -2,7 +2,7 @@
 
 ## GIT RULE (read first)
 - Claude never runs git commit, git push, git merge or gh repo create, and never adds itself as author or co-author.
-- Before a task: `git pull --rebase --autostash`, then read the other person's STATUS file.
+- Before a task: Luka syncs (see Step workflow), then read the other person's STATUS file.
 - At each checkpoint: update your own STATUS file, say what changed and how to test it, then print:
   `git add <own files>`, `git commit -m "..."`, `git pull --rebase --autostash`, `git push`. Wait for "pushed".
 
@@ -24,7 +24,7 @@ Designs, same data and screens, chosen in Settings. Bottom tab bar: Home, Live, 
   shadows, one dark hero card per screen (key number + thin line chart, real data only), round icon buttons, pills
   (red = needs blocking, green = blocked). Floating dark pill tab bar with text labels. One accent colour.
   Dot-matrix texture only as a subtle accent.
-- Native: grouped lists in the iOS Settings style (former design A), fallback only.
+- Native: grouped lists in the iOS Settings style (former design A). Hidden from the switcher, code kept.
 - Pixel: pixel-art skin with the Android demo's assets (mobile/assets/pixel, from docs/design/pixel_assets.py).
   Home = island scene: one "This phone" island for live data, app islands only from an imported report,
   parasites = tracker companies. Live/Apps/Settings in pixel font and borders, docked pixel tab bar.
@@ -83,6 +83,13 @@ Roles swapped on Nov 28 2026 (before: koiafk did UI, Luka did capture; see READM
   After 5 failed attempts on the same error: stop, print the error, what you tried, your best guess.
 - Do only the current task. One clear file beats three abstract ones. No long comments.
 - End every task with a short summary: done, verified, not verified, next risk.
+
+## Step workflow
+- Do only the step asked. grep first, read only needed files, no re-reads, short replies.
+- Start: tell me to sync (git pull --rebase --autostash; cd mobile; npm install; npx expo start -c), wait "synced".
+- End: changed files; tsc --noEmit + expo export ios; iPhone test list max 5 lines; STATUS updated; git commands
+  from repo root; wait "pushed". Never run git yourself.
+Designs: Soft (default) and Pixel only.
 
 ## Old Android app (app/, engine/) — facts to respect
 - Build: JDK 17, Android SDK 36: `./gradlew :engine:testDebugUnitTest :app:assembleDebug`. Only install if building it.
