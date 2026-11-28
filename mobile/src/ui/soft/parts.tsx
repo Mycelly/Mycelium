@@ -68,6 +68,30 @@ export function IconButton({ icon, glyph, label, onPress, variant = 'surface', s
   );
 }
 
+/** Pill-shaped text button. Primary = dark (hero colour), secondary = surface. */
+export function SoftButton({ label, onPress, primary }: { label: string; onPress: () => void; primary?: boolean }) {
+  const t = useTheme();
+  const k = softTokens(t.dark);
+  const press = usePressScale(0.96);
+  return (
+    <AnimatedPressable
+      accessibilityRole="button"
+      onPress={onPress}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+      style={[
+        styles.btn,
+        { backgroundColor: primary ? k.hero : t.colors.surface },
+        !primary && k.border ? { borderWidth: StyleSheet.hairlineWidth, borderColor: k.border } : null,
+        !primary ? k.shadow : null,
+        press.style,
+      ]}
+    >
+      <Text style={[styles.btnText, { color: primary ? k.heroText : t.colors.text }]}>{label}</Text>
+    </AnimatedPressable>
+  );
+}
+
 /** Small stat tile: number (counts up), label, optional tone for the number. */
 export function StatTile({ value, label, tone, index, suffix }: { value: number; label: string; tone?: Tone; index?: number; suffix?: string }) {
   const t = useTheme();
@@ -156,6 +180,8 @@ const styles = StyleSheet.create({
   dot: { width: 6, height: 6, borderRadius: 3 },
   pillText: { fontSize: 12, fontWeight: '600' },
   icon: { alignItems: 'center', justifyContent: 'center' },
+  btn: { borderRadius: 999, paddingHorizontal: 20, paddingVertical: 13, alignItems: 'center' },
+  btnText: { fontSize: 16, fontWeight: '600' },
   tile: { flex: 1, paddingHorizontal: 16, paddingVertical: 14, minHeight: 96, justifyContent: 'space-between' },
   tileNum: { fontSize: 28, fontWeight: '700', letterSpacing: -0.5 },
   tileLbl: { fontSize: 13, lineHeight: 17, marginTop: 6 },

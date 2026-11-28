@@ -26,7 +26,7 @@ export default function CompanyScreen() {
   const Layout = t.design === 'report' ? ReportCompany : t.design === 'console' ? ConsoleCompany : NativeCompany;
   return (
     <>
-      <Stack.Screen options={{ title: t.design === 'native' ? company.company : '' }} />
+      <Stack.Screen options={{ title: t.design === 'native' || t.design === 'soft' ? company.company : '' }} />
       <Layout company={company} contacts={data.contacts} demo={data.demo} />
     </>
   );

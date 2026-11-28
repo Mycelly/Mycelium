@@ -51,7 +51,10 @@ const copy = (source: string) => ({
   error: { title: 'Could not load lookups', body: '' },
 });
 
-type NotReadyState = Exclude<DataState, { kind: 'ready' }>;
+/** Title and body for setup / empty / error, shared by every design. */
+export const notReadyCopy = copy;
+
+export type NotReadyState = Exclude<DataState, { kind: 'ready' }>;
 
 export function NotReady({ state }: { state: NotReadyState }) {
   const t = useTheme();

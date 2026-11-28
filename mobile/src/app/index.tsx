@@ -6,10 +6,13 @@ import { ConsoleOverview } from '../ui/console/Overview';
 import { useData } from '../ui/live';
 import { NativeOverviewContent, nativeOverviewContentStyle } from '../ui/native/Overview';
 import { ReportOverview } from '../ui/report/Overview';
+import { SoftOverviewScreen } from '../ui/soft/Overview';
 
 export default function Overview() {
   const t = useTheme();
   const { state } = useData();
+
+  if (t.design === 'soft') return <SoftOverviewScreen />;
 
   // Native: one ScrollView for every state. Swapping ScrollViews (loading -> ready) loses the iOS large title.
   if (t.design !== 'report' && t.design !== 'console') {

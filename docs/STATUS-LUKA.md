@@ -53,6 +53,13 @@
   Temporary route `app/soft-preview.tsx` (light + dark side by side, fake numbers), reached from Settings in dev
   builds only (`__DEV__`). Remove before release.
 
+- Step 4 (Soft Overview): `ui/soft/Overview.tsx` — one ScrollView for all states (large title = greeting),
+  status line (demo pill / live source, updated time, failed refresh), hero (tracker lookups of total, 24 h chart,
+  needs-blocking pill), tiles (companies, blocked, need blocking), Needs blocking card (step 2 hook), company list
+  with open/blocked pills, notice. Soft loading/setup/empty/error cards with dot-matrix decoration. Soft is now
+  selectable ("Overview only so far"); other Soft screens still use the shared/Native layouts with Soft colours.
+  Helpers `trackerHours`, `greeting` (ui/data.ts, tested), `notReadyCopy` exported from common.tsx, `SoftButton`.
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.
@@ -62,7 +69,7 @@
 - `limit` 10..1000, paginate with `meta.pagination.cursor`; `from` accepts ISO or `-1h`.
 
 ## In progress
-- 3 designs: steps 1-3 done (switcher, Native fixes, needs-blocking + Native UI, Soft building blocks).
+- 3 designs: steps 1-3 done (switcher, Native fixes, needs-blocking + Native UI, Soft building blocks, Soft Overview).
 - Later: koiafk's device requests (show which device is shown; Live auto-start) — not started. Next: steps from Luka (shared blocking, Soft, Pixel).
 
 ## Blocked / needs koiafk

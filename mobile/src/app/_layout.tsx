@@ -5,6 +5,7 @@ import { Pressable, Text, useColorScheme } from 'react-native';
 
 import { makeTheme, ThemeContext } from '../theme';
 import { BlockingProvider } from '../ui/blocking';
+import { greeting } from '../ui/data';
 import { DataProvider } from '../ui/live';
 import { PrefsProvider, usePrefs } from '../ui/prefs';
 import { ReportProvider } from '../ui/privacyReport';
@@ -17,6 +18,7 @@ function ThemedStack() {
 
   const c = t.colors;
   const isNative = t.design === 'native';
+  const isSoft = t.design === 'soft';
   const titleFont = t.design === 'report' ? t.fonts.display : t.design === 'console' ? t.fonts.mono : undefined;
 
   return (
@@ -30,7 +32,7 @@ function ThemedStack() {
           headerStyle: { backgroundColor: c.bg },
           headerTintColor: c.accent,
           headerTitleStyle: { color: c.text, fontFamily: titleFont },
-          headerLargeTitleEnabled: isNative,
+          headerLargeTitleEnabled: isNative || isSoft,
           headerLargeStyle: { backgroundColor: c.bg },
           headerLargeTitleStyle: { color: c.text },
           headerShadowVisible: false,
@@ -40,7 +42,7 @@ function ThemedStack() {
         <Stack.Screen
           name="index"
           options={{
-            title: isNative ? 'Overview' : 'Mycelium',
+            title: isNative ? 'Overview' : isSoft ? greeting() : 'Mycelium',
             headerRight: () => (
               <Pressable accessibilityRole="button" accessibilityLabel="Settings" hitSlop={10} onPress={() => router.push('/settings')}>
                 <SymbolView

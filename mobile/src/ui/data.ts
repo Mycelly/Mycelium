@@ -64,3 +64,19 @@ export const sourceTitle = (src: CaptureSource) => {
   const n = sourceName(src);
   return n[0].toUpperCase() + n.slice(1);
 };
+
+/** Tracker lookups per hour for the 24 hours before `endMs`, oldest first (index 23 = the last hour). */
+export function trackerHours(contacts: Contact[], endMs: number): number[] {
+  const out = new Array<number>(24).fill(0);
+  for (const c of contacts) {
+    if (!c.company) continue;
+    const h = Math.floor((endMs - Date.parse(c.timestamp)) / 3_600_000);
+    if (h >= 0 && h < 24) out[23 - h]++;
+  }
+  return out;
+}
+
+export function greeting(d = new Date()): string {
+  const h = d.getHours();
+  return h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening';
+}
