@@ -43,7 +43,7 @@ export async function mobileconfig(origin: string, id: string): Promise<string> 
     </dict>
   </array>
   <key>PayloadDescription</key>
-  <string>Sends this iPhone's DNS lookups, encrypted, to the Mycelium server on Cloudflare. The server and Cloudflare see every domain looked up. The server keeps the time and domain for 24 hours, without your IP address. Remove this profile to stop.</string>
+  <string>Sends this iPhone's DNS lookups, encrypted, to the Mycelium server on Cloudflare. The server and Cloudflare see every domain looked up. The server keeps the time and domain for 24 hours, without your IP address. Lookups from devices using this iPhone's Personal Hotspot can be included, and we can't tell which device made them. Remove this profile to stop.</string>
   <key>PayloadDisplayName</key>
   <string>${profileName(id)}</string>
   <key>PayloadIdentifier</key>

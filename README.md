@@ -42,7 +42,9 @@ Mycelium shows which domains and trackers your phone contacts. No account and no
   Cloudflare also sees your IP address when the phone connects, as any website host does.
   The server stores only the time (to the second) and the domain, under a random ID, for 24 hours, then deletes it.
   It does not store your IP address, the query type or the answer, and Cloudflare request logs are turned off for it.
-  It does not know which app made a lookup. Reading the stored lookups needs a secret that exists only on your
+  It does not know which app made a lookup. **While this DNS profile is on, lookups from devices using the
+  iPhone's Personal Hotspot (for example a laptop) can be included too, and we can't tell which device made
+  them.** Reading the stored lookups needs a secret that exists only on your
   phone (in secure storage). The profile holds only the ID derived from it, so the profile cannot read anything.
 - Live capture fallback (and on Android, whose Private DNS cannot use our server): **NextDNS**, a third-party
   service. All DNS lookups go to NextDNS, which keeps the log; the app reads it with your NextDNS API key.
@@ -52,7 +54,7 @@ Mycelium shows which domains and trackers your phone contacts. No account and no
 - Stop: remove the profile in Settings > General > VPN & Device Management.
 
 **Website (`server/public/`, served by the same Worker):** the same Mycelium server capture as above, from
-Safari without the app. The secret is kept in Safari's storage on the phone and only sent to read your lookups.
+Safari without the app, including hotspot devices' lookups (see above). The secret is kept in Safari's storage on the phone and only sent to read your lookups.
 An App Privacy Report chosen on the page is read in the browser and never uploaded.
 
 ## Build

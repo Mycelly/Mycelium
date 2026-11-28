@@ -14,7 +14,7 @@ Secrets in a gitignored .env. Never commit keys, DNS logs or real report files.
        domain for 24 h (no IPs), still answers if storing fails, iPhone .mobileconfig at /profile/<id>. Reading logs
        needs a secret not in the profile; id derived from it (no signup). Capture code + guided setup use it,
        fetchContacts signature unchanged. README privacy text; list app text Luka must change.
-4. [ ] Website (option A of docs/distribution.md): plain page served by our Worker in server/ so any iPhone can use
+4. [x] Website (option A of docs/distribution.md): plain page served by our Worker in server/ so any iPhone can use
        Mycelium from Safari. Core: create ID, install profile, trackers and companies with live refresh. Then
        App Privacy Report import in the browser, never uploaded. Before install: say our server and Cloudflare see
        every domain, and how to remove the profile. Secret stays in Safari, never in a URL. /dns-query unchanged,

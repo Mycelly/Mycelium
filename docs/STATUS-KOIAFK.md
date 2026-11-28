@@ -102,6 +102,11 @@
     dashboard showed 8 of 138 lookups went to trackers, 4 companies. The website's report import was not tested
     on the iPhone (only in headless Edge with the fake fixture).
 
+- Found Sat 28 Nov: devices on the iPhone's Personal Hotspot are captured too (a laptop's YouTube and Hack The Box
+  lookups showed up). Today's iPhone test counts (app: 8 of 162, 3 companies; website: 8 of 138, 4 companies)
+  may include the laptop's lookups. Now said plainly in README, website (before install and on the dashboard),
+  setup screen (`captureNotice('mycelium')`) and the profile's description (needs deploy).
+
 ## In progress
 - Nothing. Task 4 core done on iPhone; open: website report import on a real iPhone.
 
@@ -109,6 +114,7 @@
 - Text that assumes NextDNS (live data can now come from the Mycelium server). Use
   `captureSource(config)`, `sourceName(src)`, `captureNotice(src)` from `../capture`:
   - `ui/data.ts` NEXTDNS_NOTICE -> `captureNotice(src)` everywhere it is shown (common.tsx, LiveScreen, Settings).
+    `captureNotice('mycelium')` now also says hotspot devices' lookups can be included (device unknown).
   - `ui/common.tsx`: "Connect NextDNS" / "Add your NextDNS profile ID and API key", "NextDNS has no lookups…",
     "Loading lookups from NextDNS…", "Set up NextDNS" button, "Live from NextDNS · … NextDNS receives these lookups."
   - `ui/live.tsx`, `ui/liveFeed.ts`: fallback "Something went wrong reading NextDNS." (+ comments).
