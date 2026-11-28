@@ -164,7 +164,7 @@
     `cd server; npx wrangler rollback 131e5a37-dadc-43e8-bd5e-74b9af51e3fa`).
 - Published app (EAS Update) opens in Expo Go on the iPhone without the laptop. Home loaded data after the deploy.
 
-- Review pass (Sat 28 Nov, code tested locally, NOT deployed):
+- Review pass (Sat 28 Nov, tested locally, deployed):
   - Server: upstream down/5xx/hanging -> one retry, 5 s cap, then DNS SERVFAIL (was HTTP 502 or an endless wait);
     request bodies capped while reading (DoH 64 KB, /blocks 4 KB); padded GET accepted; a stuck block-list read is
     replaced after 10 s (was: blocking off for that ID for the isolate's life); a block/unblock during a read is not
@@ -178,13 +178,16 @@
   - Tests: server 20, mobile 38 (+ checks in existing tests). Local `wrangler dev` (real workerd): DNS GET/POST
     A/AAAA/HTTPS, 40 concurrent lookups on a cold block list, SERVFAIL on hanging/refused upstream, D1 without
     tables, cron purge.
+  - Deployed Sat 28 Nov 15:30: version 8b8f72cf-54f8-4952-acbd-9e9fa32e6d45, no database change (no migration).
+    Rollback: `cd server; npx wrangler rollback 45c0bfce-e1d5-4929-8bd5-99dea12b41e9`.
+    Live smoke test (`tools/server-smoke.mjs` against the deployed server): 16/16 passed.
+    Blocking not tested on the iPhone yet.
 
 ## In progress
 - Not verified yet: new lookups appearing in Live after the deploy; blocking on the iPhone; Add a device on a
   second Apple device or a Mac.
-- Next: 1) Deploy the review pass (server only, no migration) and run `tools/server-smoke.mjs`. 2) Live test.
-  3) Luka wires blocking (`blockApiFor`, see below) and republishes. 4) Test blocking on the iPhone.
-  5) Rehearse docs/DEMO.md. 6) Submit by Sun Nov 29 15:00 Tbilisi.
+- Next: 1) Live test. 2) Luka wires blocking (`blockApiFor`, see below) and republishes.
+  3) Test blocking on the iPhone. 4) Rehearse docs/DEMO.md. 5) Submit by Sun Nov 29 15:00 Tbilisi.
 
 ## Luka: publish for Expo Go (your own Expo account; never paste tokens in chat)
 1. `git pull --rebase --autostash`, `cd mobile`, `npm install`.
