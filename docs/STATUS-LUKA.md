@@ -151,7 +151,7 @@
 - S3 Soft: separators start at the row text (64 with icon, 16 without, Live 49). SF Symbols on buttons (play, pause,
   retry, add file, sample, clear, plus), Live rows (shield / globe), device line, demo row, Apps steps (n.circle.fill),
   chevron.forward. Tab bar: floating capsule, Liquid Glass on iOS 26 (expo-glass-effect, already installed; solid
-  surface + hairline otherwise), 22 pt symbol over 10 pt label, accent when chosen.
+  surface + hairline otherwise), 22 pt symbol over 10 pt label, accent when chosen. CLAUDE.md UI rule updated.
 
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
