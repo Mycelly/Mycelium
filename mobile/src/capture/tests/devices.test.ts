@@ -56,13 +56,17 @@ test('add, rename, list, config, remove; events fire', async () => {
   off();
 });
 
-test('share sheet gets the profile link only, never the secret', async () => {
+test('share sheet gets the install page link only, never the secret', async () => {
   store.clear();
   shared.length = 0;
   const d = await devices.addDevice('iPad');
   await devices.shareDeviceProfile(d);
   const text = JSON.stringify(shared);
-  assert.ok(text.includes(`${MYCELIUM_SERVER}/profile/${d.id}`));
+  assert.ok(text.includes(`${MYCELIUM_SERVER}/install/${d.id}`));
+  // The shared link opens a working page with this device's profile button.
+  const page = await worker.fetch(new Request(`${MYCELIUM_SERVER}/install/${d.id}`), env, { waitUntil() {} });
+  assert.equal(page.status, 200);
+  assert.ok((await page.text()).includes(`href="/profile/${d.id}"`));
   assert.equal(text.includes((await devices.deviceConfig(d.id)).apiKey), false);
 });
 

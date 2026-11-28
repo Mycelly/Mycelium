@@ -9,7 +9,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Share } from 'react-native';
 
 import type { CaptureConfig } from '../types';
-import { createMyceliumSecret, fetchMyceliumBlocked, myceliumProfileUrl, unblockMyceliumDomain } from './server';
+import { createMyceliumSecret, fetchMyceliumBlocked, myceliumInstallUrl, unblockMyceliumDomain } from './server';
 
 export interface Device {
   id: string;
@@ -151,10 +151,10 @@ export async function deviceForConfig(config: CaptureConfig | null): Promise<Dev
   return (await listDevices()).find((d) => d.id === config.profileId.trim()) ?? null;
 }
 
-/** Share sheet with the profile link only. The secret never leaves this phone. */
+/** Share sheet with the install page link only. The secret never leaves this phone. */
 export async function shareDeviceProfile(device: Device): Promise<void> {
-  const url = myceliumProfileUrl(device.id);
+  const url = myceliumInstallUrl(device.id);
   await Share.share({
-    message: `Mycelium DNS profile for ${device.name}. Open this link in Safari on that device to install it: ${url}`,
+    message: `Mycelium DNS profile for ${device.name}. Open this link in Safari on that device and follow the steps: ${url}`,
   });
 }

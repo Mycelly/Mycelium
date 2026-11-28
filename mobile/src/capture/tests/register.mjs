@@ -15,6 +15,8 @@ registerHooks({
     return next(specifier, context);
   },
   load(url, context, next) {
+    // `with { type: 'json' }` (server code): Node loads it natively.
+    if (url.endsWith('.json') && context.importAttributes?.type === 'json') return next(url, context);
     if (url.endsWith('.json')) return { format: 'module', source: `export default ${readFileSync(new URL(url), 'utf8')};`, shortCircuit: true };
     if (url.endsWith('.ts')) return next(url, { ...context, format: 'module-typescript' });
     return next(url, context);

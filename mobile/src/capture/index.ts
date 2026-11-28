@@ -7,7 +7,7 @@ import { blockMyceliumDomain, fetchMyceliumBlocked, fetchMyceliumContacts, isMyc
 import { normalizeDomain } from './trackers';
 
 export { summarize } from './summarize';
-export { createMyceliumSecret, isMyceliumConfig, MYCELIUM_SERVER, myceliumProfileUrl } from './server';
+export { createMyceliumSecret, INSTALL_STEPS, isMyceliumConfig, MYCELIUM_SERVER, myceliumInstallUrl, myceliumProfileUrl } from './server';
 
 export type CaptureSource = 'demo' | 'mycelium' | 'nextdns';
 
@@ -53,8 +53,8 @@ export async function fetchBlocked(config: CaptureConfig): Promise<string[]> {
 }
 
 /**
- * Adds the domain (and its subdomains). New lookups get a blocked answer within about 30 s on the Mycelium
- * server; the phone may keep using an earlier answer until its DNS cache expires.
+ * Adds the domain (and its subdomains). Mycelium server: new lookups get a blocked answer within about 5 s, and
+ * tracker answers are cached by the phone for at most 10 s. Connections an app already has open keep working.
  */
 export async function blockDomain(config: CaptureConfig, domain: string): Promise<void> {
   const d = blockTarget(config, domain);

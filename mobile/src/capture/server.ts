@@ -14,6 +14,18 @@ const TIMEOUT_MS = 15_000;
 /** A Mycelium config has the server id (24 chars) as profileId and the secret as apiKey. NextDNS IDs are 6 chars. */
 export const isMyceliumConfig = (c: CaptureConfig) => ID_RE.test(c.profileId.trim());
 export const myceliumProfileUrl = (id: string) => `${MYCELIUM_SERVER}/profile/${id}`;
+/** Install page: Download profile button + the steps below. Open and share this one. */
+export const myceliumInstallUrl = (id: string) => `${MYCELIUM_SERVER}/install/${id}`;
+
+/** Same steps as the server's /install/<id> page (a test keeps them equal). */
+export const INSTALL_STEPS = [
+  'Tap Download profile, then Allow.',
+  'Tap Close.',
+  'Open the Settings app.',
+  'Tap Profile Downloaded, near the top.',
+  'Tap Install, enter your passcode, then tap Install again. "Not Signed" in red is expected: this profile is not signed.',
+  'Return to Mycelium.',
+];
 
 type LogsResponse = { id?: string; data?: { timestamp: string; domain: string; status?: string }[]; meta?: { cursor?: string | null }; error?: string };
 type BlocksResponse = { id?: string; data?: string[]; error?: string };

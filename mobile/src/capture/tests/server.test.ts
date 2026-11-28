@@ -6,10 +6,16 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { captureSource } from '../index';
 import { mockConfig } from '../../mocks';
-import { blockMyceliumDomain, createMyceliumSecret, fetchMyceliumBlocked, fetchMyceliumContacts, isMyceliumConfig, unblockMyceliumDomain } from '../server';
+import { blockMyceliumDomain, createMyceliumSecret, fetchMyceliumBlocked, fetchMyceliumContacts, INSTALL_STEPS, isMyceliumConfig, MYCELIUM_SERVER, myceliumInstallUrl, unblockMyceliumDomain } from '../server';
 
 // Loaded by URL so the app's tsc does not type-check server/ (it has its own tsconfig).
 const { default: worker } = await import(new URL('../../../../server/src/index.ts', import.meta.url).href);
+const { INSTALL_STEPS: pageSteps } = await import(new URL('../../../../server/src/profile.ts', import.meta.url).href);
+
+test("Setup's install steps are the install page's steps", () => {
+  assert.deepEqual(pageSteps.map((s) => s.replace(/<[^>]+>/g, '')), INSTALL_STEPS);
+  assert.equal(myceliumInstallUrl('abcdefghijklmnopqrstuvwx'), `${MYCELIUM_SERVER}/install/abcdefghijklmnopqrstuvwx`);
+});
 
 function setup() {
   const sql = new DatabaseSync(':memory:');

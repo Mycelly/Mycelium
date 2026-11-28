@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { captureNotice, fetchContacts, isMyceliumConfig, MYCELIUM_SERVER, myceliumProfileUrl } from '../capture';
+import { captureNotice, fetchContacts, INSTALL_STEPS, isMyceliumConfig, MYCELIUM_SERVER, myceliumInstallUrl } from '../capture';
 import { addDevice, type Device, deviceConfig, ensureThisDevice, listDevices, onDevicesChanged, removeDevice, resetThisDevice, shareDeviceProfile, THIS_PHONE } from '../capture/devices';
 import { useTheme } from '../theme';
 import { softTokens } from '../theme/soft';
@@ -94,7 +94,7 @@ function ThisPhone() {
       const { device, config } = await ensureThisDevice();
       setWait({ since: Date.now() - 5_000, config, deviceId: device.id });
       setActiveSince(Date.now());
-      await Linking.openURL(myceliumProfileUrl(device.id));
+      await Linking.openURL(myceliumInstallUrl(device.id));
     } catch (e) {
       setError(errText(e, 'Could not start. Try again.'));
     } finally {
@@ -187,11 +187,11 @@ function ThisPhone() {
 
       {wait ? (
         <>
-          <Text style={[styles.body, { color: c.muted }]}>Almost done:</Text>
+          <Text style={[styles.body, { color: c.muted }]}>Safari opened the install page. Follow its steps:</Text>
           <View style={styles.steps}>
-            <NumberedStep n={1} text="In Safari, tap Allow." />
-            <NumberedStep n={2} text="Open Settings, tap Profile Downloaded, then Install." />
-            <NumberedStep n={3} text="Come back here." />
+            {INSTALL_STEPS.map((s, i) => (
+              <NumberedStep key={s} n={i + 1} text={s} />
+            ))}
           </View>
           <View style={styles.waitRow}>
             <ActivityIndicator color={c.muted} />
@@ -199,10 +199,10 @@ function ThisPhone() {
           </View>
           {showHint && (
             <Text style={[styles.body, { color: c.text }]}>
-              {`Nothing yet. If another DNS profile is installed (like NextDNS), open Settings > General > VPN & Device Management > DNS and choose ${profileLabel(wait.deviceId)}. Then use any app for a moment.`}
+              {`Nothing yet. Open Settings > General > VPN & Device Management. If it shows a downloaded profile, tap it and tap Install. Under DNS, ${profileLabel(wait.deviceId)} must be selected.\n\nIf another DNS profile is installed (like NextDNS), open Settings > General > VPN & Device Management > DNS and choose ${profileLabel(wait.deviceId)}. Then use any app for a moment.\n\nA downloaded profile that is not installed within 8 minutes is deleted. Then tap Open install page again.`}
             </Text>
           )}
-          <SoftButton label="Open profile again" onPress={() => open(myceliumProfileUrl(wait.deviceId))} />
+          <SoftButton label="Open install page again" onPress={() => open(myceliumInstallUrl(wait.deviceId))} />
           <TextLink label="Stop waiting" onPress={() => setWait(null)} />
         </>
       ) : monitoring ? (
@@ -308,7 +308,7 @@ function OtherDevices() {
     <View style={styles.section}>
       <Text style={[styles.title, { color: c.text }]} accessibilityRole="header">Other devices</Text>
       <Text style={[styles.body, { color: c.muted }]}>
-        A device with its own profile gets its own list. Devices on this phone's hotspot without their own profile are mixed into this phone's list and can't be separated.
+        Only an iPhone, iPad or Mac can be added, because only they can install the DNS profile. Windows and Linux can't. A device with its own profile gets its own list. Turn Personal Hotspot off to keep other devices out of this phone's list: devices on the hotspot without their own profile are mixed in and can't be separated.
       </Text>
 
       {others.length > 0 && (
@@ -335,7 +335,7 @@ function OtherDevices() {
       {others.length > 0 && (
         <>
           <Text style={[styles.body, { color: c.muted }]}>
-            {'iPhone or iPad: open the link in Safari, tap Allow, then Settings > Profile Downloaded > Install.\n\nMac (not tested yet): open the link in Safari and open the downloaded file. Then System Settings > General > Device Management, double-click the profile under Downloaded and click Install. To remove it, select it there and click Remove.'}
+            {'iPhone or iPad: open the link in Safari, tap Download profile and follow the steps on that page.\n\nMac (not tested yet): open the link in Safari and click Download profile. Then System Settings > General > Device Management, double-click the profile under Downloaded and click Install. To remove it, select it there and click Remove.'}
           </Text>
           <Text style={[styles.small, { color: c.muted }]}>Only the link is shared. The secret that reads a device's lookups stays on this phone. Tap a device to view its lookups in this app.</Text>
         </>
