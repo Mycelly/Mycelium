@@ -22,7 +22,7 @@ export const sourceName = (s: CaptureSource) => (s === 'mycelium' ? 'the Myceliu
 /** Who receives the lookups. Show wherever live data is shown. */
 export function captureNotice(s: CaptureSource): string {
   if (s === 'mycelium')
-    return 'Your domain lookups go to the Mycelium server, which runs on Cloudflare. Both see every domain your phone looks up, and Cloudflare sees your IP address when the phone connects. The server keeps only the time, the domain and whether it was blocked, for 24 hours, and does not store your IP address. Your block list is kept until you remove the domains. It does not know which app made each lookup. While this DNS profile is on, lookups from devices using the phone\'s Personal Hotspot can be included, and we can\'t tell which device made them.';
+    return 'Your domain lookups go to the Mycelium server, which runs on Cloudflare. Both see every domain your phone looks up, and Cloudflare sees your IP address when the phone connects. The server keeps only the time, the domain and whether it was blocked, deletes them after 24 hours, and does not store your IP address. Your block list is kept until you unblock the domains or reset the ID. It does not know which app made each lookup. While this DNS profile is on, lookups from devices using the phone\'s Personal Hotspot can be included, and we can\'t tell which device made them.';
   if (s === 'nextdns')
     return 'Your domain lookups go through NextDNS so we can show them here. NextDNS receives every domain your phone looks up. It does not tell us which app made each lookup.';
   return 'Demo data. Nothing leaves this phone.';
