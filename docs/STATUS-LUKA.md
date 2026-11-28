@@ -28,6 +28,12 @@
     Section "Live capture"; remove alert text per source.
   - common.tsx (setup/empty/loading/live line), LiveScreen, ReportScreen, overviews A/B/C, setup title.
 
+- Real iPhone test, Sat 28 Nov 2026 (Expo Go):
+  - Live worked with the Mycelium server.
+  - App Privacy Report import worked: 29 apps, 11 contacted trackers, 6 companies, 1174 lookups.
+    Closes the earlier "real report import failed" note.
+- App names: `host.exp.Exponent` shows as "Expo Go" and stays in the results.
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.
@@ -37,8 +43,7 @@
 - `limit` 10..1000, paginate with `meta.pagination.cursor`; `from` accepts ISO or `-1h`.
 
 ## In progress
-- Test on the iPhone: Mycelium server and NextDNS texts, Settings key fix.
-- Open: the earlier "real report import failed" on the iPhone; cause unknown until the error text is known.
+- Nothing open.
 
 ## Blocked / needs koiafk
 - Nothing new. Storage keys in ui/prefs.tsx stay `nextdnsProfileId` / `nextdnsApiKey` (renaming loses saved logins).

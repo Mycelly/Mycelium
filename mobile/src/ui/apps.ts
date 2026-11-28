@@ -43,6 +43,7 @@ const NAMES: Record<string, string> = {
   'com.apple.news': 'Apple News',
   'com.apple.weather': 'Weather',
   'com.apple.AppStore': 'App Store',
+  'host.exp.Exponent': 'Expo Go',
 };
 
 export const appName = (bundleId: string): string | null => NAMES[bundleId] ?? null;
