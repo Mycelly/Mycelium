@@ -164,11 +164,27 @@
     `cd server; npx wrangler rollback 131e5a37-dadc-43e8-bd5e-74b9af51e3fa`).
 - Published app (EAS Update) opens in Expo Go on the iPhone without the laptop. Home loaded data after the deploy.
 
+- Review pass (Sat 28 Nov, code tested locally, NOT deployed):
+  - Server: upstream down/5xx/hanging -> one retry, 5 s cap, then DNS SERVFAIL (was HTTP 502 or an endless wait);
+    request bodies capped while reading (DoH 64 KB, /blocks 4 KB); padded GET accepted; a stuck block-list read is
+    replaced after 10 s (was: blocking off for that ID for the isolate's life); a block/unblock during a read is not
+    overwritten by that read. Profile description names the blocked flag and "deletes after 24 hours".
+  - App: `resetThisDevice` / `removeDevice` empty the device's block list on the server first (best effort, now
+    return `false` if that failed; callers that ignore the result still work). Setup alerts say so; "Overview" button
+    is "Home"; VoiceOver labels on inputs; empty device name shows the error.
+  - Website: small "blocked" tag + count, VoiceOver fixes (alerts, labels, real "Choose file" button), focus ring.
+  - Docs: README top section for judges (try it, how it works, honest limits); docs/DEMO.md; server/README costs.
+  - `tools/server-smoke.mjs`: one-command check after a deploy.
+  - Tests: server 20, mobile 38 (+ checks in existing tests). Local `wrangler dev` (real workerd): DNS GET/POST
+    A/AAAA/HTTPS, 40 concurrent lookups on a cold block list, SERVFAIL on hanging/refused upstream, D1 without
+    tables, cron purge.
+
 ## In progress
 - Not verified yet: new lookups appearing in Live after the deploy; blocking on the iPhone; Add a device on a
   second Apple device or a Mac.
-- Next: 1) Live test. 2) Luka wires blocking (`blockApiFor`, see below) and republishes. 3) Test blocking on the
-  iPhone. 4) Demo script. 5) Submit by Sun Nov 29 15:00 Tbilisi.
+- Next: 1) Deploy the review pass (server only, no migration) and run `tools/server-smoke.mjs`. 2) Live test.
+  3) Luka wires blocking (`blockApiFor`, see below) and republishes. 4) Test blocking on the iPhone.
+  5) Rehearse docs/DEMO.md. 6) Submit by Sun Nov 29 15:00 Tbilisi.
 
 ## Luka: publish for Expo Go (your own Expo account; never paste tokens in chat)
 1. `git pull --rebase --autostash`, `cd mobile`, `npm install`.
@@ -186,6 +202,10 @@
   remove the old "Mycelium DNS · xxxx", then Setup > Start monitoring.
 
 ## Blocked / needs Luka
+- `ui/nextdnsForm.ts` line 35 (Remove, Mycelium config): the text says "The Mycelium server ID and secret are deleted
+  from this phone", but `clearConfig()` only removes the shown config; the ID and secret stay in Setup (Reset ID
+  deletes them). Suggested text: "This phone stops showing these lookups here. The ID stays in Setup (Reset ID there
+  deletes it). The DNS profile stays installed until you remove it in iPhone Settings."
 - Blocking is ready to wire in `blockApiFor` (ui/blocking.tsx); the server is deployed:
   `import { blockDomain, canBlock, fetchBlocked, unblockDomain } from '../capture'`;
   `if (canBlock(src) && config) return { api: { fetchBlocked: () => fetchBlocked(config), block: (d) => blockDomain(config, d), unblock: (d) => unblockDomain(config, d) }, reason: '' }`.
@@ -211,6 +231,9 @@
 - Capture: `cd mobile; node --import ./src/capture/tests/register.mjs --test "src/capture/tests/*.test.ts"`
   (26 tests: app client against the real Worker code with 10,000 rows, website parity, devices).
 - Local server: see server/README.md (`wrangler dev`, local D1).
+- After a deploy: `node tools/server-smoke.mjs https://mycelium-dns.mycelium-server.workers.dev` (throwaway IDs,
+  public domains, ~60 requests; DNS GET/POST, blocking, unblock, logs, profile, website). Also works against
+  `http://127.0.0.1:8787`.
 - iPhone (Mycelium server): Settings > Guided setup > Mycelium server > Create ID > Open profile in Safari > Allow,
   Settings > Profile Downloaded > Install (if NextDNS is installed too, pick Mycelium DNS under General > VPN &
   Device Management > DNS). Open Safari, back to the app > Save and test -> "Connected… saw N lookups". Then Live.
