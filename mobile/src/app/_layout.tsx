@@ -1,6 +1,7 @@
-import { Link, Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Text, useColorScheme } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { Pressable, Text, useColorScheme } from 'react-native';
 
 import { makeTheme, ThemeContext } from '../theme';
 import { DataProvider } from '../ui/live';
@@ -39,9 +40,14 @@ function ThemedStack() {
           options={{
             title: isNative ? 'Overview' : 'Mycelium',
             headerRight: () => (
-              <Link href="/settings" accessibilityLabel="Settings">
-                <Text style={{ color: c.accent, fontSize: 17, fontFamily: titleFont }}>Settings</Text>
-              </Link>
+              <Pressable accessibilityRole="button" accessibilityLabel="Settings" hitSlop={10} onPress={() => router.push('/settings')}>
+                <SymbolView
+                  name={{ ios: 'gearshape' }}
+                  size={22}
+                  tintColor={c.accent}
+                  fallback={<Text style={{ color: c.accent, fontSize: 17, fontFamily: titleFont }}>Settings</Text>}
+                />
+              </Pressable>
             ),
           }}
         />

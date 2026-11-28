@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 
-import { DEFAULT_DESIGN, DESIGNS, type DesignId } from '../theme';
+import { DEFAULT_DESIGN, type DesignId, isSelectable } from '../theme';
 import type { CaptureConfig } from '../types';
 
 const K = { design: 'design', demo: 'demoMode', profile: 'nextdnsProfileId', key: 'nextdnsApiKey' };
@@ -35,7 +35,8 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     (async () => {
       try {
         const [d, m, profileId, apiKey] = await Promise.all([K.design, K.demo, K.profile, K.key].map((k) => SecureStore.getItemAsync(k)));
-        if (DESIGNS.some((x) => x.id === d)) setDesignState(d as DesignId);
+        if (isSelectable(d)) setDesignState(d);
+        else if (d) void SecureStore.setItemAsync(K.design, DEFAULT_DESIGN); // old B/C (or unknown) -> Native
         if (m === 'false') setDemoState(false);
         if (profileId && apiKey) setConfig({ profileId, apiKey });
       } finally {

@@ -51,19 +51,35 @@ const copy = (source: string) => ({
   error: { title: 'Could not load lookups', body: '' },
 });
 
-export function NotReady({ state }: { state: Exclude<DataState, { kind: 'ready' }> }) {
+type NotReadyState = Exclude<DataState, { kind: 'ready' }>;
+
+export function NotReady({ state }: { state: NotReadyState }) {
+  const t = useTheme();
+  const live = state.kind !== 'needs-setup' && state.kind !== 'loading';
+  return (
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      style={{ backgroundColor: t.colors.bg }}
+      contentContainerStyle={notReadyContentStyle}
+      refreshControl={live ? <Refresh /> : undefined}
+    >
+      <NotReadyContent state={state} />
+    </ScrollView>
+  );
+}
+
+/** Loading / setup / empty / error content without its own ScrollView. */
+export function NotReadyContent({ state }: { state: NotReadyState }) {
   const t = useTheme();
   const { refresh } = useData();
   const src = useSource();
   const source = src && src !== 'demo' ? sourceTitle(src) : 'Live capture';
-  const scroll = { contentInsetAdjustmentBehavior: 'automatic' as const, style: { backgroundColor: t.colors.bg }, contentContainerStyle: styles.center };
-
   if (state.kind === 'loading') {
     return (
-      <ScrollView {...scroll}>
+      <>
         <ActivityIndicator color={t.colors.muted} />
         <Text style={[styles.body, styles.centerText, { color: t.colors.muted }]}>{`Loading lookups from ${src && src !== 'demo' ? sourceName(src) : 'live capture'}…`}</Text>
-      </ScrollView>
+      </>
     );
   }
 
@@ -71,7 +87,7 @@ export function NotReady({ state }: { state: Exclude<DataState, { kind: 'ready' 
   const live = state.kind !== 'needs-setup';
   const titleFont = t.design === 'console' ? t.fonts.mono : t.fonts.display;
   return (
-    <ScrollView {...scroll} refreshControl={live ? <Refresh /> : undefined}>
+    <>
       <Text style={[styles.title, { color: t.colors.text, fontFamily: titleFont, fontWeight: t.design === 'report' ? '400' : '700' }]}>
         {t.design === 'console' ? `> ${title.toLowerCase()}` : title}
       </Text>
@@ -84,7 +100,7 @@ export function NotReady({ state }: { state: Exclude<DataState, { kind: 'ready' 
         <Button label="Open Settings" primary={state.kind === 'empty'} onPress={() => router.push('/settings')} />
       </View>
       {live && <Text style={[styles.note, { color: t.colors.muted }]}>{noticeFor(src)}</Text>}
-    </ScrollView>
+    </>
   );
 }
 
@@ -132,3 +148,5 @@ const styles = StyleSheet.create({
   live: { marginBottom: 14, gap: 4 },
   liveText: { fontSize: 13, lineHeight: 18 },
 });
+
+export const notReadyContentStyle = styles.center;

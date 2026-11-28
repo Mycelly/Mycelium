@@ -1,13 +1,17 @@
 import { createContext, useContext } from 'react';
 import { Platform } from 'react-native';
 
-export type DesignId = 'native' | 'report' | 'console';
+// 'report' (B) and 'console' (C) are old designs: still in the code, hidden from the switcher.
+export type DesignId = 'native' | 'soft' | 'pixel' | 'report' | 'console';
 
-export const DESIGNS: { id: DesignId; name: string; hint: string }[] = [
-  { id: 'native', name: 'A · Native', hint: 'Grouped lists, like iOS Settings' },
-  { id: 'report', name: 'B · Report', hint: 'One clear sentence, big figures' },
-  { id: 'console', name: 'C · Console', hint: 'Dark network monitor' },
+/** The switcher. `ready: false` shows "Coming next" and cannot be picked yet. */
+export const DESIGNS: { id: DesignId; name: string; hint: string; ready: boolean }[] = [
+  { id: 'native', name: 'Native', hint: 'Grouped lists, like iOS Settings', ready: true },
+  { id: 'soft', name: 'Soft', hint: 'Calm cards and a dark summary card', ready: false },
+  { id: 'pixel', name: 'Pixel', hint: 'Pixel islands and tracker parasites', ready: false },
 ];
+
+export const isSelectable = (d: string | null): d is DesignId => DESIGNS.some((x) => x.id === d && x.ready);
 
 export const DEFAULT_DESIGN: DesignId = 'native';
 

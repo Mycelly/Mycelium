@@ -34,6 +34,12 @@
     Closes the earlier "real report import failed" note.
 - App names: `host.exp.Exponent` shows as "Expo Go" and stays in the results.
 
+- Step 1 (3-design plan): CLAUDE.md UI rule replaced (approved). Switcher: Native (default), Soft and Pixel
+  listed as "Coming next" (not selectable yet). B/C hidden, code kept. Saved report/console -> Native.
+  Native fixes: one gear button (SF Symbol `gearshape`, text fallback on Android) instead of the "Settings" text;
+  large "Overview" title restored by keeping one ScrollView in the Overview route for all states
+  (loading -> ready used to swap ScrollViews, which drops the iOS large title).
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.
@@ -43,7 +49,7 @@
 - `limit` 10..1000, paginate with `meta.pagination.cursor`; `from` accepts ISO or `-1h`.
 
 ## In progress
-- Nothing open.
+- 3 designs: step 1 done (switcher, Native fixes). Next: steps from Luka (shared blocking, Soft, Pixel).
 
 ## Blocked / needs koiafk
 - Nothing new. Storage keys in ui/prefs.tsx stay `nextdnsProfileId` / `nextdnsApiKey` (renaming loses saved logins).

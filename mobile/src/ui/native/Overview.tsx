@@ -1,19 +1,22 @@
 import { router } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { dotColor, useTheme } from '../../theme';
 import type { Summary } from '../../types';
-import { DemoBadge, LiveHeader, Refresh } from '../common';
+import { DemoBadge, LiveHeader } from '../common';
 import { categoryLabel, noticeFor } from '../data';
 import { useSource } from '../live';
 import { Group, Note, Row, SectionHeader } from './list';
 
-export function NativeOverview({ summary, demo, error }: { summary: Summary; demo: boolean; error?: string }) {
+type Props = { summary: Summary; demo: boolean; error?: string };
+
+/** Overview content without its own ScrollView (the route keeps one ScrollView so the large title stays). */
+export function NativeOverviewContent({ summary, demo, error }: Props) {
   const t = useTheme();
   const c = t.colors;
   const src = useSource();
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: c.bg }} contentContainerStyle={styles.content} refreshControl={<Refresh />}>
+    <>
       {demo ? <View style={styles.badge}><DemoBadge /></View> : <LiveHeader updatedAt={summary.updatedAt} error={error} />}
       <View style={styles.stats}>
         <View style={[styles.stat, { backgroundColor: c.surface }]}>
@@ -59,7 +62,7 @@ export function NativeOverview({ summary, demo, error }: { summary: Summary; dem
       <Group>
         <Row title="Import App Privacy Report" subtitle="iPhone: see which apps contact trackers" chevron onPress={() => router.push('/report')} />
       </Group>
-    </ScrollView>
+    </>
   );
 }
 
@@ -73,3 +76,5 @@ const styles = StyleSheet.create({
   dot: { width: 30, height: 30, borderRadius: 8, marginRight: 12, alignItems: 'center', justifyContent: 'center' },
   dotText: { color: '#fff', fontSize: 14, fontWeight: '700' },
 });
+
+export const nativeOverviewContentStyle = styles.content;

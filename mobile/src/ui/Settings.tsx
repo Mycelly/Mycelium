@@ -3,12 +3,10 @@ import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { captureSource, isMyceliumConfig } from '../capture';
-import { DESIGNS, type DesignId, useTheme } from '../theme';
+import { DESIGNS, useTheme } from '../theme';
 import { noticeFor } from './data';
 import { Group, Note, Row, SectionHeader } from './native/list';
 import { usePrefs } from './prefs';
-
-const AVAILABLE: DesignId[] = ['native', 'report', 'console'];
 
 export function SettingsScreen() {
   const t = useTheme();
@@ -134,7 +132,7 @@ export function SettingsScreen() {
         <SectionHeader>Design</SectionHeader>
         <Group>
           {DESIGNS.map((d) => {
-            const ok = AVAILABLE.includes(d.id);
+            const ok = d.ready;
             const selected = prefs.design === d.id;
             return (
               <Row
