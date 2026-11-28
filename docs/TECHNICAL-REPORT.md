@@ -1,6 +1,6 @@
 # Mycelium: technical report
 
-Hack Days Georgia 2026 · Sat 28 Nov 2026 · code `cebe121` · live Worker `1b0d1536` · repo `Mycelly/Mycelium`
+Hack Days Georgia 2026 · Sun 29 Nov 2026 · code `af78b30` · live Worker `1b0d1536` · repo `Mycelly/Mycelium`
 
 **One line:** Mycelium shows which tracker companies an iPhone talks to, and blocks them by DNS — with Shield, every
 tracker on our list is refused from its first lookup — with no app installed, no account and no paid Apple
@@ -51,11 +51,11 @@ blocked. The Shield result is separate and later: §2 row 4. They are the only u
 | # | Feature | Evidence |
 |---|---|---|
 | 1 | **DNS capture on iPhone** via an unsigned configuration profile: every lookup, encrypted (DoH) to our Worker | **Tested on device** (Luka's iPhone: profile installed in Safari, 162 lookups in 24 h) |
-| 2 | **Tracker matching** with the Android app's list and suffix walk (`a.b.x.com` → `b.x.com` → `x.com` → `com`, first hit wins) | **Automated tests only** (34 capture/parity tests; identical logic in `engine/`, `mobile/src/capture`, `server/public/lib.js`) |
+| 2 | **Tracker matching** with the Android app's list and suffix walk (`a.b.x.com` → `b.x.com` → `x.com` → `com`, first hit wins) | **Automated tests only** (39 capture/parity tests; identical logic in `engine/`, `mobile/src/capture`, `server/public/lib.js`) |
 | 3 | **Website** (`server/public/`): create an ID, install the profile in one tap, live dashboard, company cards, per-domain Block/Undo, Block all trackers, Unblock all, Forget; Shield as its own row 4 | **Tested on device** for install, dashboard and one manual block (`api.mixpanel.com` on Luka's iPhone, Sat 28 Nov); **Shield is not part of that test** |
 | 4 | **Shield ("Block known trackers")**: one switch per ID that refuses every listed tracker domain from its **first** lookup, with Allow exceptions | **Tested on device** (Sat 28 Nov ~23:40 Tbilisi, Luka's iPhone: with Shield on, `api.segment.io` failed to load, many tracker lookups were refused at once, apps worked in a short check) · deployed 17:27 UTC, live `1b0d1536` · 11 of the 70 server tests |
-| 5 | **Blocking at the DNS layer**: blocked names get `0.0.0.0` / `::`, tracker answers TTL-capped to 10 s | **Automated tests only** on the server (69 tests) + **live smoke test 21/21 tonight**; effective on device for **new** lookups |
-| 6 | **Expo Go app** (SDK 58): Home, Live, Apps, Settings, two designs (Soft/Pixel), guided setup, block buttons, multiple devices; **takes the website's recovery key** (Setup > "Already use the Mycelium website? Use its recovery key") and then shows that ID's lookups | **Tested on device** (Luka's iPhone: live data, App Privacy Report import; the website's recovery key was accepted and that ID's lookups shown, commit `cebe121`). The app's **Shield screens are not finished and not tested**; some screens not retested after tonight's changes |
+| 5 | **Blocking at the DNS layer**: blocked names get `0.0.0.0` / `::`, tracker answers TTL-capped to 10 s | **Automated tests only** on the server (70 tests) + **live smoke test 21/21 tonight**; effective on device for **new** lookups |
+| 6 | **Expo Go app** (SDK 58): Home, Live, Apps, Settings, two designs (Soft/Pixel), guided setup, block buttons, **Block known trackers** with Allow/Undo and "Confirmed: N lookups refused", multiple devices; **takes the website's recovery key** (Setup > "Already use the Mycelium website? Use its recovery key") and then shows that ID's lookups | **Tested on device**: live data, App Privacy Report import, the website's recovery key accepted with that ID's lookups shown (commit `cebe121`). **The Shield switch, Allow/Undo and the refusal count are covered by tests only** (commit `af78b30`) — **not confirmed on a phone** yet; some screens not retested after tonight's changes |
 | 7 | **App Privacy Report import**, read on the phone and in the browser, never uploaded | **Tested on device** in the app; browser import **automated tests + headless Edge only** |
 | 8 | **Android per-app capture** (local VPN, UID attribution): the pre-event app in `app/` + `engine/`, and `android-clean/` (Kotlin + Compose rebuild, built today) | `app/`: **tested on device** before the event. `android-clean/`: **built today and ran on koiafk's Xiaomi 15T**; the later Network tab redesign has **no confirmed phone run**; engine tests passed in an earlier CI run today |
 | 9 | **Live per-app attribution on iPhone** | **Not possible** with a free Apple ID (§7). Do not claim it |
@@ -103,7 +103,8 @@ flowchart LR
 - Shield and its Allow exceptions live as reserved rows in the same table (`~shield`, `~allow:<domain>`). `~` can
   never appear in a domain, so the older `/blocks` calls (and the published app) cannot add, see, count or remove
   them, and they cost no extra D1 read: they arrive with the one block-list read.
-- Hourly cron deletes rows older than 24 h.
+- Hourly cron deletes rows older than 24 h. D1 counts each `DELETE` as a row written, so a stored lookup costs two
+  rows written: one to store it, one to purge it ([D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)).
 
 ## 4. How blocking works
 
@@ -222,24 +223,26 @@ tracking"** — a tracker we do not list is not refused, and connections already
 
 ## 8. Test evidence
 
-Run on Sat 28 Nov 2026, Windows 11, Node 22 (Cloudflare runtime via `wrangler dev` for the DNS paths).
+Run on Sun 29 Nov 2026, Windows 11, Node 22 (Cloudflare runtime via `wrangler dev` for the DNS paths).
 
 | Suite | Result | How |
 |---|---|---|
-| Server + website tests (`server/test`, 70 tests) | **70/70 pass** (run 23:58) | `cd server; npm test` — node:sqlite stands in for D1, fake and real upstream |
+| Server + website tests (`server/test`, 70 tests) | **70/70 pass** (rerun 00:0x) | `cd server; npm test` — node:sqlite stands in for D1, fake and real upstream |
 | Shield (11 of those 70) | **pass**, incl. "refuses tracker names and subdomains from the first lookup", Allow lets a domain through while your own block list still wins, own host never refused, Forget clears the setting but not the list, **no extra D1 read per lookup**, old `/blocks` calls blind to the reserved rows, allow limit 500. Deployed 17:27 UTC | same run |
-| App + UI tests (52: 39 capture/parity, 13 UI) | **52/52 pass** (run 23:59) | `cd mobile; node --import ./src/capture/tests/register.mjs --test "src/ui/tests/*.test.ts" "src/capture/tests/*.test.ts"` |
+| App + UI tests (55: 39 capture/parity, 16 UI) | **55/55 pass** (rerun 00:0x) | `cd mobile; node --import ./src/capture/tests/register.mjs --test "src/ui/tests/*.test.ts" "src/capture/tests/*.test.ts"` |
 | Live smoke test, live Worker version `1b0d1536` (after the 18:27 wait fix) | **21/21 pass** (run 23:00, 19:00 UTC) | `node tools/server-smoke.mjs https://mycelium-dns.mycelium-server.workers.dev` |
 | DNS behaviour | A, AAAA, HTTPS, NXDOMAIN; oversized bodies refused; tracker TTLs capped (observed exactly 10 s this run, max-age matching); block and subdomain with mixed case and trailing dot → `0.0.0.0`; own host 409; **block applied in 1.2 s, unblock in 0.1 s**; **40 concurrent lookups, 0 wrong, slowest 277 ms** | same smoke test |
 | Website (headless Edge at iPhone size, local `wrangler dev`) | create, install steps, live refresh, block one, Block all, Forget, report import, no console or CSP errors, no horizontal scroll at 390 px | recorded in `docs/STATUS-KOIAFK.md` |
 | iPhone, real device | profile installed from Safari; 162 lookups in 24 h on the app's own ID, **Shield off**; the website's Block blocked `api.mixpanel.com` (a separate ID, same phone); no new lookup of that name for **40 s** in one diagnostic run | authors, with Luka |
 | iPhone, Shield on (~23:40 Tbilisi) | `api.segment.io` failed to load, **many tracker lookups refused at once**, apps worked in a short check | Luka, with koiafk |
 | iPhone, recovery key | the app took the website's recovery key and showed that ID's lookups (commit `cebe121`) | Luka |
+| App, Shield screens (commit `af78b30`) | Shield switch, Allow/Undo and "Confirmed: N lookups refused" exist in the app and are covered by the 16 UI tests — **not yet confirmed on a phone** | `mobile/src/ui/tests/blocking.test.ts` |
 | Android | `app/` + `engine/`: built and run on device before the event. `android-clean/`: built today, ran on koiafk's Xiaomi 15T; the later Network tab redesign has no confirmed phone run | `app/`, `engine/`, `android-clean/` |
 
-**Not tested, and not claimed:** Shield's own screens inside the app (unfinished); why the 40 s run made no new
-lookup (connection reuse is likely, not proven); live per-app attribution; Mac setup; a second iPhone; type check on
-Windows (a known case-only import error in the Pixel Home screen; the same code type-checks on Ubuntu).
+**Not tested, and not claimed:** the app's Shield switch, Allow/Undo and refusal count on a phone (tests only); why
+the 40 s run made no new lookup (connection reuse is likely, not proven); live per-app attribution; Mac setup; a
+second iPhone; type check on Windows (a known case-only import error in the Pixel Home screen; the same code
+type-checks on Ubuntu).
 
 **Confirmed separately:** the app opened from the published Expo update without a laptop earlier today, before the
 later changes. Everything after that build still needs the QR-code or update path once more.
@@ -249,30 +252,40 @@ later changes. Everything after that build still needs the QR-code or update pat
 The free tier is a demo, not a service: 100,000 Worker requests/day, 100,000 D1 rows written, 5M rows read, all
 reset at 00:00 UTC ([Cloudflare limits](https://developers.cloudflare.com/workers/platform/limits/)). At 5–8k
 requests per phone per day that is **~10–19 phones in daily use** (`docs/STATUS-KOIAFK.md`; README's simpler estimate
-is 12–20) — from our own measurements, not a measured user base. Over the cap, DNS stops for every profile until
-midnight, which is why the demo runs on a prepared phone.
+is 12–20) — from our own measurements, not a measured user base. The write limit alone would allow about 17–25 phones
+(100k ÷ 4–6k writes a phone a day, see below), so **requests are the binding limit**. Over the cap, DNS keeps answering
+from the Worker but D1 refuses the write, and the daily request cap stops DNS for every profile until midnight —
+which is why the demo runs on a prepared phone.
 
 | Cost (list prices, not bills we have paid) | Amount | What it buys |
 |---|---|---|
 | Cloudflare Workers Paid | $5/month | 10 million requests/month included, then $0.30 per million; removes the midnight cliff |
-| D1 beyond free | 50M rows written/month included, then $1.00 per million | 24 h history at scale |
+| D1 beyond free | 50M rows written/month included, then $1.00 per million (a delete counts as a write) | 24 h history at scale |
 | Apple Developer Program | $99/year | a real app: TestFlight, Network Extension, no 7-day expiry |
 | Small VPS | ~€4/month | the v2 filter that can cut a connection |
 | Domain | ~€10/year | trust, and a hostname that is not `workers.dev` |
 
 The arithmetic, so it can be checked. **One iPhone makes roughly 5–8k requests a day** — each DNS query the phone
 sends is one Worker request; an assumption taken from the README and `server/README.md`, not a fleet measurement.
-That is **150k–240k requests per phone per month**. Rows written are fewer than requests: storage keeps one row per
+That is **150k–240k requests per phone per month**. Rows stored are fewer than requests: storage keeps one row per
 (second, domain), so A, AAAA and HTTPS for the same name in the same second collapse into one — about **2–3k rows a
-day, 60k–90k a month** per phone.
+day, 60k–90k a month** per phone. **Rows written are double that**, because the hourly cron deletes every row after
+24 h and D1 counts `DELETE` as a write: "Write operations include `INSERT`, `UPDATE`, and `DELETE`"
+([D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)). So one stored lookup costs **two rows
+written**: **120k–180k rows written per phone per month**.
 
 - Free plan, 100,000 requests a day: **~10–19 phones** in daily use — `docs/STATUS-KOIAFK.md`'s planning number, lower
   than the plain 100k ÷ 5–8k = 12–20 because the 10 s tracker cap makes a tracker name cost more than one request.
+- Free plan writes: 100k ÷ 4–6k writes a phone a day = **17–25 phones**, so the request limit binds first.
 - $5/month plan, 10M requests included per month: 10M ÷ 150k–240k = **≈ 42–66 phones**.
 - 1,000 phones: 150M–240M requests a month, so 140M–230M over the included 10M at $0.30/M = **$42–69** in requests,
-  plus the $5 base. Rows written are 60M–90M a month, i.e. 10M–40M over the included 50M at $1.00/M = **$10–40**.
-  Total ≈ **$57–114/month, about $0.06–0.11 per phone**, at list prices.
-- At a $2/month plan that is ~$2,000 in against ~$60–115 out for 1,000 phones (estimate, arithmetic not a fleet).
+  plus the $5 base. Rows written are 120M–180M a month, i.e. **70M–130M over the included 50M at $1.00/M = $70–130**.
+  Total ≈ **$117–204/month, about $0.12–0.20 per phone**, at list prices.
+- At a $2/month plan that is ~$2,000 in against ~$117–204 out for 1,000 phones (estimate, arithmetic not a fleet).
+
+Writes, not requests, are the larger half of that bill, because every row is paid for twice. The cheapest lever is
+therefore retention or fewer stored rows, not request trimming: each day cut from the 24 h window removes a day of
+delete-writes too.
 
 These are arithmetic on our own request accounting, not a measured fleet.
 
@@ -290,7 +303,7 @@ digital-rights funders for the self-hostable core. What we will not do: sell or 
 2. **$5/month Workers Paid + D1.** Shield is already deployed and refusing listed trackers from the first lookup;
    this pays for it to keep answering at scale. Removes the midnight cliff and the daily-outage failure mode; the
    included 10M requests cover **≈ 42–66 phones** at 5–8k requests a phone a day, after which a phone costs
-   ~$0.06–0.11 (estimate, §9). Enough to run a pilot class, not a crowd.
+   ~$0.12–0.20 (estimate, §9). Enough to run a pilot class, not a crowd.
 3. **~€4/month VPS + the free WireGuard app.** Zero-tap blocking: the server is in the path, so a blocked domain
    can be dropped mid-connection, and the tunnel can be set to come back on demand. This is the only architecture
    that solves the open-socket problem without a paid extension.
