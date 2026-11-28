@@ -183,7 +183,7 @@
   drawn at Android offsets, unblocked only (blocked ones leave; lists keep all companies). Creatures no longer bob;
   parasites wobble +-1.5 px sideways. No overlap means at most ~8 small / ~6 large app creatures; rest = "+N more apps".
   Test list: docs/pixel-test.md P4.
-- Pixel Home top bar: "i" button toggles the source line ("Live from … updated …") and the notice of who
+- Pixel P5: Home top bar "i" button toggles the source line ("Live from … updated …") and the notice of who
   receives lookups. Demo label and refresh errors stay always visible.
 
 ## NextDNS API findings
