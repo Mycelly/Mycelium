@@ -1,22 +1,26 @@
 import { router } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { captureNotice, fetchContacts, isMyceliumConfig, MYCELIUM_SERVER, myceliumProfileUrl } from '../capture';
-import { addDevice, type Device, ensureThisDevice, listDevices, onDevicesChanged, removeDevice, resetThisDevice, deviceConfig, shareDeviceProfile } from '../capture/devices';
+import { addDevice, type Device, deviceConfig, ensureThisDevice, listDevices, onDevicesChanged, removeDevice, resetThisDevice, shareDeviceProfile, THIS_PHONE } from '../capture/devices';
 import { useTheme } from '../theme';
+import { softTokens } from '../theme/soft';
 import type { CaptureConfig } from '../types';
-import { Button } from './common';
 import { usePrefs } from './prefs';
+import { Card } from './soft/Card';
+import { ListCard, ListRow, Pill, SoftButton } from './soft/parts';
 
 type Check = { kind: 'idle' } | { kind: 'busy' } | { kind: 'error'; message: string } | { kind: 'ok'; lookups: number };
 type Wait = { since: number; config: CaptureConfig; deviceId: string };
 
 const POLL_MS = 5_000;
 const HINT_AFTER_MS = 30_000;
+const S = { s: 8, m: 16, l: 24, xl: 32 };
 const open = (url: string) => void Linking.openURL(url);
 const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 const short = (id: string) => id.slice(0, 4);
+const profileLabel = (id: string) => `Mycelium DNS · ${short(id)}`;
 
 export function SetupScreen() {
   const t = useTheme();
@@ -29,28 +33,29 @@ export function SetupScreen() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={ios ? 'padding' : undefined}>
       <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" style={{ backgroundColor: c.bg }} contentContainerStyle={styles.content}>
         {!MYCELIUM_SERVER ? (
-          <Text style={[styles.body, { color: c.danger }]}>The Mycelium server is not set up in this version of the app. Use NextDNS for now.</Text>
+          <Card padded={false} style={styles.card}>
+            <Text style={[styles.body, { color: c.danger }]}>The Mycelium server is not set up in this version of the app. Use NextDNS for now.</Text>
+          </Card>
         ) : ios ? (
           <ThisPhone />
         ) : (
-          <Text style={[styles.body, { color: c.muted }]}>
-            Android's Private DNS setting only accepts DNS-over-TLS servers, and the Mycelium server speaks DNS-over-HTTPS. Use NextDNS for this phone. You can still add an iPhone, iPad or Mac below.
-          </Text>
+          <Card padded={false} style={styles.card}>
+            <Text style={[styles.title, { color: c.text }]}>{THIS_PHONE}</Text>
+            <Text style={[styles.body, { color: c.muted }]}>
+              Android's Private DNS setting only accepts DNS-over-TLS servers, and the Mycelium server speaks DNS-over-HTTPS. Use NextDNS for this phone. You can still add an iPhone, iPad or Mac below.
+            </Text>
+          </Card>
         )}
 
         {!!MYCELIUM_SERVER && <OtherDevices />}
 
-        <View style={[styles.step, { borderTopColor: c.separator }]}>
-          {ios && (
-            <Pressable accessibilityRole="button" onPress={() => setUseNextDns((v) => !v)}>
-              <Text style={[styles.body, { color: c.accent }]}>{useNextDns ? 'Hide NextDNS' : 'Use NextDNS instead'}</Text>
-            </Pressable>
-          )}
+        <View style={styles.section}>
+          {ios && <TextLink label={useNextDns ? 'Hide NextDNS' : 'Use NextDNS instead'} onPress={() => setUseNextDns((v) => !v)} />}
           {useNextDns && <NextDnsSteps />}
         </View>
 
-        {!!MYCELIUM_SERVER && <Text style={[styles.small, { color: c.muted, fontFamily: t.design === 'console' ? t.fonts.mono : undefined }]}>{captureNotice('mycelium')}</Text>}
-        <Text style={[styles.small, styles.gap, { color: c.faint }]}>You can change or remove this later in Settings.</Text>
+        {!!MYCELIUM_SERVER && <Text style={[styles.small, { color: c.muted }]}>{captureNotice('mycelium')}</Text>}
+        <Text style={[styles.small, { color: c.faint }]}>You can change or remove this later in Settings.</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -77,7 +82,9 @@ function ThisPhone() {
     return onDevicesChanged(() => void loadMe());
   }, [loadMe]);
 
-  const monitoringThisPhone = !!me && prefs.config?.profileId === me.id;
+  const cfg = prefs.config;
+  const monitoring = !!me && cfg?.profileId === me.id;
+  const viewingOther = !!me && !!cfg && isMyceliumConfig(cfg) && cfg.profileId !== me.id;
 
   async function start() {
     setBusy(true);
@@ -92,6 +99,15 @@ function ThisPhone() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function viewThisPhone() {
+    if (!me) return;
+    const config = await deviceConfig(me.id);
+    if (!config) return;
+    await prefs.saveConfig(config);
+    prefs.setDemo(false);
+    router.dismissTo('/');
   }
 
   useEffect(() => {
@@ -156,48 +172,61 @@ function ThisPhone() {
   }
 
   const showHint = !!wait && now - activeSince >= HINT_AFTER_MS;
+  const pill = wait ? <Pill label="Waiting" tone="neutral" /> : monitoring ? <Pill label="On" tone="good" /> : viewingOther ? <Pill label="Not shown" tone="neutral" /> : null;
 
   return (
-    <View>
-      <Text style={[styles.title, { color: c.text, fontFamily: t.design === 'console' ? t.fonts.mono : t.fonts.display }]}>This iPhone</Text>
+    <Card padded={false} style={styles.card}>
+      <View style={styles.head}>
+        <Text style={[styles.title, { color: c.text }]} accessibilityRole="header">{THIS_PHONE}</Text>
+        {pill}
+      </View>
+
       {wait ? (
         <>
           <Text style={[styles.body, { color: c.muted }]}>Almost done:</Text>
-          <Text style={[styles.body, { color: c.text }]}>{`1  In Safari, tap Allow.\n2  Open Settings, tap Profile Downloaded, then Install.\n3  Come back here.`}</Text>
-          <Text style={[styles.body, styles.gap, { color: c.muted }]}>Live opens by itself when the first lookups arrive.</Text>
+          <View style={styles.steps}>
+            <NumberedStep n={1} text="In Safari, tap Allow." />
+            <NumberedStep n={2} text="Open Settings, tap Profile Downloaded, then Install." />
+            <NumberedStep n={3} text="Come back here." />
+          </View>
+          <View style={styles.waitRow}>
+            <ActivityIndicator color={c.muted} />
+            <Text style={[styles.body, { color: c.muted, flex: 1 }]}>Waiting for lookups. Live opens by itself.</Text>
+          </View>
           {showHint && (
-            <Text style={[styles.body, styles.gap, { color: c.text }]}>
-              {`Nothing yet. If another DNS profile is installed (like NextDNS), open Settings > General > VPN & Device Management > DNS and choose Mycelium DNS · ${short(wait.deviceId)}. Then use any app for a moment.`}
+            <Text style={[styles.body, { color: c.text }]}>
+              {`Nothing yet. If another DNS profile is installed (like NextDNS), open Settings > General > VPN & Device Management > DNS and choose ${profileLabel(wait.deviceId)}. Then use any app for a moment.`}
             </Text>
           )}
-          <View style={styles.btns}>
-            <Button label="Open profile again" onPress={() => open(myceliumProfileUrl(wait.deviceId))} />
-            <Button label="Stop" onPress={() => setWait(null)} />
-          </View>
+          <SoftButton label="Open profile again" onPress={() => open(myceliumProfileUrl(wait.deviceId))} />
+          <TextLink label="Stop waiting" onPress={() => setWait(null)} />
         </>
-      ) : monitoringThisPhone ? (
+      ) : monitoring ? (
         <>
-          <Text style={[styles.body, { color: c.muted }]}>{`Monitoring is on. Profile: Mycelium DNS · ${short(me!.id)}.`}</Text>
-          <View style={styles.btns}>
-            <Button label="Open Live" primary onPress={() => router.replace('/live')} />
-            <Button label="Install profile again" onPress={() => void start()} />
-          </View>
+          <Text style={[styles.body, { color: c.muted }]}>{`Monitoring is on. Profile: ${profileLabel(me!.id)}.`}</Text>
+          <SoftButton label="Open Live" primary onPress={() => router.replace('/live')} />
+        </>
+      ) : viewingOther ? (
+        <>
+          <Text style={[styles.body, { color: c.muted }]}>The app is showing another device. Switch back to this phone's lookups.</Text>
+          <SoftButton label="View this phone" primary onPress={() => void viewThisPhone()} />
         </>
       ) : (
         <>
-          <Text style={[styles.body, { color: c.muted }]}>Installs a DNS profile so Mycelium can show which trackers this iPhone contacts. No account needed.</Text>
-          <View style={styles.btns}>
-            <Button label={busy ? 'Starting…' : 'Start monitoring'} primary onPress={() => !busy && void start()} />
-          </View>
+          <Text style={[styles.body, { color: c.muted }]}>Installs a DNS profile so Mycelium can show which trackers this phone contacts. No account needed.</Text>
+          <SoftButton label={busy ? 'Starting…' : 'Start monitoring'} primary onPress={() => !busy && void start()} />
         </>
       )}
-      {error && <Text style={[styles.body, styles.gap, { color: c.danger }]}>{error}</Text>}
+
+      {error && <Text style={[styles.body, { color: c.danger }]}>{error}</Text>}
+
       {me && !wait && (
-        <Pressable accessibilityRole="button" onPress={reset} style={styles.gap}>
-          <Text style={[styles.small, { color: c.danger, marginTop: 0 }]}>{`Reset this phone's ID (${short(me.id)}…)`}</Text>
-        </Pressable>
+        <View style={[styles.links, { borderTopColor: c.separator }]}>
+          <TextLink label="Install profile again" onPress={() => !busy && void start()} />
+          <TextLink label={`Reset ID (${short(me.id)}…)`} danger onPress={reset} />
+        </View>
       )}
-    </View>
+    </Card>
   );
 }
 
@@ -206,12 +235,12 @@ function OtherDevices() {
   const t = useTheme();
   const c = t.colors;
   const prefs = usePrefs();
-  const [list, setList] = useState<Device[]>([]);
+  const [others, setOthers] = useState<Device[]>([]);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
-  const load = useCallback(async () => setList(await listDevices()), []);
+  const load = useCallback(async () => setOthers((await listDevices()).filter((d) => !d.self)), []);
   useEffect(() => {
     void load();
     return onDevicesChanged(() => void load());
@@ -240,7 +269,7 @@ function OtherDevices() {
   }
 
   function remove(d: Device) {
-    Alert.alert(`Remove ${d.name}?`, `Its secret is deleted from this phone. Also remove the profile "Mycelium DNS · ${short(d.id)}" on that device, or it keeps sending lookups.`, [
+    Alert.alert(`Remove ${d.name}?`, `Its secret is deleted from this phone. Also remove the profile "${profileLabel(d.id)}" on that device, or it keeps sending lookups.`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Remove',
@@ -254,43 +283,52 @@ function OtherDevices() {
     ]);
   }
 
-  const input = [styles.input, { color: c.text, backgroundColor: c.surface, borderColor: c.separator, borderRadius: t.radius }];
-  const others = list.filter((d) => !d.self);
+  function actions(d: Device) {
+    const showing = prefs.config?.profileId === d.id;
+    Alert.alert(d.name, profileLabel(d.id), [
+      ...(showing ? [] : [{ text: 'View', onPress: () => void view(d) }]),
+      { text: 'Share link', onPress: () => void shareDeviceProfile(d).catch(() => undefined) },
+      { text: 'Remove', style: 'destructive' as const, onPress: () => remove(d) },
+      { text: 'Cancel', style: 'cancel' as const },
+    ]);
+  }
+
+  const input = [styles.input, { color: c.text, backgroundColor: c.bg, borderColor: c.separator }];
 
   return (
-    <View style={[styles.step, { borderTopColor: c.separator }]}>
-      <Text style={[styles.title, { color: c.text, fontFamily: t.design === 'console' ? t.fonts.mono : t.fonts.display }]}>Other devices</Text>
+    <View style={styles.section}>
+      <Text style={[styles.title, { color: c.text }]} accessibilityRole="header">Other devices</Text>
       <Text style={[styles.body, { color: c.muted }]}>
-        A device with its own profile gets its own list. Devices on this iPhone's hotspot without their own profile are mixed into this iPhone's list and can't be separated.
+        A device with its own profile gets its own list. Devices on this phone's hotspot without their own profile are mixed into this phone's list and can't be separated.
       </Text>
 
-      {list.map((d) => (
-        <View key={d.id} style={[styles.device, { borderColor: c.separator, borderRadius: t.radius, backgroundColor: c.surface }]}>
-          <Text style={[styles.body, { color: c.text, fontWeight: '600' }]}>
-            {d.name}
-            <Text style={{ color: c.muted, fontWeight: '400' }}>{`  · ${short(d.id)}${prefs.config?.profileId === d.id ? ' · showing' : ''}`}</Text>
-          </Text>
-          <View style={styles.btns}>
-            {prefs.config?.profileId !== d.id && <Button label="View" onPress={() => void view(d)} />}
-            {!d.self && <Button label="Share link" onPress={() => void shareDeviceProfile(d).catch(() => undefined)} />}
-            {!d.self && <Button label="Remove" onPress={() => remove(d)} />}
-          </View>
-        </View>
-      ))}
+      {others.length > 0 && (
+        <ListCard>
+          {others.map((d) => (
+            <ListRow
+              key={d.id}
+              title={d.name}
+              subtitle={`${profileLabel(d.id)}${prefs.config?.profileId === d.id ? ' · showing' : ''}`}
+              onPress={() => actions(d)}
+              chevron
+            />
+          ))}
+        </ListCard>
+      )}
 
-      <Text style={[styles.label, { color: c.text }]}>Add a device</Text>
-      <TextInput value={name} onChangeText={setName} placeholder="Name, like MacBook" placeholderTextColor={c.faint} autoCorrect={false} style={input} maxLength={40} />
-      <View style={styles.btns}>
-        <Button label={busy ? 'Adding…' : 'Add and share link'} primary onPress={() => !busy && name.trim() && void add()} />
-      </View>
-      {error && <Text style={[styles.body, { color: c.danger }]}>{error}</Text>}
+      <Card padded={false} style={styles.card}>
+        <Text style={[styles.label, { color: c.text }]}>Add a device</Text>
+        <TextInput value={name} onChangeText={setName} placeholder="Name, like MacBook" placeholderTextColor={c.faint} autoCorrect={false} style={input} maxLength={40} />
+        <SoftButton label={busy ? 'Adding…' : 'Add and share link'} onPress={() => !busy && name.trim() && void add()} />
+        {error && <Text style={[styles.body, { color: c.danger }]}>{error}</Text>}
+      </Card>
 
       {others.length > 0 && (
         <>
-          <Text style={[styles.body, styles.gap, { color: c.muted }]}>
+          <Text style={[styles.body, { color: c.muted }]}>
             {'iPhone or iPad: open the link in Safari, tap Allow, then Settings > Profile Downloaded > Install.\n\nMac (not tested yet): open the link in Safari and open the downloaded file. Then System Settings > General > Device Management, double-click the profile under Downloaded and click Install. To remove it, select it there and click Remove.'}
           </Text>
-          <Text style={[styles.small, { color: c.muted }]}>Only the link is shared. The secret that reads a device's lookups stays on this phone. "View" shows that device's lookups in this app.</Text>
+          <Text style={[styles.small, { color: c.muted }]}>Only the link is shared. The secret that reads a device's lookups stays on this phone. Tap a device to view its lookups in this app.</Text>
         </>
       )}
     </View>
@@ -309,7 +347,7 @@ function NextDnsSteps() {
   const id = profileId.trim();
   const key = apiKey.trim() || savedNext?.apiKey || '';
   const canTest = id.length > 0 && key.length > 0 && check.kind !== 'busy';
-  const input = [styles.input, { color: c.text, backgroundColor: c.surface, borderColor: c.separator, borderRadius: t.radius, fontFamily: t.fonts.mono }];
+  const input = [styles.input, { color: c.text, backgroundColor: c.bg, borderColor: c.separator, fontFamily: t.fonts.mono }];
 
   async function saveAndTest() {
     if (!canTest) return;
@@ -330,7 +368,7 @@ function NextDnsSteps() {
     <>
       <Step n={1} title="Make a free NextDNS account">
         <Text style={[styles.body, { color: c.muted }]}>On the Setup page, copy your ID. It is 6 letters and numbers, like abc123.</Text>
-        <Button label="Open my.nextdns.io" onPress={() => open('https://my.nextdns.io/signup')} />
+        <SoftButton label="Open my.nextdns.io" onPress={() => open('https://my.nextdns.io/signup')} />
       </Step>
 
       <Step n={2} title="Turn it on for this phone">
@@ -343,12 +381,12 @@ function NextDnsSteps() {
             {`Open Settings > Network & internet > Private DNS, choose "Private DNS provider hostname" and enter ${id || '<your ID>'}.dns.nextdns.io`}
           </Text>
         )}
-        {ios && <Button label="Open apple.nextdns.io" onPress={() => open('https://apple.nextdns.io')} />}
+        {ios && <SoftButton label="Open apple.nextdns.io" onPress={() => open('https://apple.nextdns.io')} />}
       </Step>
 
       <Step n={3} title="Copy your API key">
         <Text style={[styles.body, { color: c.muted }]}>On the Account page, scroll to API and copy the key.</Text>
-        <Button label="Open account page" onPress={() => open('https://my.nextdns.io/account')} />
+        <SoftButton label="Open account page" onPress={() => open('https://my.nextdns.io/account')} />
       </Step>
 
       <Step n={4} title="Paste both here">
@@ -366,9 +404,7 @@ function NextDnsSteps() {
           textContentType="password"
           style={input}
         />
-        <View style={styles.btns}>
-          <Button label={check.kind === 'busy' ? 'Checking…' : 'Save and test'} primary onPress={() => void saveAndTest()} />
-        </View>
+        <SoftButton label={check.kind === 'busy' ? 'Checking…' : 'Save and test'} primary onPress={() => void saveAndTest()} />
         <Text style={[styles.body, { color: c.muted }]}>The key stays on this phone, in the secure store.</Text>
         <Result check={check} />
       </Step>
@@ -378,52 +414,80 @@ function NextDnsSteps() {
 }
 
 function Result({ check }: { check: Check }) {
-  const t = useTheme();
-  const c = t.colors;
+  const c = useTheme().colors;
   if (check.kind === 'error') return <Text style={[styles.body, { color: c.danger }]}>{check.message}</Text>;
   if (check.kind !== 'ok') return null;
   return (
-    <View style={styles.result}>
+    <>
       <Text style={[styles.body, { color: c.text }]}>
         {check.lookups > 0
           ? `Connected. NextDNS saw ${check.lookups} lookups from the last 10 minutes. Demo mode is now off.`
           : 'Connected, but no lookups from the last 10 minutes yet. Check step 2, use the phone for a minute, then open Live. Demo mode is now off.'}
       </Text>
-      <View style={styles.btns}>
-        <Button label="Open Live" primary onPress={() => router.replace('/live')} />
-        <Button label="Overview" onPress={() => router.dismissTo('/')} />
-      </View>
-    </View>
+      <SoftButton label="Open Live" primary onPress={() => router.replace('/live')} />
+      <SoftButton label="Overview" onPress={() => router.dismissTo('/')} />
+    </>
   );
 }
 
 function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
-  const t = useTheme();
-  const c = t.colors;
-  const font = t.design === 'console' ? t.fonts.mono : t.fonts.display;
+  const c = useTheme().colors;
   return (
-    <View style={[styles.step, { borderTopColor: c.separator }]}>
-      <Text style={[styles.stepTitle, { color: c.text, fontFamily: font, fontWeight: t.design === 'report' ? '400' : '700' }]}>
-        <Text style={{ color: c.accent }}>{`${n}  `}</Text>
-        {title}
-      </Text>
-      <View style={styles.stepBody}>{children}</View>
+    <Card padded={false} style={styles.card}>
+      <View style={styles.head}>
+        <Num n={n} />
+        <Text style={[styles.stepTitle, { color: c.text }]}>{title}</Text>
+      </View>
+      {children}
+    </Card>
+  );
+}
+
+function NumberedStep({ n, text }: { n: number; text: string }) {
+  const c = useTheme().colors;
+  return (
+    <View style={styles.numbered}>
+      <Num n={n} />
+      <Text style={[styles.body, { color: c.text, flex: 1 }]}>{text}</Text>
     </View>
   );
 }
 
+function Num({ n }: { n: number }) {
+  const t = useTheme();
+  return (
+    <View style={[styles.num, { backgroundColor: softTokens(t.dark).neutralBg }]}>
+      <Text style={[styles.numText, { color: t.colors.accent }]}>{n}</Text>
+    </View>
+  );
+}
+
+function TextLink({ label, onPress, danger }: { label: string; onPress: () => void; danger?: boolean }) {
+  const c = useTheme().colors;
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={S.s} style={styles.link}>
+      <Text style={[styles.linkText, { color: danger ? c.danger : c.accent }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  content: { padding: 16, paddingBottom: 40 },
-  title: { fontSize: 20, fontWeight: '700', marginBottom: 8 },
+  content: { padding: S.m, paddingBottom: S.xl, gap: S.l },
+  card: { padding: S.m, gap: S.m },
+  section: { gap: S.m },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: S.s },
+  title: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3 },
+  stepTitle: { flex: 1, fontSize: 17, fontWeight: '600' },
   body: { fontSize: 15, lineHeight: 21 },
-  small: { fontSize: 13, lineHeight: 18, marginTop: 20 },
-  gap: { marginTop: 12 },
-  step: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 18, paddingTop: 14 },
-  stepTitle: { fontSize: 18, marginBottom: 8 },
-  stepBody: { gap: 10, alignItems: 'flex-start' },
-  label: { fontSize: 13, marginTop: 14 },
-  input: { alignSelf: 'stretch', fontSize: 15, paddingHorizontal: 12, paddingVertical: 10, borderWidth: StyleSheet.hairlineWidth, marginTop: 6 },
-  btns: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 10 },
-  device: { borderWidth: StyleSheet.hairlineWidth, padding: 12, marginTop: 10 },
-  result: { gap: 10, alignSelf: 'stretch' },
+  small: { fontSize: 13, lineHeight: 18 },
+  label: { fontSize: 13, fontWeight: '600' },
+  steps: { gap: S.s },
+  numbered: { flexDirection: 'row', alignItems: 'flex-start', gap: S.s },
+  num: { width: S.l, height: S.l, borderRadius: S.l / 2, alignItems: 'center', justifyContent: 'center' },
+  numText: { fontSize: 13, fontWeight: '700' },
+  waitRow: { flexDirection: 'row', alignItems: 'center', gap: S.s },
+  input: { alignSelf: 'stretch', fontSize: 15, paddingHorizontal: S.m, paddingVertical: S.s, minHeight: 48, borderWidth: StyleSheet.hairlineWidth, borderRadius: S.m },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: S.s, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: S.s },
+  link: { minHeight: 44, justifyContent: 'center' },
+  linkText: { fontSize: 15, fontWeight: '500' },
 });
