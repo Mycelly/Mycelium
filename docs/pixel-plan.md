@@ -1,0 +1,16 @@
+# Pixel Home plan (from Android garden/)
+- Layout: full-screen scene drawn in art pixels, scaled with nearest-neighbor (crisp). Fit width 320 art px at 1x; pinch/double-tap zoom 1-3x, pan only when zoomed, reset button (target icon) bottom-right above the sheet.
+- Layers back to front: sky_day, room_day, terrain, decor (tufts, pond, glowcaps), creatures sorted by y, red threads, snoops, glass_front.
+- Islands, not a jar: one "This phone" island for live data; app islands only from an imported report (max 16, "+N more" pill).
+- Menu = bottom sheet with 3 stops (peek 88pt / half / full), drag handle, snap on fling (>1200 px/s), tap header toggles peek/half.
+- Peek: one line ("N companies got lookups" or "No tracker lookups") + 3 mini stats: islands, companies, blocked.
+- Half/full: list (portrait, name, lookups, mood chip) -> tap = card (lookups, companies, Block buttons only for live sources that can block).
+- Tap creature/parasite = select + ring + open sheet at half + center camera; tap empty = deselect.
+- Placement: each pet gets slot crc(seed) % min(slots, pets+1), next free slot on clash (slots >18 px x / 12 px y apart); sorted by id so stable.
+- Parasites = tracker companies still not blocked (`visiting`), max 3 drawn per creature at offsets (-w/2+3,-h/2), (w/2-3,-h/3), (2,-h+4), sprite snoop_{1+crc(company)%3}, wobble +-1.5 px.
+- Infection 0..3: share of lookups to unblocked trackers >30% or >=3 companies = 3; >12% or 2 = 2; else 1. Sprite: s2 for 0-1, s4 for 2-3 (only stages we have).
+- Mood: sleepy (no lookup 3 h), sick (infection >=2), grumpy (new tracker <30 min), happy (no parasites), else content; bubble/hop every 8 s per creature.
+- Threads: dashed red line from each parasite up to the island's top edge (data leaving), dashes move upward.
+- Block (real, live sources only): poof + sparkle + hop, parasite removed only after the server confirms. Never fake it; demo data never blocks.
+- Motion: one ~10 fps clock on the UI thread (Reanimated); Reduce Motion = static frame. No weather/seasons/sounds/drag-to-move (out of scope).
+- Assets: mobile/assets/pixel (creature_01..08_s2/s4, snoop_1..3, terrain, tufts, pond, glowcaps, sky/room_day, glass_front), PixelifySans font.
