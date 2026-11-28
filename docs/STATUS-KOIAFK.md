@@ -105,7 +105,12 @@
 - Found Sat 28 Nov: devices on the iPhone's Personal Hotspot are captured too (a laptop's YouTube and Hack The Box
   lookups showed up). Today's iPhone test counts (app: 8 of 162, 3 companies; website: 8 of 138, 4 companies)
   may include the laptop's lookups. Now said plainly in README, website (before install and on the dashboard),
-  setup screen (`captureNotice('mycelium')`) and the profile's description (needs deploy).
+  setup screen (`captureNotice('mycelium')`) and the profile's description.
+  Deployed (version b254f2ba; previous 6e9812f7 for rollback): DNS GET/POST answered, in /logs, website and
+  profile show the hotspot text.
+- Hotspot test (Sat 28 Nov): with the laptop's DNS set to 1.1.1.1 on the hotspot, its lookups (archive.org,
+  Pinterest) did not appear. After undoing it, laptop lookups came back. So a hotspot device is captured only
+  when it uses the iPhone's DNS.
 
 ## In progress
 - Nothing. Task 4 core done on iPhone; open: website report import on a real iPhone.
