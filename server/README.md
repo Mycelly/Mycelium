@@ -4,7 +4,7 @@ Cloudflare Worker (free plan) + D1. DNS-over-HTTPS forwarder that keeps (id, sec
 
 | Route | What |
 |---|---|
-| `GET/POST /dns-query/<id>` | RFC 8484. Forwards to `UPSTREAM` (cloudflare-dns.com). Stores the question name after answering; storage errors are ignored. |
+| `GET/POST /dns-query/<id>` | RFC 8484. Forwards to `UPSTREAM` (cloudflare-dns.com): one retry on a network error or 5xx, 5 s for both; then DNS SERVFAIL (HTTP 200). 4xx is passed on. POST max 65,535 bytes. Stores the question name after answering; storage errors are ignored. |
 | `GET /profile/<id>` | iOS `.mobileconfig` (`com.apple.dnsSettings.managed`, DoH URL with the id only). |
 | `POST /new` | `{ secret, id }`. `id = base32(SHA-256(secret))[:24]`. Nothing is stored. |
 | `GET /logs?since=-24h\|ISO&cursor=&limit=1000` | `Authorization: Bearer <secret>`. `{ id, data: [{timestamp, domain, status}], meta: { cursor } }`, newest first, max 1000 per page. `status` is `default` or `blocked`. |
@@ -15,7 +15,8 @@ Cloudflare Worker (free plan) + D1. DNS-over-HTTPS forwarder that keeps (id, sec
 - Blocked answer: A `0.0.0.0`, AAAA `::`, every other type (HTTPS, SVCB, …) NOERROR with no records, TTL 60 s.
 - The block check runs alongside the upstream fetch. Each isolate keeps a copy of an id's list for 30 s
   (1 D1 read of the list, then none). It waits at most 250 ms; on timeout or any D1 error the query is answered
-  normally (failed reads retried after 10 s). Added delay: ~0 on a cached list, else hidden behind the upstream.
+  normally (failed reads retried after 10 s; a read still running after 10 s is replaced). Added delay: ~0 on a
+  cached list, else hidden behind the upstream.
 - Never blocked: this server's own host and its subdomains (adding the host or a parent like `workers.dev` is 409).
 - Applies: a change is live at once in the isolate that took it, in others within 30 s. The phone may keep an
   earlier real answer until its TTL runs out, and open connections keep working. Unblock: same 30 s + up to 60 s
@@ -30,8 +31,19 @@ must match `mobile/src/capture` (parity tests in `mobile/src/capture/tests/web.t
 
 Hourly cron deletes rows older than 24 h. `observability` is off. No IPs are read.
 
-Free plan limits: 100k Worker requests/day (one per DNS lookup), D1 100k rows written/day
-(one per new (second, domain); the hourly delete also counts). Enough for a few phones, not many.
+Free plan limits: 100k Worker requests/day (one per DNS query; iOS asks A, AAAA and HTTPS), D1 100k rows
+written/day, 5M rows read/day, all reset at 00:00 UTC. Measured per statement on a local D1:
+
+| Statement | Rows read | Rows written |
+|---|---|---|
+| new (second, domain) / same one again | 0 / 0 | 1 / 0 |
+| block-list check (per ID, per isolate, per 30 s) | list size | 0 |
+| `/logs` | rows returned + 1 | 0 |
+| hourly purge | whole table | 1 per deleted row |
+
+So a phone with R rows a day costs about 2-3 x R requests, 2 x R writes, and 24 x (all rows) reads for the purge.
+Estimate: 12-20 phones in daily use. Over the request limit Cloudflare answers Error 1027 until 00:00 UTC, so DNS
+stops for every profile; over a D1 limit DNS keeps working and only storing/reading stops.
 
 ## Test
 

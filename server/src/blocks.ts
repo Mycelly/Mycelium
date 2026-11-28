@@ -35,28 +35,32 @@ export function matches(list: ReadonlySet<string>, name: string): boolean {
 
 // Per-isolate cache. Isolates come and go, so a miss just means one D1 read.
 const cache = new Map<string, { list: ReadonlySet<string>; at: number }>();
-const loading = new Map<string, { p: Promise<ReadonlySet<string> | null>; start: number }>();
+type Loading = { p: Promise<ReadonlySet<string> | null>; start: number };
+const loading = new Map<string, Loading>();
 
 function remember(id: string, list: ReadonlySet<string>, at: number) {
   if (cache.size >= CACHE_IDS) cache.clear();
   cache.set(id, { list, at });
 }
 
-function load(db: D1, id: string): Promise<ReadonlySet<string> | null> {
-  return Promise.resolve()
+/** Starts one read. Its result is used only if no newer read or change replaced it meanwhile. */
+function load(db: D1, id: string, now: number): Loading {
+  const l: Loading = { start: now, p: Promise.resolve(null) };
+  l.p = Promise.resolve()
     .then(() => db.prepare('SELECT domain FROM blocks WHERE id = ?1').bind(id).all<{ domain: string }>())
     .then(
-      (r) => {
-        const list = new Set(r.results.map((x) => x.domain));
-        remember(id, list, Date.now());
-        return list;
-      },
-      () => {
-        remember(id, new Set(), Date.now() - CACHE_MS + RETRY_MS);
-        return null;
-      },
+      (r) => new Set(r.results.map((x) => x.domain)) as ReadonlySet<string>,
+      () => null,
     )
-    .finally(() => loading.delete(id));
+    .then((list) => {
+      if (loading.get(id) !== l) return list;
+      loading.delete(id);
+      if (list) remember(id, list, Date.now());
+      else remember(id, new Set(), Date.now() - CACHE_MS + RETRY_MS);
+      return list;
+    });
+  loading.set(id, l);
+  return l;
 }
 
 /** Never throws, never waits more than WAIT_MS. false when unsure. */
@@ -65,9 +69,9 @@ export async function isBlocked(db: D1, id: string, name: string, waitUntil: (p:
   const hit = cache.get(id);
   if (hit && now - hit.at < CACHE_MS) return matches(hit.list, name);
   let l = loading.get(id);
-  if (!l) {
-    l = { p: load(db, id), start: now };
-    loading.set(id, l);
+  // A read that has not finished after RETRY_MS is given up on; a new one starts.
+  if (!l || now - l.start > RETRY_MS) {
+    l = load(db, id, now);
     waitUntil(l.p);
   }
   const left = WAIT_MS - (now - l.start);
@@ -78,8 +82,11 @@ export async function isBlocked(db: D1, id: string, name: string, waitUntil: (p:
   return list ? matches(list, name) : false;
 }
 
-/** Changes made through this isolate apply at once here; other isolates within CACHE_MS. */
-export const forget = (id: string) => void cache.delete(id);
+/** Changes made through this isolate apply at once here (a read in flight is ignored); other isolates within CACHE_MS. */
+export function forget(id: string) {
+  cache.delete(id);
+  loading.delete(id);
+}
 
 export async function listBlocks(db: D1, id: string): Promise<string[]> {
   return (await db.prepare('SELECT domain FROM blocks WHERE id = ?1 ORDER BY domain').bind(id).all<{ domain: string }>()).results.map((r) => r.domain);

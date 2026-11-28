@@ -1,6 +1,6 @@
 // Mycelium DNS: DNS-over-HTTPS forwarder that remembers (time, domain) for 24 h per id. No IPs are read or stored.
 import { addBlock, BLOCK_MAX, cleanDomain, covers, isBlocked, listBlocks, removeBlock } from './blocks.ts';
-import { b64urlDecode, BLOCK_TTL, blockedAnswer, canAnswer, parseQuestion, type Question } from './dns.ts';
+import { b64urlDecode, BLOCK_TTL, blockedAnswer, canAnswer, parseQuestion, type Question, servfail } from './dns.ts';
 import { type D1, deriveId, ID_RE, newSecret, PAGE_MAX, parseSince, purge, readPage, SECRET_RE, store } from './logs.ts';
 import { mobileconfig } from './profile.ts';
 
@@ -17,19 +17,68 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const text = (body: string, status: number) => new Response(body, { status, headers: { 'content-type': 'text/plain' } });
 
+/** Longest wait for the upstream resolver (both tries together). Changed only by tests. */
+export const timing = { upstreamMs: 5_000 };
+
+/** Body up to `max` bytes, or null (too big, or not readable). Stops reading as soon as it is too big. */
+async function readCapped(req: Request, max: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (Number(req.headers.get('content-length') ?? 0) > max) return null;
+  const reader = req.body?.getReader();
+  if (!reader) return new Uint8Array(0);
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > max) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.length;
+  }
+  return out;
+}
+
+/** Upstream answer, or null. Retries once on a network error or 5xx; 4xx (a bad query) is passed on. */
+async function forward(url: string, init: RequestInit): Promise<Response | null> {
+  const signal = AbortSignal.timeout(timing.upstreamMs);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(url, { ...init, signal });
+      if (res.status < 500) return res;
+      await res.body?.cancel().catch(() => undefined);
+    } catch {
+      if (signal.aborted) return null;
+    }
+  }
+  return null;
+}
+
 async function dnsQuery(req: Request, env: Env, ctx: Ctx, id: string): Promise<Response> {
   let wire: Uint8Array | null;
   let upstreamInit: RequestInit;
   let upstreamUrl = env.UPSTREAM;
   if (req.method === 'GET') {
-    const dns = new URL(req.url).searchParams.get('dns');
+    // RFC 8484 says no "=" padding; some clients add it and the upstream refuses it.
+    const dns = new URL(req.url).searchParams.get('dns')?.replace(/=+$/, '');
     if (!dns) return text('missing dns parameter', 400);
     upstreamUrl += `?dns=${encodeURIComponent(dns)}`;
     upstreamInit = { method: 'GET', headers: { accept: DNS_TYPE } };
     wire = b64urlDecode(dns);
   } else if (req.method === 'POST') {
-    const body = new Uint8Array(await req.arrayBuffer());
-    if (body.length === 0 || body.length > 65535) return text('bad body', 400);
+    const body = await readCapped(req, 65535);
+    if (!body || body.length === 0) return text('bad body', 400);
     upstreamInit = { method: 'POST', headers: { accept: DNS_TYPE, 'content-type': DNS_TYPE }, body };
     wire = body;
   } else {
@@ -43,9 +92,10 @@ async function dnsQuery(req: Request, env: Env, ctx: Ctx, id: string): Promise<R
     // forward undecodable queries as they are
   }
   // Upstream starts at once; the block check runs alongside it and never fails the answer.
-  const upstream = fetch(upstreamUrl, upstreamInit).catch(() => null);
+  const upstream = forward(upstreamUrl, upstreamInit);
+  const answerable = !!wire && !!q && canAnswer(wire, q);
   let blocked = false;
-  if (wire && q && canAnswer(wire, q) && !covers(new URL(req.url).hostname, q.name)) {
+  if (wire && q && answerable && !covers(new URL(req.url).hostname, q.name)) {
     try {
       blocked = await isBlocked(env.DB, id, q.name, (p) => ctx.waitUntil(p));
     } catch {
@@ -66,7 +116,10 @@ async function dnsQuery(req: Request, env: Env, ctx: Ctx, id: string): Promise<R
   }
 
   const up = await upstream;
-  if (!up) return text('upstream unreachable', 502);
+  if (!up) {
+    if (wire && q && answerable) return new Response(servfail(wire, q), { headers: { 'content-type': DNS_TYPE, 'cache-control': 'no-store' } });
+    return text('upstream unreachable', 502);
+  }
   const headers = new Headers({ 'content-type': up.headers.get('content-type') ?? DNS_TYPE });
   const cc = up.headers.get('cache-control');
   if (cc) headers.set('cache-control', cc);
@@ -86,7 +139,13 @@ async function blocks(req: Request, env: Env, path: string | undefined): Promise
   try {
     if (req.method === 'GET' && path === undefined) return json({ id, data: await listBlocks(env.DB, id) });
     if (req.method === 'POST' && path === undefined) {
-      const body = (await req.json().catch(() => null)) as { domain?: unknown } | null;
+      const raw = await readCapped(req, 4096);
+      let body: { domain?: unknown } | null = null;
+      try {
+        body = raw ? JSON.parse(new TextDecoder().decode(raw)) : null;
+      } catch {
+        // stays null -> bad domain
+      }
       const domain = cleanDomain(body?.domain);
       if (!domain) return json({ error: 'bad domain' }, 400);
       // Blocking our own host (or a parent like workers.dev) would cut the phone off from this server.

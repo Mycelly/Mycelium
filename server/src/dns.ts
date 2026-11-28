@@ -56,10 +56,18 @@ const AAAA = 28;
  */
 export function blockedAnswer(msg: Uint8Array, q: Question): Uint8Array<ArrayBuffer> {
   const size = q.type === A ? 4 : q.type === AAAA ? 16 : 0;
-  const hadOpt = ((msg[10] << 8) | msg[11]) > 0;
-  const header = [msg[0], msg[1], 0x80 | (msg[2] & 0x01), 0x80, 0, 1, 0, size ? 1 : 0, 0, 0, 0, hadOpt ? 1 : 0];
   const ttl = [(BLOCK_TTL >>> 24) & 255, (BLOCK_TTL >>> 16) & 255, (BLOCK_TTL >>> 8) & 255, BLOCK_TTL & 255];
   const answer = size ? [0xc0, 0x0c, q.type >> 8, q.type & 255, 0, 1, ...ttl, 0, size, ...new Array<number>(size).fill(0)] : [];
+  return reply(msg, q, 0, answer);
+}
+
+/** SERVFAIL for a query we could not get an answer for (RFC 8484: still HTTP 200). */
+export const servfail = (msg: Uint8Array, q: Question): Uint8Array<ArrayBuffer> => reply(msg, q, 2, []);
+
+/** Same id, question and RD flag; at most one answer record; OPT echoed if the query had one. */
+function reply(msg: Uint8Array, q: Question, rcode: number, answer: number[]): Uint8Array<ArrayBuffer> {
+  const hadOpt = ((msg[10] << 8) | msg[11]) > 0;
+  const header = [msg[0], msg[1], 0x80 | (msg[2] & 0x01), 0x80 | rcode, 0, 1, 0, answer.length ? 1 : 0, 0, 0, 0, hadOpt ? 1 : 0];
   const opt = hadOpt ? [0, 0, 41, 0x10, 0x00, 0, 0, 0, 0, 0, 0] : [];
   return new Uint8Array([...header, ...msg.subarray(12, q.end), ...answer, ...opt]);
 }
