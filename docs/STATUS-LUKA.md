@@ -46,6 +46,13 @@
   companies), Company detail per-domain status + Block (confirm sheet) / Undo. Capture cannot block yet, so the
   UI says so per source and blocks nothing. `good` (green) colour token added to all themes.
 
+- Step 3 (Soft building blocks, not selectable yet): `theme/soft.ts` (light/dark tokens, hero, shadow, radii),
+  `ui/soft/`: `motion.tsx` (staggered entrance, press scale, list layout, grow, CountUp on the UI thread; all off
+  with Reduce Motion), `Card`, `HeroCard` (dark, thin vertical-line chart), `parts.tsx` (Pill, IconButton,
+  StatTile, SectionHeader, ListCard, ListRow), `DotMatrix` (static halftone, max 300 dots).
+  Temporary route `app/soft-preview.tsx` (light + dark side by side, fake numbers), reached from Settings in dev
+  builds only (`__DEV__`). Remove before release.
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.
@@ -55,7 +62,8 @@
 - `limit` 10..1000, paginate with `meta.pagination.cursor`; `from` accepts ISO or `-1h`.
 
 ## In progress
-- 3 designs: steps 1-2 done (switcher, Native fixes, shared needs-blocking + Native UI). Next: steps from Luka (shared blocking, Soft, Pixel).
+- 3 designs: steps 1-3 done (switcher, Native fixes, needs-blocking + Native UI, Soft building blocks).
+- Later: koiafk's device requests (show which device is shown; Live auto-start) — not started. Next: steps from Luka (shared blocking, Soft, Pixel).
 
 ## Blocked / needs koiafk
 - Blocking. Please export from `capture/index.ts` (errors must never contain key/secret):

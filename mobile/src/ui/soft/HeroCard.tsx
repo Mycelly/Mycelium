@@ -1,0 +1,70 @@
+import type { ReactNode } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+
+import { useTheme } from '../../theme';
+import { softTokens } from '../../theme/soft';
+import { Card } from './Card';
+import { CountUp, useGrow } from './motion';
+
+interface Props {
+  label: string;
+  value: number;
+  suffix?: string;
+  caption?: string;
+  /** e.g. lookups per hour, oldest first. One thin line per value. */
+  series: number[];
+  /** Indexes drawn in the accent colour (e.g. the current hour). */
+  highlight?: number[];
+  /** Indexes drawn in red (e.g. hours with trackers that need blocking). */
+  alert?: number[];
+  right?: ReactNode;
+  index?: number;
+  onPress?: () => void;
+}
+
+const CHART_H = 64;
+
+/** One dark card per screen: key number, caption and a thin vertical-line chart. */
+export function HeroCard({ label, value, suffix, caption, series, highlight = [], alert = [], right, index, onPress }: Props) {
+  const t = useTheme();
+  const k = softTokens(t.dark);
+  const grow = useGrow();
+  const chartStyle = useAnimatedStyle(() => ({ transform: [{ scaleY: grow.get() }] }));
+  const max = Math.max(1, ...series);
+
+  return (
+    <Card dark index={index} onPress={onPress} accessibilityLabel={`${label}: ${value}${suffix ?? ''}`}>
+      <View style={styles.top}>
+        <Text style={[styles.label, { color: k.heroMuted }]}>{label}</Text>
+        {right}
+      </View>
+      <CountUp value={value} suffix={suffix} style={[styles.value, { color: k.heroText }]} />
+      {caption ? <Text style={[styles.caption, { color: k.heroMuted }]}>{caption}</Text> : null}
+
+      <Animated.View style={[styles.chart, { transformOrigin: 'bottom' }, chartStyle]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {series.map((v, i) => (
+          <View
+            key={i}
+            style={[
+              styles.line,
+              {
+                height: Math.max(3, (v / max) * CHART_H),
+                backgroundColor: alert.includes(i) ? t.colors.danger : highlight.includes(i) ? t.colors.accent : k.heroLine,
+              },
+            ]}
+          />
+        ))}
+      </Animated.View>
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 24 },
+  label: { fontSize: 15, fontWeight: '500' },
+  value: { fontSize: 52, fontWeight: '700', letterSpacing: -1.5, marginTop: 6 },
+  caption: { fontSize: 14, lineHeight: 19, marginTop: 2 },
+  chart: { height: CHART_H, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 20 },
+  line: { width: 3, borderRadius: 1.5 },
+});

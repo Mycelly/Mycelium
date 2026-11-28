@@ -1,6 +1,8 @@
 import { createContext, useContext } from 'react';
 import { Platform } from 'react-native';
 
+import { softColors } from './soft';
+
 // 'report' (B) and 'console' (C) are old designs: still in the code, hidden from the switcher.
 export type DesignId = 'native' | 'soft' | 'pixel' | 'report' | 'console';
 
@@ -91,7 +93,10 @@ const consoleTheme = (): Theme => ({
   radius: 8,
 });
 
+const softTheme = (dark: boolean): Theme => ({ design: 'soft', dark, colors: softColors(dark), fonts: { mono }, radius: 22 });
+
 export function makeTheme(design: DesignId, dark: boolean): Theme {
+  if (design === 'soft') return softTheme(dark);
   if (design === 'report') return report(dark);
   if (design === 'console') return consoleTheme();
   return native(dark);

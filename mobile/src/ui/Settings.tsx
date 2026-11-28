@@ -146,6 +146,11 @@ export function SettingsScreen() {
           })}
         </Group>
         <Note>All designs show the same data. Your choice is saved on this phone.</Note>
+        {__DEV__ ? (
+          <Group>
+            <Row title="Soft preview" subtitle="Temporary, dev builds only" chevron onPress={() => router.push('/soft-preview')} />
+          </Group>
+        ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );

@@ -57,6 +57,7 @@ function ThemedStack() {
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="report" options={{ title: 'App Privacy Report', headerLargeTitleEnabled: false }} />
         <Stack.Screen name="live" options={{ title: 'Live', headerLargeTitleEnabled: false }} />
+        <Stack.Screen name="soft-preview" options={{ title: 'Soft preview', headerLargeTitleEnabled: false }} />
         <Stack.Screen name="setup" options={{ title: 'Set up live capture', headerLargeTitleEnabled: false }} />
       </Stack>
       </ReportProvider>

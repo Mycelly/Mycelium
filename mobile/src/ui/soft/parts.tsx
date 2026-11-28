@@ -1,0 +1,172 @@
+// Small Soft parts: Pill, IconButton, StatTile, SectionHeader, ListCard + ListRow.
+import { type SFSymbol, SymbolView } from 'expo-symbols';
+import { Children, type ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+
+import { useTheme } from '../../theme';
+import { softTokens } from '../../theme/soft';
+import { Card } from './Card';
+import { AnimatedPressable, CountUp, listLayout, usePressScale } from './motion';
+
+export type Tone = 'danger' | 'good' | 'neutral' | 'accent';
+
+function useTone(tone: Tone) {
+  const t = useTheme();
+  const k = softTokens(t.dark);
+  return {
+    danger: { fg: t.colors.danger, bg: k.dangerBg },
+    good: { fg: t.colors.good, bg: k.goodBg },
+    neutral: { fg: t.colors.muted, bg: k.neutralBg },
+    accent: { fg: t.colors.accent, bg: k.neutralBg },
+  }[tone];
+}
+
+/** Small pill badge. Red = needs blocking, green = blocked / good. */
+export function Pill({ label, tone = 'neutral', dot = true }: { label: string; tone?: Tone; dot?: boolean }) {
+  const c = useTone(tone);
+  return (
+    <View style={[styles.pill, { backgroundColor: c.bg }]}>
+      {dot ? <View style={[styles.dot, { backgroundColor: c.fg }]} /> : null}
+      <Text style={[styles.pillText, { color: c.fg }]}>{label}</Text>
+    </View>
+  );
+}
+
+/** Text shown where SF Symbols are not available (Android). */
+function Glyph({ text, color, size }: { text: string; color: string; size: number }) {
+  return <Text style={{ color, fontSize: size * 0.8, fontWeight: '600' }}>{text}</Text>;
+}
+
+interface IconProps { icon: SFSymbol; glyph: string; label: string; onPress: () => void; variant?: 'surface' | 'dark' | 'accent'; size?: number }
+
+/** Round icon button (SF Symbol). `glyph` is the fallback on Android. */
+export function IconButton({ icon, glyph, label, onPress, variant = 'surface', size = 44 }: IconProps) {
+  const t = useTheme();
+  const k = softTokens(t.dark);
+  const press = usePressScale(0.92);
+  const bg = variant === 'dark' ? k.hero : variant === 'accent' ? t.colors.accent : t.colors.surface;
+  const fg = variant === 'surface' ? t.colors.text : variant === 'accent' ? t.colors.onAccent : k.heroText;
+  return (
+    <AnimatedPressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={6}
+      onPress={onPress}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+      style={[
+        styles.icon,
+        { width: size, height: size, borderRadius: size / 2, backgroundColor: bg },
+        variant === 'surface' ? k.shadow : null,
+        variant === 'surface' && k.border ? { borderWidth: StyleSheet.hairlineWidth, borderColor: k.border } : null,
+        press.style,
+      ]}
+    >
+      <SymbolView name={icon} size={size * 0.42} tintColor={fg} weight="medium" fallback={<Glyph text={glyph} color={fg} size={size * 0.42} />} />
+    </AnimatedPressable>
+  );
+}
+
+/** Small stat tile: number (counts up), label, optional tone for the number. */
+export function StatTile({ value, label, tone, index, suffix }: { value: number; label: string; tone?: Tone; index?: number; suffix?: string }) {
+  const t = useTheme();
+  const k = softTokens(t.dark);
+  const c = useTone(tone ?? 'neutral');
+  return (
+    <Card index={index} padded={false} style={[styles.tile, { borderRadius: k.radius.tile }]}>
+      <CountUp value={value} suffix={suffix} style={[styles.tileNum, { color: tone ? c.fg : t.colors.text }]} />
+      <Text style={[styles.tileLbl, { color: t.colors.muted }]} numberOfLines={2}>{label}</Text>
+    </Card>
+  );
+}
+
+/** Section title with an optional text action on the right (e.g. "See all"). */
+export function SectionHeader({ title, action }: { title: string; action?: { label: string; onPress: () => void } }) {
+  const t = useTheme();
+  return (
+    <View style={styles.sh}>
+      <Text style={[styles.shTitle, { color: t.colors.text }]} accessibilityRole="header">{title}</Text>
+      {action ? (
+        <Text style={[styles.shAction, { color: t.colors.accent }]} onPress={action.onPress} accessibilityRole="button" suppressHighlighting>
+          {action.label}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** Card that holds ListRows with inset separators. Rows animate smoothly when the list changes. */
+export function ListCard({ children, index }: { children: ReactNode; index?: number }) {
+  const t = useTheme();
+  const items = Children.toArray(children);
+  return (
+    <Card index={index} padded={false} style={styles.listCard}>
+      {items.map((child, i) => (
+        <Animated.View key={(child as { key?: string }).key ?? i} layout={listLayout}>
+          {i > 0 && <View style={[styles.sep, { backgroundColor: t.colors.separator }]} />}
+          {child}
+        </Animated.View>
+      ))}
+    </Card>
+  );
+}
+
+interface RowProps {
+  title: string;
+  subtitle?: string;
+  icon?: SFSymbol;
+  glyph?: string;
+  tone?: Tone;
+  right?: ReactNode;
+  onPress?: () => void;
+  chevron?: boolean;
+}
+
+export function ListRow({ title, subtitle, icon, glyph = '•', tone = 'neutral', right, onPress, chevron }: RowProps) {
+  const t = useTheme();
+  const c = useTone(tone);
+  const body = (
+    <View style={styles.row}>
+      {icon ? (
+        <View style={[styles.rowIcon, { backgroundColor: c.bg }]}>
+          <SymbolView name={icon} size={17} tintColor={c.fg} fallback={<Glyph text={glyph} color={c.fg} size={17} />} />
+        </View>
+      ) : null}
+      <View style={styles.rowText}>
+        <Text numberOfLines={1} style={[styles.rowTitle, { color: t.colors.text }]}>{title}</Text>
+        {subtitle ? <Text numberOfLines={2} style={[styles.rowSub, { color: t.colors.muted }]}>{subtitle}</Text> : null}
+      </View>
+      {right}
+      {chevron ? (
+        <SymbolView name="chevron.right" size={13} tintColor={t.colors.faint} weight="semibold" fallback={<Glyph text="›" color={t.colors.faint} size={18} />} />
+      ) : null}
+    </View>
+  );
+  if (!onPress) return body;
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ backgroundColor: pressed ? t.colors.separator : 'transparent' })}>
+      {body}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  pill: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, gap: 6 },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  pillText: { fontSize: 12, fontWeight: '600' },
+  icon: { alignItems: 'center', justifyContent: 'center' },
+  tile: { flex: 1, paddingHorizontal: 16, paddingVertical: 14, minHeight: 96, justifyContent: 'space-between' },
+  tileNum: { fontSize: 28, fontWeight: '700', letterSpacing: -0.5 },
+  tileLbl: { fontSize: 13, lineHeight: 17, marginTop: 6 },
+  sh: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 28, marginBottom: 12, paddingHorizontal: 4 },
+  shTitle: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3 },
+  shAction: { fontSize: 15, fontWeight: '500' },
+  listCard: { overflow: 'visible' },
+  sep: { height: StyleSheet.hairlineWidth, marginLeft: 66 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 13, minHeight: 60, gap: 14 },
+  rowIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  rowText: { flex: 1, minWidth: 0 },
+  rowTitle: { fontSize: 16, fontWeight: '500' },
+  rowSub: { fontSize: 13, lineHeight: 17, marginTop: 2 },
+});
