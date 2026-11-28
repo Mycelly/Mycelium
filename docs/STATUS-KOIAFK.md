@@ -183,11 +183,42 @@
     Live smoke test (`tools/server-smoke.mjs` against the deployed server): 16/16 passed.
     Blocking not tested on the iPhone yet.
 
+- Faster blocking + clearer install (Sat 28 Nov, tested locally, NOT deployed). iPhone today: blocking worked
+  only after toggling Airplane Mode; a downloaded but not installed profile left Setup on "Waiting".
+  - Server, tracker names (`public/trackers.json` = the app's list, same suffix matching, `src/trackers.ts`):
+    answer read whole, every record TTL in answer/authority/additional capped at 10 s (`capTtls` in dns.ts; OPT
+    untouched; names skipped, so compression stays valid), `cache-control: max-age` = lowest TTL. Unparsable ->
+    upstream bytes unchanged. Body error, > 65,535 bytes or not done in 5 s -> SERVFAIL. Other names streamed as before.
+  - `BLOCK_TTL` 60 -> 10. Block list cached 5 s (was 30). Failed or slow (> 250 ms) read -> last good list
+    (was: treated as empty). A change through this isolate also updates that copy; other isolates after their next read.
+  - `GET /install/<id>`: install page (light + dark, inline CSS, no scripts/external assets, CSP, `no-store`,
+    id only): Download profile (`/profile/<id>`, unchanged) + 6 steps incl. "Not Signed" in red is expected,
+    8-minute limit, other DNS profile, Mac (untested), who sees the lookups.
+  - App: `myceliumInstallUrl`, `INSTALL_STEPS` (capture/server.ts, test keeps them equal to the page's).
+    Setup opens the install page (Start monitoring, Install profile again, Open install page again); Share link
+    sends it. Setup shows the 6 steps; 30 s hint: VPN & Device Management > downloaded profile > Install, name
+    selected under DNS, then the other-profile advice, then the 8-minute note. Other devices: only iPhone, iPad,
+    Mac (not Windows/Linux); Personal Hotspot off keeps other devices out.
+  - README: Block button line, blocking timing (not instant, ~15 s, open connections continue). server/README.
+  - Tests: server 29 (+9: capTtls A/AAAA/CNAME chain/HTTPS/SOA/OPT, every truncated prefix, GET/POST through the
+    Worker, streaming kept for other names, body error/too big/hang, list parity, stale list on fail/hang, change
+    from another isolate, local change while reads fail, install page), app 44. Smoke 21 checks (+5: tracker TTLs,
+    blocked TTL, block/unblock apply time, install page, bad id): all passed on local `wrangler dev` (real upstream).
+  - Upstream TTLs today (cloudflare-dns.com, A): google-analytics 251, app-measurement 231, googletagmanager 238,
+    mixpanel 72, braze 16-256, graph.facebook.com 7 (CNAME 3547), googleads.g.doubleclick.net 10.
+  - Cost estimate: tracker requests ~5% of lookups (today's tests: 8 of 162, 8 of 138); with TTL 10 s instead of
+    ~60-250 s, likely 2-5x on that part -> +5-20% requests and rows written per phone (worst case much higher
+    while an app opens new connections non-stop). Free plan ~10-19 phones instead of 12-20. D1 reads: list check
+    up to 6x (per id, per isolate, per 5 s with lookups): 20 blocked domains, busy all day = ~346k rows/day per
+    isolate (was ~58k) of 5M.
+  - Deploy: server only, no migration. Rollback: `cd server; npx wrangler rollback 8b8f72cf-54f8-4952-acbd-9e9fa32e6d45`.
+
 ## In progress
-- Not verified yet: new lookups appearing in Live after the deploy; blocking on the iPhone; Add a device on a
-  second Apple device or a Mac.
-- Next: 1) Live test. 2) Luka wires blocking (`blockApiFor`, see below) and republishes.
-  3) Test blocking on the iPhone. 4) Rehearse docs/DEMO.md. 5) Submit by Sun Nov 29 15:00 Tbilisi.
+- Not verified yet: faster blocking and the install page on the iPhone (not deployed); Add a device on a second
+  Apple device or a Mac.
+- Next: 1) Deploy when koiafk says "deploy", then `tools/server-smoke.mjs`. 2) iPhone: Block and Undo without
+  Airplane Mode, time them (target < 30 s). 3) Setup > Start monitoring -> install page -> Live. 4) Luka republishes
+  (SetupScreen changed). 5) Rehearse docs/DEMO.md. 6) Submit by Sun Nov 29 15:00 Tbilisi.
 
 ## Luka: publish for Expo Go (your own Expo account; never paste tokens in chat)
 1. `git pull --rebase --autostash`, `cd mobile`, `npm install`.
@@ -205,6 +236,9 @@
   remove the old "Mycelium DNS · xxxx", then Setup > Start monitoring.
 
 ## Blocked / needs Luka
+- `npx tsc --noEmit` fails on Windows (3 errors, TS1149/TS2305 in `ui/pixel/Home.tsx`): it imports `./Scene` and
+  `./scene`; on a case-insensitive disk `./Scene` resolves to `scene.ts`. Works on Ubuntu; expo export is fine.
+  Suggest renaming `ui/pixel/Scene.tsx` (e.g. `SceneView.tsx`).
 - `ui/nextdnsForm.ts` line 35 (Remove, Mycelium config): the text says "The Mycelium server ID and secret are deleted
   from this phone", but `clearConfig()` only removes the shown config; the ID and secret stay in Setup (Reset ID
   deletes them). Suggested text: "This phone stops showing these lookups here. The ID stays in Setup (Reset ID there
