@@ -1,0 +1,120 @@
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+
+import { DEMO_LABEL } from '../../mocks';
+import { useTheme } from '../../theme';
+import type { Contact } from '../../types';
+import { noticeFor } from '../data';
+import { useSource } from '../live';
+import { useLiveFeed } from '../liveFeed';
+import { Card } from './Card';
+import { DeviceLine } from './Home';
+import { enter, listLayout } from './motion';
+import { Pill, SoftButton, StatTile } from './parts';
+import { SoftScreen } from './Screen';
+
+const SHOWN = 50;
+const clock = (ms: number | string) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+/** Starts by itself when the tab opens, pauses when you leave, and catches up (list and counts kept) on return. */
+export function SoftLive() {
+  const t = useTheme();
+  const src = useSource();
+  const { feed, stop, resume, canRun } = useLiveFeed();
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!canRun) return;
+      resume();
+      return stop;
+    }, [canRun, resume, stop]),
+  );
+
+  if (!canRun) {
+    return (
+      <SoftScreen title="Live" subtitle={<DeviceLine status="Not set up" tone="neutral" />}>
+        <Card index={0} style={styles.stateCard}>
+          <Text style={[styles.stateTitle, { color: t.colors.text }]}>See lookups as they happen</Text>
+          <Text style={[styles.body, { color: t.colors.muted }]}>Live checks every 5 seconds while this tab is open. Start monitoring once, then come back here.</Text>
+          <SoftButton label="Start monitoring" primary onPress={() => router.push('/setup')} />
+        </Card>
+      </SoftScreen>
+    );
+  }
+
+  const status: [string, 'good' | 'danger' | 'neutral'] = feed.error ? ['Not reachable', 'danger'] : feed.running ? ['Watching', 'good'] : ['Paused', 'neutral'];
+  let line: string;
+  if (feed.error) line = feed.running ? `${feed.error} Trying again in ${feed.retryInSec} s.` : feed.error;
+  else if (feed.running) line = feed.checkedAt ? `Checks every 5 seconds · last check ${clock(feed.checkedAt)}` : 'Starting…';
+  else line = 'Paused. The list is kept.';
+
+  return (
+    <SoftScreen title="Live" subtitle={<DeviceLine status={status[0]} tone={status[1]} />}>
+      <View style={styles.meta}>
+        {feed.demo ? <Text style={[styles.metaText, { color: t.colors.demoText }]}>{DEMO_LABEL}</Text> : null}
+        <Text style={[styles.metaText, { color: feed.error ? t.colors.danger : t.colors.muted }]}>{line}</Text>
+      </View>
+
+      <View style={styles.tiles}>
+        <StatTile index={0} value={feed.total} label="lookups" />
+        <StatTile index={1} value={feed.trackers} label="tracker lookups" tone={feed.trackers > 0 ? 'danger' : undefined} />
+        <StatTile index={2} value={feed.companies} label="companies" />
+      </View>
+      <Text style={[styles.metaText, { color: t.colors.muted }]}>
+        {feed.startedAt ? `Counted since ${clock(feed.startedAt)}.` : 'Counts start when Live opens.'}
+      </Text>
+
+      {feed.rows.length === 0 ? (
+        <Card index={3}>
+          <Text style={[styles.body, { color: t.colors.muted }]}>No new lookups yet. Use another app for a moment, then come back. New lookups appear at the top.</Text>
+        </Card>
+      ) : (
+        <Card index={3} padded={false}>
+          {feed.rows.slice(0, SHOWN).map((c, i) => (
+            <Animated.View key={`${c.timestamp}|${c.domain}|${c.status}`} entering={i === 0 ? enter(0) : undefined} layout={listLayout}>
+              {i > 0 ? <View style={[styles.sep, { backgroundColor: t.colors.separator }]} /> : null}
+              <LookupRow c={c} />
+            </Animated.View>
+          ))}
+        </Card>
+      )}
+      {feed.rows.length > SHOWN ? <Text style={[styles.metaText, { color: t.colors.muted }]}>{`Showing the newest ${SHOWN}.`}</Text> : null}
+
+      <SoftButton label={feed.running ? 'Pause' : 'Resume'} onPress={feed.running ? stop : resume} />
+      <Text style={[styles.notice, { color: t.colors.muted }]}>{noticeFor(src)}</Text>
+    </SoftScreen>
+  );
+}
+
+function LookupRow({ c }: { c: Contact }) {
+  const t = useTheme();
+  const tracker = !!c.company;
+  return (
+    <View style={styles.row}>
+      <Text style={[styles.time, { color: t.colors.faint, fontFamily: t.fonts.mono }]}>{clock(c.timestamp)}</Text>
+      <View style={styles.rowText}>
+        <Text numberOfLines={1} style={[styles.domain, { color: tracker ? t.colors.text : t.colors.muted, fontFamily: t.fonts.mono, fontWeight: tracker ? '600' : '400' }]}>
+          {c.domain}
+        </Text>
+        {tracker ? <Pill label={c.company!} tone="danger" /> : null}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  meta: { gap: 4 },
+  metaText: { fontSize: 13, lineHeight: 18 },
+  tiles: { flexDirection: 'row', gap: 8 },
+  body: { fontSize: 15, lineHeight: 20 },
+  notice: { fontSize: 13, lineHeight: 18 },
+  stateCard: { gap: 16, padding: 24 },
+  stateTitle: { fontSize: 22, fontWeight: '700', letterSpacing: -0.3 },
+  sep: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 16, paddingHorizontal: 16, paddingVertical: 8, minHeight: 48 },
+  time: { fontSize: 12, marginTop: 2 },
+  rowText: { flex: 1, minWidth: 0, gap: 4 },
+  domain: { fontSize: 14 },
+});

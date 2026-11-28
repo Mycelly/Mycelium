@@ -56,7 +56,7 @@ export function shortAgo(iso: string, now = Date.now()): string {
 
 /** Who receives the lookups for this source; a general line before live capture is set up. */
 export function noticeFor(src: CaptureSource | null): string {
-  return src ? captureNotice(src) : 'Live capture sends your domain lookups to the Mycelium server or to NextDNS. Nothing is sent until you set one up.';
+  return src ? captureNotice(src) : 'Monitoring sends your domain lookups to the Mycelium server or to NextDNS. Nothing is sent until you start monitoring.';
 }
 
 /** "the Mycelium server" -> "The Mycelium server" */

@@ -60,6 +60,20 @@
   selectable ("Overview only so far"); other Soft screens still use the shared/Native layouts with Soft colours.
   Helpers `trackerHours`, `greeting` (ui/data.ts, tested), `notReadyCopy` exported from common.tsx, `SoftButton`.
 
+- Restructure (UI only): bottom tabs Home, Live, Apps, Settings (`app/(tabs)/`, `expo-router/js-tabs`).
+  Soft is the default and main design (floating dark pill tab bar with labels; titles inside the screens, no top gap);
+  Native is the fallback (system tab bar + headers, old screens); Pixel paused (hidden); B/C code kept, hidden.
+  - Home: device + status pill (Monitoring on / Demo data / Not set up / Not reachable), "Start monitoring" only when
+    not set up or in demo, hero (tracker lookups, of N lookups · N companies, 24 h chart only with real data),
+    one company list, pull to refresh, notice.
+  - Live: starts on focus, pauses on leave, keeps list and counts, catches up on return (`resume()` in liveFeed).
+  - Apps: App Privacy Report import + per-app results (Soft).
+  - Settings: Devices (`listDevices`, shown device ticked) + Start monitoring, Design, Demo mode, Advanced: NextDNS.
+  - Company detail in Soft (hero, about, domains, apps). Blocking UI hidden until capture can block.
+  - Shared: `ui/device.ts` (`useShownDevice`: "This phone", device name, "NextDNS profile", "Demo data"),
+    `ui/nextdnsForm.ts`. Words: This phone, lookups, tracker lookups, companies, monitoring, Home.
+  - Soft preview route removed. CLAUDE.md UI rule updated (approved).
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.
@@ -70,7 +84,7 @@
 
 ## In progress
 - 3 designs: steps 1-3 done (switcher, Native fixes, needs-blocking + Native UI, Soft building blocks, Soft Overview).
-- Later: koiafk's device requests (show which device is shown; Live auto-start) — not started. Next: steps from Luka (shared blocking, Soft, Pixel).
+- Done: koiafk's device requests (device shown on Home/Live/Settings, Live starts by itself, setup title). Next: steps from Luka (shared blocking, Soft, Pixel).
 
 ## Blocked / needs koiafk
 - Blocking. Please export from `capture/index.ts` (errors must never contain key/secret):
@@ -80,6 +94,8 @@
   NextDNS: `GET/POST /profiles/:id/denylist` (`{"id": domain, "active": true}`), `DELETE /profiles/:id/denylist/:domain`
   (covers subdomains). Mycelium server: needs a block list + answering blocked names (NXDOMAIN/0.0.0.0).
   Then I wire them in `blockApiFor` in `ui/blocking.tsx` (one place).
+- SetupScreen.tsx (yours): please rename the "Overview" button to "Home" and use "This phone" / "monitoring"
+  wording. Check `router.dismissTo('/')` still lands on Home now that `/` is inside the `(tabs)` group.
 - Nothing else new. Storage keys in ui/prefs.tsx stay `nextdnsProfileId` / `nextdnsApiKey` (renaming loses saved logins).
 
 ## How to test

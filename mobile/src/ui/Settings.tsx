@@ -1,49 +1,17 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
-import { captureSource, isMyceliumConfig } from '../capture';
 import { DESIGNS, useTheme } from '../theme';
 import { noticeFor } from './data';
 import { Group, Note, Row, SectionHeader } from './native/list';
+import { useNextDnsForm } from './nextdnsForm';
 import { usePrefs } from './prefs';
 
 export function SettingsScreen() {
   const t = useTheme();
   const c = t.colors;
   const prefs = usePrefs();
-  const saved = prefs.config ? captureSource(prefs.config) : null;
-  const [profileId, setProfileId] = useState(saved === 'nextdns' ? prefs.config!.profileId : '');
-  const [apiKey, setApiKey] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  // Reuse the saved key only for NextDNS -> NextDNS. Never send the Mycelium secret to NextDNS as an API key.
-  const canReuseKey = saved === 'nextdns' && !isMyceliumConfig({ profileId, apiKey: '' });
-  const key = apiKey.trim() || (canReuseKey ? prefs.config!.apiKey : '');
-  const canSave = profileId.trim().length > 0 && key.length > 0;
-
-  async function save() {
-    if (!canSave) return;
-    setBusy(true);
-    try {
-      await prefs.saveConfig({ profileId: profileId.trim(), apiKey: key });
-      setApiKey('');
-    } catch {
-      Alert.alert('Could not save', 'The secure store on this phone refused the value. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function remove() {
-    const body = saved === 'mycelium'
-      ? 'The Mycelium server ID and secret are deleted from this phone. The DNS profile stays installed until you remove it in iPhone Settings.'
-      : 'The NextDNS profile ID and API key are deleted from this phone.';
-    Alert.alert('Remove live capture details?', body, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => { void prefs.clearConfig(); setProfileId(''); setApiKey(''); } },
-    ]);
-  }
+  const { saved, profileId, setProfileId, apiKey, setApiKey, busy, canReuseKey, canSave, save, remove } = useNextDnsForm();
 
   const input = [styles.input, { color: c.text, fontFamily: t.fonts.mono }];
 
@@ -69,28 +37,23 @@ export function SettingsScreen() {
             }
           />
         </Group>
-        <Note>Demo mode shows made-up example data. It is labelled on every screen. Turn it off to see your own lookups from live capture.</Note>
+        <Note>Demo mode shows made-up example data. It is labelled on every screen. Turn it off to see the lookups from This phone.</Note>
 
-        <SectionHeader>App Privacy Report</SectionHeader>
+        <SectionHeader>Devices and setup</SectionHeader>
         <Group>
-          <Row title="Import report" subtitle="Per-app trackers from an iPhone .ndjson file" chevron onPress={() => router.push('/report')} />
-        </Group>
-
-        <SectionHeader>Live capture</SectionHeader>
-        <Group>
-          <Row title="Guided setup" subtitle="Mycelium server or NextDNS, step by step" chevron onPress={() => router.push('/setup')} />
+          <Row title="Start monitoring" subtitle="Set up This phone or add a device" chevron onPress={() => router.push('/setup')} />
         </Group>
         {saved === 'mycelium' && (
           <Group>
             <Row title="Mycelium server" subtitle={`In use · ID ${prefs.config!.profileId.trim()}`} />
             <Pressable accessibilityRole="button" onPress={remove}>
-              <Text style={[styles.action, { color: c.danger }]}>Remove live capture details</Text>
+              <Text style={[styles.action, { color: c.danger }]}>Stop monitoring on this phone</Text>
             </Pressable>
           </Group>
         )}
-        {saved === 'mycelium' && <Note>To change it, use Guided setup. Saving NextDNS details below replaces the Mycelium server.</Note>}
+        {saved === 'mycelium' && <Note>To change it, use Start monitoring. Saving NextDNS details below replaces the Mycelium server.</Note>}
 
-        <SectionHeader>NextDNS</SectionHeader>
+        <SectionHeader>Advanced: NextDNS</SectionHeader>
         <Group>
           <View style={styles.field}>
             <Text style={[styles.label, { color: c.text }]}>NextDNS profile ID</Text>
@@ -123,7 +86,7 @@ export function SettingsScreen() {
           </Pressable>
           {saved === 'nextdns' ? (
             <Pressable accessibilityRole="button" onPress={remove}>
-              <Text style={[styles.action, { color: c.danger }]}>Remove live capture details</Text>
+              <Text style={[styles.action, { color: c.danger }]}>Stop monitoring on this phone</Text>
             </Pressable>
           ) : null}
         </Group>
@@ -146,11 +109,6 @@ export function SettingsScreen() {
           })}
         </Group>
         <Note>All designs show the same data. Your choice is saved on this phone.</Note>
-        {__DEV__ ? (
-          <Group>
-            <Row title="Soft preview" subtitle="Temporary, dev builds only" chevron onPress={() => router.push('/soft-preview')} />
-          </Group>
-        ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );

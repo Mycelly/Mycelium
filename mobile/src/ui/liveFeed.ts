@@ -34,6 +34,7 @@ const message = (e: unknown) => (e instanceof Error && e.message ? e.message : '
 export function useLiveFeed() {
   const { demo, config } = usePrefs();
   const [feed, setFeed] = useState<Feed>(IDLE);
+  const sourceKey = demo ? 'demo' : config ? `${config.profileId}` : '';
   const r = useRef({
     gen: 0,
     timer: null as ReturnType<typeof setTimeout> | null,
@@ -44,6 +45,8 @@ export function useLiveFeed() {
     companies: new Set<string>(),
     fails: 0,
     demoIdx: 0,
+    /** Source the current list belongs to; a different source starts a new list. */
+    source: '',
   });
 
   const clearTimer = () => {
@@ -126,9 +129,22 @@ export function useLiveFeed() {
     s.companies.clear();
     s.fails = 0;
     s.demoIdx = 0;
+    s.source = sourceKey;
     setFeed({ ...IDLE, running: true, demo, startedAt: Date.now() });
     void tick(gen);
-  }, [demo, tick]);
+  }, [demo, tick, sourceKey]);
+
+  /** Continue after a pause: keeps the list and counts and fetches everything since the newest entry. */
+  const resume = useCallback(() => {
+    const s = r.current;
+    if (!s.startMs || s.source !== sourceKey) return start();
+    const gen = ++s.gen;
+    clearTimer();
+    s.busy = false;
+    s.fails = 0;
+    setFeed((f) => ({ ...f, running: true, error: undefined, retryInSec: undefined }));
+    void tick(gen);
+  }, [start, tick, sourceKey]);
 
   // Back from another app: check right away; everything since the last entry comes in at once.
   useEffect(() => {
@@ -142,5 +158,5 @@ export function useLiveFeed() {
   // Source changed (demo toggled, key replaced) or screen closed: stop.
   useEffect(() => stop, [demo, config, stop]);
 
-  return { feed, start, stop, canRun: demo || !!config };
+  return { feed, start, stop, resume, canRun: demo || !!config };
 }

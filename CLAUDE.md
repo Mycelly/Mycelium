@@ -19,14 +19,15 @@ Samsung, and more professional UI design options. Reverse engineering is approve
 Priorities: 1) runs on our iPhone, 2) works on other iPhones, 3) professional UI.
 
 ## UI rule
-Three designs, same data and screens, chosen in Settings:
-- Native (default): grouped lists in the iOS Settings style (former design A).
-- Soft: calm and premium. Off-white background (true dark in dark mode), large rounded cards with soft shadows,
-  one dark hero card per screen (key number + thin line chart), stat tiles, round icon buttons, pills
-  (red = needs blocking, green = blocked). Floating dark pill tab bar. One accent colour. Dot-matrix texture only
-  as a subtle accent.
-- Pixel: pixel-art skin with the Android demo's assets (Pixelify Sans, OFL). Apps are floating islands, trackers
-  are parasites. Live data has no app names: one island "This phone". Per-app islands only from an imported report.
+Designs, same data and screens, chosen in Settings. Bottom tab bar: Home, Live, Apps, Settings.
+- Soft (default): calm and premium. Off-white background (true dark in dark mode), large rounded cards with soft
+  shadows, one dark hero card per screen (key number + thin line chart, real data only), round icon buttons, pills
+  (red = needs blocking, green = blocked). Floating dark pill tab bar with text labels. One accent colour.
+  Dot-matrix texture only as a subtle accent.
+- Native: grouped lists in the iOS Settings style (former design A), fallback only.
+- Pixel: paused. (Plan: pixel-art skin with the Android demo's assets; live data = one island "This phone".)
+Blocking UI ("Needs blocking", Block buttons) stays hidden until capture can block.
+Words: "This phone", "lookups", "tracker lookups", "companies", "monitoring".
 All designs: iPhone feel (native stack, large titles, swipe-back, safe areas, light + dark). Quiet Reanimated
 motion on the UI thread that respects Reduce Motion. Plain language. Demo data labelled. Notice of who receives
 the lookups. A shared "needs blocking" indicator with a Block action. Never fake a block.

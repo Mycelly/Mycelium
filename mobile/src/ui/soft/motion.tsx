@@ -66,6 +66,7 @@ export function CountUp({ value, style, suffix = '' }: { value: number; style?: 
       defaultValue={`${reduce ? value : 0}${suffix}`}
       animatedProps={animatedProps}
       accessibilityLabel={`${value}${suffix}`}
+      maxFontSizeMultiplier={1.3}
       style={[{ padding: 0, margin: 0, fontVariant: ['tabular-nums'] }, style]}
     />
   );

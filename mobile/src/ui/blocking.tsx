@@ -22,7 +22,7 @@ function blockApiFor(src: CaptureSource | null, config: CaptureConfig | null): {
   if (src === 'demo') return { api: null, reason: 'Demo data: blocking is off. Nothing is blocked for real.' };
   if (src === 'nextdns') return { api: null, reason: 'Blocking is not available yet. This version cannot add domains to your NextDNS denylist.' };
   if (src === 'mycelium') return { api: null, reason: 'Blocking is not available yet. The Mycelium server cannot block domains yet.' };
-  return { api: null, reason: 'Set up live capture first.' };
+  return { api: null, reason: 'Start monitoring first.' };
 }
 
 export interface Blocking extends BlockingView {

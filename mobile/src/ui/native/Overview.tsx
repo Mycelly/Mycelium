@@ -7,6 +7,7 @@ import { DemoBadge, LiveHeader } from '../common';
 import { categoryLabel, noticeFor } from '../data';
 import { useSource } from '../live';
 import { Group, Note, Row, SectionHeader } from './list';
+import { useBlocking } from '../blocking';
 import { NeedsBlockingSection } from './NeedsBlocking';
 
 type Props = { summary: Summary; demo: boolean; error?: string };
@@ -16,6 +17,7 @@ export function NativeOverviewContent({ summary, demo, error }: Props) {
   const t = useTheme();
   const c = t.colors;
   const src = useSource();
+  const blocking = useBlocking();
   return (
     <>
       {demo ? <View style={styles.badge}><DemoBadge /></View> : <LiveHeader updatedAt={summary.updatedAt} error={error} />}
@@ -30,7 +32,7 @@ export function NativeOverviewContent({ summary, demo, error }: Props) {
         </View>
       </View>
 
-      <NeedsBlockingSection />
+      {blocking.available ? <NeedsBlockingSection /> : null}
 
       <SectionHeader>Companies</SectionHeader>
       {summary.companies.length === 0 ? (

@@ -66,7 +66,7 @@ function Intro() {
           <Text style={[styles.body, styles.stepText, { color: c.text }]}>{s}</Text>
         </View>
       ))}
-      <Text style={[styles.small, { color: c.muted }]}>iPhone only. Android has no App Privacy Report; use live capture on the Overview.</Text>
+      <Text style={[styles.small, { color: c.muted }]}>iPhone only. Android has no App Privacy Report; use monitoring on Home.</Text>
     </View>
   );
 }

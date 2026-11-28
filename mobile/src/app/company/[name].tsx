@@ -4,9 +4,8 @@ import { Text, View } from 'react-native';
 import { useTheme } from '../../theme';
 import { NotReady } from '../../ui/common';
 import { useData } from '../../ui/live';
-import { ConsoleCompany } from '../../ui/console/Company';
 import { NativeCompany } from '../../ui/native/Company';
-import { ReportCompany } from '../../ui/report/Company';
+import { SoftCompany } from '../../ui/soft/Company';
 
 export default function CompanyScreen() {
   const { name } = useLocalSearchParams<{ name: string }>();
@@ -17,17 +16,20 @@ export default function CompanyScreen() {
   const company = data.summary.companies.find((c) => c.company === name);
   if (!company) {
     return (
-      <View style={{ flex: 1, padding: 24, backgroundColor: t.colors.bg }}>
+      <View style={{ flex: 1, padding: 16, backgroundColor: t.colors.bg }}>
         <Stack.Screen options={{ title: 'Not found' }} />
         <Text style={{ color: t.colors.muted, fontSize: 15 }}>No lookups to {name} in this data.</Text>
       </View>
     );
   }
-  const Layout = t.design === 'report' ? ReportCompany : t.design === 'console' ? ConsoleCompany : NativeCompany;
   return (
     <>
-      <Stack.Screen options={{ title: t.design === 'native' || t.design === 'soft' ? company.company : '' }} />
-      <Layout company={company} contacts={data.contacts} demo={data.demo} />
+      <Stack.Screen options={{ title: company.company }} />
+      {t.design === 'soft' ? (
+        <SoftCompany company={company} contacts={data.contacts} demo={data.demo} updatedAt={data.summary.updatedAt} />
+      ) : (
+        <NativeCompany company={company} contacts={data.contacts} demo={data.demo} />
+      )}
     </>
   );
 }

@@ -41,8 +41,8 @@ export function Refresh() {
 
 const copy = (source: string) => ({
   'needs-setup': {
-    title: 'Set up live capture',
-    body: 'Demo mode is off. Set up live capture (the Mycelium server or NextDNS) to see your own lookups, or turn demo mode back on in Settings.',
+    title: 'Start monitoring',
+    body: 'Demo mode is off. Start monitoring to see the lookups from This phone, or turn demo mode back on in Settings.',
   },
   empty: {
     title: 'No lookups yet',
@@ -76,12 +76,12 @@ export function NotReadyContent({ state }: { state: NotReadyState }) {
   const t = useTheme();
   const { refresh } = useData();
   const src = useSource();
-  const source = src && src !== 'demo' ? sourceTitle(src) : 'Live capture';
+  const source = src && src !== 'demo' ? sourceTitle(src) : 'Monitoring';
   if (state.kind === 'loading') {
     return (
       <>
         <ActivityIndicator color={t.colors.muted} />
-        <Text style={[styles.body, styles.centerText, { color: t.colors.muted }]}>{`Loading lookups from ${src && src !== 'demo' ? sourceName(src) : 'live capture'}…`}</Text>
+        <Text style={[styles.body, styles.centerText, { color: t.colors.muted }]}>{`Loading lookups from ${src && src !== 'demo' ? sourceName(src) : 'monitoring'}…`}</Text>
       </>
     );
   }
@@ -99,7 +99,7 @@ export function NotReadyContent({ state }: { state: NotReadyState }) {
       </Text>
       <View style={styles.btns}>
         {state.kind === 'error' && <Button label="Try again" primary onPress={() => void refresh()} />}
-        {state.kind === 'needs-setup' && <Button label="Set up live capture" primary onPress={() => router.push('/setup')} />}
+        {state.kind === 'needs-setup' && <Button label="Start monitoring" primary onPress={() => router.push('/setup')} />}
         <Button label="Open Settings" primary={state.kind === 'empty'} onPress={() => router.push('/settings')} />
       </View>
       {live && <Text style={[styles.note, { color: t.colors.muted }]}>{noticeFor(src)}</Text>}
@@ -128,11 +128,11 @@ export function Button({ label, primary, onPress }: { label: string; primary?: b
 export function LiveHeader({ updatedAt, error }: { updatedAt: string; error?: string }) {
   const t = useTheme();
   const src = useSource();
-  const name = src && src !== 'demo' ? sourceTitle(src) : 'Live capture';
+  const name = src && src !== 'demo' ? sourceTitle(src) : 'Monitoring';
   return (
     <View style={styles.live}>
       <Text style={[styles.liveText, { color: t.colors.muted }]}>
-        {`Live from ${src && src !== 'demo' ? sourceName(src) : 'live capture'} · last 24 hours · updated ${timeAgo(updatedAt)}. ${name} receives these lookups.`}
+        {`Live from ${src && src !== 'demo' ? sourceName(src) : 'monitoring'} · last 24 hours · updated ${timeAgo(updatedAt)}. ${name} receives these lookups.`}
       </Text>
       {error && <Text style={[styles.liveText, { color: t.colors.text }]}>{`Refresh failed: ${error} Showing the last result.`}</Text>}
     </View>

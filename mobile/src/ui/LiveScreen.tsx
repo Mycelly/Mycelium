@@ -1,4 +1,5 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { sourceName } from '../capture';
@@ -14,8 +15,17 @@ const clock = (ms: number | string) => new Date(ms).toLocaleTimeString([], { hou
 
 export function LiveScreen() {
   const t = useTheme();
-  const { feed, start, stop, canRun } = useLiveFeed();
+  const { feed, start, stop, resume, canRun } = useLiveFeed();
   const src = useSource();
+
+  // Starts by itself; pauses when you leave (list and counts kept) and catches up when you come back.
+  useFocusEffect(
+    useCallback(() => {
+      if (!canRun) return;
+      resume();
+      return stop;
+    }, [canRun, resume, stop]),
+  );
 
   return (
     <FlatList
@@ -44,9 +54,9 @@ function Header({ feed, canRun, start, stop }: HeaderProps) {
   if (!canRun) {
     return (
       <View style={styles.intro}>
-        <Text style={[styles.h1, { color: c.text, fontFamily: t.fonts.display ?? mono }]}>{isConsole ? '> setup live capture' : 'Set up live capture first'}</Text>
-        <Text style={[styles.body, { color: c.muted }]}>Live view reads your lookups from the Mycelium server or NextDNS. Set one up once, then come back here.</Text>
-        <View style={styles.btns}><Button label="Set up live capture" primary onPress={() => router.push('/setup')} /></View>
+        <Text style={[styles.h1, { color: c.text, fontFamily: t.fonts.display ?? mono }]}>{isConsole ? '> start monitoring' : 'Start monitoring first'}</Text>
+        <Text style={[styles.body, { color: c.muted }]}>Live shows lookups as they happen. Start monitoring once, then come back here.</Text>
+        <View style={styles.btns}><Button label="Start monitoring" primary onPress={() => router.push('/setup')} /></View>
       </View>
     );
   }

@@ -103,6 +103,7 @@ function DomainControl({ d }: { d: BlockDomain }) {
       </View>
     );
   }
+  if (!b.available) return null; // blocking UI stays hidden until capture can block
   const onBlock = b.available
     ? () => confirmBlock(d.domain, d.company, () => void b.block(d.domain))
     : () => Alert.alert('Blocking is not available yet', b.reason);
@@ -122,7 +123,7 @@ export function CompanyDomains({ company }: { company: string }) {
   const needs = domains.filter((d) => d.status === 'needs').length;
   return (
     <>
-      <SectionHeader>{needs > 0 ? `Domains · ${needs} not blocked` : 'Domains'}</SectionHeader>
+      <SectionHeader>{needs > 0 && b.available ? `Domains · ${needs} not blocked` : 'Domains'}</SectionHeader>
       <Group>
         {domains.map((d) => (
           <Row
@@ -135,7 +136,6 @@ export function CompanyDomains({ company }: { company: string }) {
         ))}
       </Group>
       {b.error ? <Text style={[styles.error, { color: t.colors.danger }]}>{b.error}</Text> : null}
-      {needs > 0 && !b.available ? <Note>{b.reason}</Note> : null}
     </>
   );
 }

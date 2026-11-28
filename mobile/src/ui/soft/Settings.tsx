@@ -1,0 +1,130 @@
+import { router } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import { useEffect, useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+
+import { type Device, listDevices, onDevicesChanged, THIS_PHONE } from '../../capture/devices';
+import { DESIGNS, useTheme } from '../../theme';
+import { noticeFor } from '../data';
+import { useNextDnsForm } from '../nextdnsForm';
+import { usePrefs } from '../prefs';
+import { Card } from './Card';
+import { ListCard, ListRow, SectionHeader, SoftButton } from './parts';
+import { SoftScreen } from './Screen';
+
+function useDevices(): Device[] {
+  const [list, setList] = useState<Device[]>([]);
+  useEffect(() => {
+    let live = true;
+    const load = () => void listDevices().then((d) => live && setList(d), () => live && setList([]));
+    load();
+    const off = onDevicesChanged(load);
+    return () => { live = false; off(); };
+  }, []);
+  return list;
+}
+
+export function SoftSettings() {
+  const t = useTheme();
+  const c = t.colors;
+  const prefs = usePrefs();
+  const devices = useDevices();
+  const form = useNextDnsForm();
+  const shownId = prefs.config?.profileId.trim();
+  const check = <SymbolView name="checkmark" size={16} tintColor={c.accent} weight="semibold" fallback={<Text style={{ color: c.accent, fontSize: 16 }}>✓</Text>} />;
+  const input = [styles.input, { color: c.text, backgroundColor: c.track, fontFamily: t.fonts.mono }];
+
+  return (
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <SoftScreen title="Settings">
+        <SectionHeader title="Devices" />
+        <ListCard index={0}>
+          {devices.length === 0 ? (
+            <ListRow key="none" title={THIS_PHONE} subtitle="Not monitored yet" icon="iphone" glyph="▯" />
+          ) : (
+            devices.map((d) => (
+              <ListRow
+                key={d.id}
+                title={d.self ? THIS_PHONE : d.name}
+                subtitle={!prefs.demo && d.id === shownId ? 'Shown on Home and Live' : d.self ? 'This phone' : 'Other device'}
+                icon={d.self ? 'iphone' : 'laptopcomputer'}
+                glyph="▯"
+                right={!prefs.demo && d.id === shownId ? check : null}
+              />
+            ))
+          )}
+        </ListCard>
+        <SoftButton label="Start monitoring or add a device" primary onPress={() => router.push('/setup')} />
+
+        <SectionHeader title="Design" />
+        <ListCard index={1}>
+          {DESIGNS.filter((d) => d.ready).map((d) => (
+            <ListRow key={d.id} title={d.name} subtitle={d.hint} right={prefs.design === d.id ? check : null} onPress={() => prefs.setDesign(d.id)} />
+          ))}
+        </ListCard>
+
+        <SectionHeader title="Demo mode" />
+        <ListCard index={2}>
+          <ListRow
+            key="demo"
+            title="Show demo data"
+            subtitle="Made-up example data, labelled on every screen"
+            right={<Switch value={prefs.demo} onValueChange={prefs.setDemo} trackColor={{ true: c.accent }} accessibilityLabel="Demo mode" />}
+          />
+        </ListCard>
+
+        <SectionHeader title="Advanced" />
+        <Card index={3} style={styles.form}>
+          <Text style={[styles.cardTitle, { color: c.text }]}>NextDNS</Text>
+          <Text style={[styles.small, { color: c.muted }]}>
+            {form.saved === 'mycelium'
+              ? 'Monitoring uses the Mycelium server now. Saving NextDNS details here replaces it.'
+              : 'Use your own NextDNS profile instead of the Mycelium server. Find both values at my.nextdns.io (Setup and Account).'}
+          </Text>
+          <View style={styles.field}>
+            <Text style={[styles.label, { color: c.text }]}>NextDNS profile ID</Text>
+            <TextInput value={form.profileId} onChangeText={form.setProfileId} placeholder="abc123" placeholderTextColor={c.faint} autoCapitalize="none" autoCorrect={false} style={input} />
+          </View>
+          <View style={styles.field}>
+            <Text style={[styles.label, { color: c.text }]}>NextDNS API key</Text>
+            <TextInput
+              value={form.apiKey}
+              onChangeText={form.setApiKey}
+              placeholder={form.canReuseKey ? 'Saved. Type to replace' : 'Paste your key'}
+              placeholderTextColor={c.faint}
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry
+              textContentType="password"
+              style={input}
+            />
+          </View>
+          <View style={styles.row}>
+            <SoftButton label={form.busy ? 'Saving…' : 'Save'} onPress={() => void form.save()} />
+            {form.saved ? (
+              <Pressable accessibilityRole="button" onPress={form.remove} hitSlop={8} style={styles.remove}>
+                <Text style={[styles.removeText, { color: c.danger }]}>Stop monitoring on this phone</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          {!form.canSave && form.profileId.trim() ? <Text style={[styles.small, { color: c.muted }]}>Paste the API key to save.</Text> : null}
+        </Card>
+
+        <Text style={[styles.small, { color: c.muted }]}>{`Keys and secrets are stored only on this phone, in the secure store. ${noticeFor(form.saved)}`}</Text>
+      </SoftScreen>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  form: { gap: 16, padding: 24 },
+  cardTitle: { fontSize: 18, fontWeight: '700' },
+  small: { fontSize: 13, lineHeight: 18 },
+  field: { gap: 8 },
+  label: { fontSize: 13, fontWeight: '600' },
+  input: { fontSize: 15, minHeight: 44, borderRadius: 12, paddingHorizontal: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 16 },
+  remove: { minHeight: 44, justifyContent: 'center' },
+  removeText: { fontSize: 15, fontWeight: '600' },
+});

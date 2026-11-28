@@ -1,0 +1,60 @@
+import type { ReactElement, ReactNode } from 'react';
+import { type RefreshControlProps, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useTheme } from '../../theme';
+
+/** Height of the floating tab bar (without the home-indicator inset). */
+export const TAB_BAR_HEIGHT = 64;
+
+/** Space a tab screen leaves at the bottom so the floating tab bar never covers content. */
+export function useTabBarSpace() {
+  const insets = useSafeAreaInsets();
+  return TAB_BAR_HEIGHT + Math.max(insets.bottom, 8) + 24;
+}
+
+interface Props {
+  title: string;
+  /** One line under the title (e.g. device + status). */
+  subtitle?: ReactNode;
+  children: ReactNode;
+  refreshControl?: ReactElement<RefreshControlProps>;
+  /** Tab screens leave room for the tab bar; pushed screens (company detail) do not. */
+  tab?: boolean;
+}
+
+/** Soft tab screen: title at the top safe area (no empty gap), 16 pt sides, room for the tab bar. */
+export function SoftScreen({ title, subtitle, children, refreshControl, tab = true }: Props) {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const bottom = useTabBarSpace();
+  return (
+    <ScrollView
+      style={{ backgroundColor: t.colors.bg }}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 8, paddingBottom: tab ? bottom : 48 }]}
+      refreshControl={refreshControl}
+      contentInsetAdjustmentBehavior="never"
+    >
+      <Text style={[styles.title, { color: t.colors.text }]} accessibilityRole="header" maxFontSizeMultiplier={1.4}>{title}</Text>
+      {subtitle ? <View style={styles.subtitle}>{subtitle}</View> : null}
+      {children}
+    </ScrollView>
+  );
+}
+
+/** Content for a pushed screen with a native header (company detail): same margins, no own title. */
+export function SoftPushedScreen({ children }: { children: ReactNode }) {
+  const t = useTheme();
+  return (
+    <ScrollView style={{ backgroundColor: t.colors.bg }} contentContainerStyle={[styles.content, styles.pushed]} contentInsetAdjustmentBehavior="automatic">
+      {children}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { paddingHorizontal: 16, gap: 16 },
+  pushed: { paddingTop: 8, paddingBottom: 48 },
+  title: { fontSize: 34, fontWeight: '700', letterSpacing: -0.6, marginTop: 8 },
+  subtitle: { marginTop: -8 },
+});

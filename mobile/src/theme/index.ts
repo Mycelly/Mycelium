@@ -8,14 +8,14 @@ export type DesignId = 'native' | 'soft' | 'pixel' | 'report' | 'console';
 
 /** The switcher. `ready: false` shows "Coming next" and cannot be picked yet. */
 export const DESIGNS: { id: DesignId; name: string; hint: string; ready: boolean }[] = [
-  { id: 'native', name: 'Native', hint: 'Grouped lists, like iOS Settings', ready: true },
-  { id: 'soft', name: 'Soft', hint: 'Calm cards and a dark summary card. Overview only so far', ready: true },
-  { id: 'pixel', name: 'Pixel', hint: 'Pixel islands and tracker parasites', ready: false },
+  { id: 'soft', name: 'Soft', hint: 'Calm cards and a dark summary card', ready: true },
+  { id: 'native', name: 'Native', hint: 'Plain grouped lists, like iOS Settings', ready: true },
+  // Pixel is paused: not listed.
 ];
 
 export const isSelectable = (d: string | null): d is DesignId => DESIGNS.some((x) => x.id === d && x.ready);
 
-export const DEFAULT_DESIGN: DesignId = 'native';
+export const DEFAULT_DESIGN: DesignId = 'soft';
 
 export interface Theme {
   design: DesignId;

@@ -12,8 +12,8 @@ interface Props {
   value: number;
   suffix?: string;
   caption?: string;
-  /** e.g. lookups per hour, oldest first. One thin line per value. */
-  series: number[];
+  /** e.g. lookups per hour, oldest first. One thin line per value. No chart when empty or all zero. */
+  series?: number[];
   /** Indexes drawn in the accent colour (e.g. the current hour). */
   highlight?: number[];
   /** Indexes drawn in red (e.g. hours with trackers that need blocking). */
@@ -26,15 +26,16 @@ interface Props {
 const CHART_H = 64;
 
 /** One dark card per screen: key number, caption and a thin vertical-line chart. */
-export function HeroCard({ label, value, suffix, caption, series, highlight = [], alert = [], right, index, onPress }: Props) {
+export function HeroCard({ label, value, suffix, caption, series = [], highlight = [], alert = [], right, index, onPress }: Props) {
   const t = useTheme();
   const k = softTokens(t.dark);
   const grow = useGrow();
   const chartStyle = useAnimatedStyle(() => ({ transform: [{ scaleY: grow.get() }] }));
   const max = Math.max(1, ...series);
+  const hasChart = series.some((v) => v > 0);
 
   return (
-    <Card dark index={index} onPress={onPress} accessibilityLabel={`${label}: ${value}${suffix ?? ''}`}>
+    <Card dark index={index} onPress={onPress} style={styles.hero} accessibilityLabel={`${label}: ${value}${suffix ?? ''}`}>
       <View style={styles.top}>
         <Text style={[styles.label, { color: k.heroMuted }]}>{label}</Text>
         {right}
@@ -42,7 +43,7 @@ export function HeroCard({ label, value, suffix, caption, series, highlight = []
       <CountUp value={value} suffix={suffix} style={[styles.value, { color: k.heroText }]} />
       {caption ? <Text style={[styles.caption, { color: k.heroMuted }]}>{caption}</Text> : null}
 
-      <Animated.View style={[styles.chart, { transformOrigin: 'bottom' }, chartStyle]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {hasChart ? <Animated.View style={[styles.chart, { transformOrigin: 'bottom' }, chartStyle]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {series.map((v, i) => (
           <View
             key={i}
@@ -55,16 +56,17 @@ export function HeroCard({ label, value, suffix, caption, series, highlight = []
             ]}
           />
         ))}
-      </Animated.View>
+      </Animated.View> : null}
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 24 },
+  hero: { padding: 24 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 24 },
   label: { fontSize: 15, fontWeight: '500' },
-  value: { fontSize: 52, fontWeight: '700', letterSpacing: -1.5, marginTop: 6 },
-  caption: { fontSize: 14, lineHeight: 19, marginTop: 2 },
-  chart: { height: CHART_H, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 20 },
+  value: { fontSize: 48, fontWeight: '700', letterSpacing: -1.5, marginTop: 8 },
+  caption: { fontSize: 15, lineHeight: 20 },
+  chart: { height: CHART_H, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 24 },
   line: { width: 3, borderRadius: 1.5 },
 });
