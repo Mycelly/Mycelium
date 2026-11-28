@@ -159,10 +159,16 @@
     Local `wrangler dev` on an old-schema D1 + migration, real upstream: google-analytics.com blocked for A/AAAA/HTTPS
     (~8 ms), example.com answered, unblock restored the real answer, /logs status blocked.
   - Not covered: CNAME to a blocked domain; the website shows no blocking.
+  - Deployed (Nov 28): migration `0001_blocking.sql` applied, then version 45c0bfce-e1d5-4929-8bd5-99dea12b41e9
+    (previous 131e5a37-dadc-43e8-bd5e-74b9af51e3fa for rollback:
+    `cd server; npx wrangler rollback 131e5a37-dadc-43e8-bd5e-74b9af51e3fa`).
+- Published app (EAS Update) opens in Expo Go on the iPhone without the laptop. Home loaded data after the deploy.
 
 ## In progress
-- Task 5: test Start monitoring and Add a device on the iPhone; Mac untested.
-- Luka publishes with EAS Update (steps below), then we test it on the iPhone without the laptop.
+- Not verified yet: new lookups appearing in Live after the deploy; blocking on the iPhone; Add a device on a
+  second Apple device or a Mac.
+- Next: 1) Live test. 2) Luka wires blocking (`blockApiFor`, see below) and republishes. 3) Test blocking on the
+  iPhone. 4) Demo script. 5) Submit by Sun Nov 29 15:00 Tbilisi.
 
 ## Luka: publish for Expo Go (your own Expo account; never paste tokens in chat)
 1. `git pull --rebase --autostash`, `cd mobile`, `npm install`.
@@ -180,7 +186,7 @@
   remove the old "Mycelium DNS · xxxx", then Setup > Start monitoring.
 
 ## Blocked / needs Luka
-- Blocking is ready to wire in `blockApiFor` (ui/blocking.tsx), once the server is deployed:
+- Blocking is ready to wire in `blockApiFor` (ui/blocking.tsx); the server is deployed:
   `import { blockDomain, canBlock, fetchBlocked, unblockDomain } from '../capture'`;
   `if (canBlock(src) && config) return { api: { fetchBlocked: () => fetchBlocked(config), block: (d) => blockDomain(config, d), unblock: (d) => unblockDomain(config, d) }, reason: '' }`.
   Show `e.message` on errors. A domain covers its subdomains, so match blocked lookups by suffix
