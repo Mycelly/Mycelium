@@ -1,5 +1,52 @@
 # Mycelium
 
+**See which trackers your phone talks to, live, without installing a VPN app.** Mycelium shows every domain your
+iPhone looks up and which ones belong to tracking companies (Google, Meta, …). No account.
+
+## Try it (2 minutes, iPhone + Safari)
+
+1. Open **https://mycelium-dns.mycelium-server.workers.dev** in Safari, read "Before you start", tap
+   **I understand, create my ID**.
+2. **Download profile** > Allow > Settings > **Profile Downloaded** > Install.
+3. Back in Safari: **Show my lookups**. Use any app for a minute: "X of Y lookups went to trackers" and the companies
+   appear and update every 10 s.
+4. **Stop:** Settings > General > VPN & Device Management > Mycelium DNS > Remove Profile.
+
+The iPhone app (Expo Go, ask us for the QR code) does the same with one "Start monitoring" button, a Live screen,
+other devices, and a per-app view from the iPhone's App Privacy Report. Blocking is built and tested on the server;
+the app's Block button is still being connected.
+
+## How it works
+
+```
+iPhone ──DNS over HTTPS──> Mycelium server (Cloudflare Worker) ──> Cloudflare 1.1.1.1 ──> answer
+   (profile with a random ID)        │ stores ID, second, domain, blocked; deleted after 24 h
+App / website ──secret──> /logs ─────┘ matches domains against 186 tracker domains -> 103 companies
+```
+
+- A configuration profile sets the iPhone's encrypted DNS to our server. The URL holds a random ID; reading needs
+  a secret that only your phone has (ID = SHA-256 of the secret), so the profile itself cannot read anything.
+- Tracker list and matching come from our Android app (`engine/`), the same code on phone, website and server tests.
+- Blocking: domains on your list (and their subdomains) get `0.0.0.0` / `::` answers.
+- Per-app view: the iPhone's own App Privacy Report, read on the phone, never uploaded.
+- Free: Cloudflare Workers + D1 free plan, Expo Go. No Mac, no paid Apple account.
+
+## Honest limits
+
+- **Our server and Cloudflare see every domain the phone looks up** (not page contents). That is the price of
+  capture without an app-store VPN; a free Apple ID cannot sign a VPN/Network Extension.
+- **No app names for live lookups.** DNS does not say which app asked; only the App Privacy Report import does.
+- Lookups from devices on the iPhone's Personal Hotspot are mixed in. Apps with their own encrypted DNS or fixed IP
+  addresses are not seen; iCloud Private Relay may send Safari's lookups around it (not tested).
+- Blocking works by DNS: an app may keep using an address it looked up before, until that answer expires, and a
+  tracker hidden behind another name (CNAME) is not caught. A block applies within about 30 s on the server.
+- The tracker list is small (186 domains); a domain not on it counts as "not a tracker".
+- **Free plan: about 12-20 phones in daily use** (estimate: 100,000 requests/day, an iPhone makes roughly 5-8k
+  lookups a day). When the daily requests run out, phones with the profile cannot look up names until 00:00 UTC;
+  removing the profile fixes it at once. Anyone can use the public server, so strangers count too.
+- Anyone with your profile link can send lookups under your ID (noise) and test whether a domain is blocked for it.
+  They cannot read your lookups or change your list.
+
 The Android app was built before Hack Days Georgia 2026 by koiafk and LukaPh16, about half each.
 
 ## Who built what
@@ -40,11 +87,13 @@ Mycelium shows which domains and trackers your phone contacts. No account and no
   installed, every domain your iPhone looks up is sent, encrypted (DNS-over-HTTPS), to our server and on to
   Cloudflare's public resolver (1.1.1.1) for the answer. **Our server and Cloudflare see every domain looked up.**
   Cloudflare also sees your IP address when the phone connects, as any website host does.
-  The server stores only the time (to the second), the domain and whether it was blocked, under a random ID, for
-  24 hours, then deletes it. It does not store your IP address, the query type or the answer, and Cloudflare
-  request logs are turned off for it. **If you block domains, the server also stores your block list (the
-  domains, under the same random ID) until you unblock them**, so it can answer those lookups with "blocked".
-  Only someone with the secret can read or change it.
+  The server stores only the time (to the second), the domain and whether it was blocked, under a random ID, and
+  deletes it after 24 hours (an hourly clean-up, so at most about 25 hours). It does not store your IP address, the
+  query type or the answer, and Cloudflare request logs are turned off for it (while connected, we as operators
+  could still watch live requests with Cloudflare's tools; nothing is kept). **If you block domains, the server
+  also stores your block list (the domains, under the same random ID) until you unblock them**, so it can answer
+  those lookups with "blocked". Only someone with the secret can read or change it. Reset ID and Remove device
+  in the app empty that device's list first; if you delete the app without that, the list stays.
   It does not know which app made a lookup. **While this DNS profile is on, lookups from devices using the
   iPhone's Personal Hotspot (for example a laptop) can be included too, and we can't tell which device made
   them.** Other devices (iPhone, iPad, Mac; Mac untested) can get their own profile from the app's setup
@@ -61,6 +110,7 @@ Mycelium shows which domains and trackers your phone contacts. No account and no
 
 **Website (`server/public/`, served by the same Worker):** the same Mycelium server capture as above, from
 Safari without the app, including hotspot devices' lookups (see above). The secret is kept in Safari's storage on the phone and only sent to read your lookups.
+The website shows lookups and which were blocked; it does not offer blocking itself.
 An App Privacy Report chosen on the page is read in the browser and never uploaded.
 
 ## Build
