@@ -96,8 +96,14 @@
   - Deployed Nov 28 (version 6e9812f7; previous d3582579 for rollback). After deploy: GET/POST DNS answered,
     lookups in /logs, website + assets 200, profile name "Mycelium DNS · xxxx".
 
+  - Built by koiafk: the Mycelium website (create ID, install the profile, live trackers, App Privacy Report
+    import in the browser).
+  - Passed on a real iPhone (Luka's, tested together with Luka), Sat 28 Nov: profile installed from the website;
+    dashboard showed 8 of 138 lookups went to trackers, 4 companies. The website's report import was not tested
+    on the iPhone (only in headless Edge with the fake fixture).
+
 ## In progress
-- Task 4: test on a real iPhone in Safari.
+- Nothing. Task 4 core done on iPhone; open: website report import on a real iPhone.
 
 ## Blocked / needs Luka
 - Text that assumes NextDNS (live data can now come from the Mycelium server). Use

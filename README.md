@@ -18,6 +18,8 @@ The Android app was built before Hack Days Georgia 2026 by koiafk and LukaPh16, 
       Built the Mycelium DNS capturer that replaces the NextDNS setup on iPhone: the Cloudflare Worker and
       database server (`server/`), its deployment, the iPhone DNS profile, reading it in the app
       (`mobile/src/capture/server.ts`) and the new guided setup screen. Tested on Luka's iPhone together with Luka.
+      Built the Mycelium website (`server/public/`): create ID, install the profile, live trackers, and
+      App Privacy Report import in the browser.
     - **Luka (LukaPh16):** app screens, UI and design (`mobile/src/app`, the rest of `mobile/src/ui`,
       `mobile/src/theme`, `docs/design`).
 - Task lists: [docs/TASKS-KOIAFK.md](docs/TASKS-KOIAFK.md), [docs/TASKS-LUKA.md](docs/TASKS-LUKA.md).
