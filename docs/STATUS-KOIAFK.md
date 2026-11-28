@@ -183,7 +183,7 @@
     Live smoke test (`tools/server-smoke.mjs` against the deployed server): 16/16 passed.
     Blocking not tested on the iPhone yet.
 
-- Faster blocking + clearer install (Sat 28 Nov, tested locally, NOT deployed). iPhone today: blocking worked
+- Faster blocking + clearer install (Sat 28 Nov, tested locally, server deployed). iPhone today: blocking worked
   only after toggling Airplane Mode; a downloaded but not installed profile left Setup on "Waiting".
   - Server, tracker names (`public/trackers.json` = the app's list, same suffix matching, `src/trackers.ts`):
     answer read whole, every record TTL in answer/authority/additional capped at 10 s (`capTtls` in dns.ts; OPT
@@ -211,14 +211,17 @@
     while an app opens new connections non-stop). Free plan ~10-19 phones instead of 12-20. D1 reads: list check
     up to 6x (per id, per isolate, per 5 s with lookups): 20 blocked domains, busy all day = ~346k rows/day per
     isolate (was ~58k) of 5M.
-  - Deploy: server only, no migration. Rollback: `cd server; npx wrangler rollback 8b8f72cf-54f8-4952-acbd-9e9fa32e6d45`.
+  - Deployed Sat 28 Nov: version 55341ee3-8177-4424-a585-89cd65ae4b88, no database change.
+    Rollback: `cd server; npx wrangler rollback 8b8f72cf-54f8-4952-acbd-9e9fa32e6d45`.
+    Live smoke test: 21/21 passed (tracker TTLs 10, block and unblock seen after 0.1 s, install page, bad id 404).
+    example.com still answered with its upstream TTL (69 s). Not yet tested on the iPhone.
 
 ## In progress
-- Not verified yet: faster blocking and the install page on the iPhone (not deployed); Add a device on a second
-  Apple device or a Mac.
-- Next: 1) Deploy when koiafk says "deploy", then `tools/server-smoke.mjs`. 2) iPhone: Block and Undo without
-  Airplane Mode, time them (target < 30 s). 3) Setup > Start monitoring -> install page -> Live. 4) Luka republishes
-  (SetupScreen changed). 5) Rehearse docs/DEMO.md. 6) Submit by Sun Nov 29 15:00 Tbilisi.
+- Not verified yet: faster blocking and the install page on the iPhone (server deployed, app not republished);
+  Add a device on a second Apple device or a Mac.
+- Next: 1) iPhone: Block and Undo without Airplane Mode, time them (target < 30 s). 2) Luka republishes
+  (SetupScreen changed). 3) Setup > Start monitoring -> install page -> Live. 4) Rehearse docs/DEMO.md.
+  5) Submit by Sun Nov 29 15:00 Tbilisi.
 
 ## Luka: publish for Expo Go (your own Expo account; never paste tokens in chat)
 1. `git pull --rebase --autostash`, `cd mobile`, `npm install`.
