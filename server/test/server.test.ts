@@ -4,9 +4,11 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-import { b64urlDecode, questionName } from '../src/dns.ts';
+import { b64urlDecode, capTtls, questionName } from '../src/dns.ts';
 import worker, { type Env, timing } from '../src/index.ts';
 import { type D1, deriveId, parseSince, readPage, store } from '../src/logs.ts';
+import { INSTALL_STEPS } from '../src/profile.ts';
+import { isTracker } from '../src/trackers.ts';
 
 function fakeD1(): D1 & { sql: DatabaseSync } {
   const sql = new DatabaseSync(':memory:');
@@ -261,14 +263,16 @@ test('blocked domain and subdomains: A 0.0.0.0, AAAA ::, HTTPS no records; other
   assert.equal((await block(h, secret, 'Tracker.Test.')).status, 200);
   const dns = (name: string, type = 1, opt = false) => h.call(`/dns-query/${id}?dns=${b64url(query(name, type, opt))}`);
 
-  const a = await bytes(await dns('ads.tracker.test'));
+  const res = await dns('ads.tracker.test');
+  assert.equal(res.headers.get('cache-control'), 'max-age=10');
+  const a = await bytes(res);
   assert.deepEqual([a[0], a[1]], [0x12, 0x34]);
   assert.equal(a[2] & 0x80, 0x80); // QR
   assert.equal(rcode(a), 0);
   assert.equal(ancount(a), 1);
   assert.deepEqual([...a.slice(-4)], [0, 0, 0, 0]);
   const ttlAt = a.length - 4 - 2 - 4;
-  assert.equal(new DataView(a.buffer).getUint32(ttlAt), 60);
+  assert.equal(new DataView(a.buffer).getUint32(ttlAt), 10);
 
   const aaaa = await bytes(await dns('tracker.test', 28, true));
   assert.equal(ancount(aaaa), 1);
@@ -529,4 +533,289 @@ test('10,000 rows: paginated newest first, complete, fast pages', async () => {
   for (let i = 1; i < seen.length; i++) assert.ok(seen[i - 1].timestamp >= seen[i].timestamp);
   assert.ok(!seen.some((r) => r.domain.startsWith('old') || r.domain.startsWith('x')));
   console.log(`slowest page: ${slowest.toFixed(1)} ms (node:sqlite, includes JSON)`);
+});
+
+// --- Short TTLs for tracker names ---
+
+const DNS = 'application/dns-message';
+const labels = (n: string) => n.split('.').flatMap((l) => [l.length, ...[...l].map((c) => c.charCodeAt(0))]);
+const fqdn = (n: string) => [...labels(n), 0];
+const ptr = (at: number) => [0xc0 | (at >> 8), at & 255];
+const u32 = (v: number) => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
+type RR = { name: number[]; type: number; ttl: number; data: number[]; cls?: number };
+const rr = ({ name, type, ttl, data, cls = 1 }: RR) => [...name, type >> 8, type & 255, cls >> 8, cls & 255, ...u32(ttl), data.length >> 8, data.length & 255, ...data];
+/** Upstream-style answer to query(qname, qtype): question at offset 12. */
+const answer = (qname: string, qtype: number, an: RR[], ns: RR[] = [], ar: RR[] = [], rcode = 0) =>
+  new Uint8Array([0x12, 0x34, 0x81, 0x80 | rcode, 0, 1, 0, an.length, 0, ns.length, 0, ar.length, ...fqdn(qname), qtype >> 8, qtype & 255, 0, 1, ...[...an, ...ns, ...ar].flatMap(rr)]);
+/** OPT: class = UDP size, "TTL" = extended rcode, version and the DO flag (0x8000). Must never change. */
+const OPT_RR: RR = { name: [0], type: 41, cls: 1232, ttl: 0x8000, data: [] };
+
+// www.doubleclick.net -> CNAME cname1.doubleclick.net (compressed) -> CNAME edge.cdn.test -> A, plus OPT.
+// Offsets: question name at 12 ("doubleclick" at 16), first CNAME's data at 49, second's at 70.
+const chain = (cap = Infinity) =>
+  answer(
+    'www.doubleclick.net',
+    1,
+    [
+      { name: ptr(12), type: 5, ttl: Math.min(300, cap), data: [...labels('cname1'), ...ptr(16)] },
+      { name: ptr(49), type: 5, ttl: Math.min(600, cap), data: fqdn('edge.cdn.test') },
+      { name: ptr(70), type: 1, ttl: Math.min(30, cap), data: [192, 0, 2, 1] },
+    ],
+    [],
+    [OPT_RR],
+  );
+
+test('capTtls: A, AAAA, CNAME chain, HTTPS and SOA capped at 10 s; OPT untouched; names kept', () => {
+  assert.deepEqual(capTtls(chain(), 10), { msg: chain(10), minTtl: 10 });
+  const aaaa = (cap = Infinity) => answer('doubleclick.net', 28, [{ name: ptr(12), type: 28, ttl: Math.min(3600, cap), data: [0x20, 1, 0x0d, 0xb8, ...new Array(12).fill(0)] }], [], [OPT_RR]);
+  assert.deepEqual(capTtls(aaaa(), 10), { msg: aaaa(10), minTtl: 10 });
+  // HTTPS: priority 1, target ".", alpn h2, ipv4hint. The record data is not touched.
+  const httpsData = [0, 1, 0, 0, 1, 0, 3, 2, 104, 50, 0, 4, 0, 4, 192, 0, 2, 1];
+  const https = (cap = Infinity) => answer('www.doubleclick.net', 65, [{ name: ptr(12), type: 65, ttl: Math.min(300, cap), data: httpsData }]);
+  assert.deepEqual(capTtls(https(), 10), { msg: https(10), minTtl: 10 });
+  // NXDOMAIN: SOA in authority (its MINIMUM field in the data stays 1800; the record TTL caps negative caching).
+  const soaData = [...labels('ns1'), ...ptr(17), ...labels('admin'), ...ptr(17), ...u32(1), ...u32(7200), ...u32(3600), ...u32(1209600), ...u32(1800)];
+  const nx = (cap = Infinity) => answer('nope.doubleclick.net', 1, [], [{ name: ptr(17), type: 6, ttl: Math.min(1800, cap), data: soaData }], [OPT_RR], 3);
+  assert.deepEqual(capTtls(nx(), 10), { msg: nx(10), minTtl: 10 });
+  // Already short TTLs stay; the lowest one is reported.
+  const low = answer('doubleclick.net', 1, [{ name: ptr(12), type: 1, ttl: 4, data: [192, 0, 2, 9] }]);
+  assert.deepEqual(capTtls(low, 10), { msg: low, minTtl: 4 });
+  // Only OPT: no record TTL.
+  assert.equal(capTtls(answer('doubleclick.net', 65, [], [], [OPT_RR]), 10)?.minTtl, null);
+  // The input is never changed.
+  const input = chain();
+  capTtls(input, 10);
+  assert.deepEqual(input, chain());
+});
+
+test('capTtls: truncated, padded or odd input is refused (null), never half rewritten', () => {
+  const full = chain();
+  for (let n = 0; n < full.length; n++) assert.equal(capTtls(full.subarray(0, n), 10), null, `first ${n} bytes`);
+  assert.equal(capTtls(new Uint8Array([...full, 0]), 10), null, 'trailing byte');
+  const asQuery = full.slice();
+  asQuery[2] &= 0x7f;
+  assert.equal(capTtls(asQuery, 10), null, 'a query, not a response');
+  const badLabel = full.slice();
+  badLabel[37] = 0x40; // first answer name: reserved label type
+  assert.equal(capTtls(badLabel, 10), null, 'reserved label type');
+  const moreRecords = full.slice();
+  moreRecords[7] = 9; // says 9 answers, has 3
+  assert.equal(capTtls(moreRecords, 10), null, 'counts do not match');
+});
+
+test('tracker names: upstream TTLs cut to 10 s with max-age to match; other names passed on exactly', async () => {
+  const id = await deriveId('t'.repeat(43));
+  const up = (body: Uint8Array, cc = 'max-age=300') => async () => new Response(body.slice(), { headers: { 'content-type': DNS, 'cache-control': cc } });
+  const h = harness(fakeD1(), up(chain()));
+  for (const how of ['GET', 'POST']) {
+    const r =
+      how === 'GET'
+        ? await h.call(`/dns-query/${id}?dns=${b64url(query('WWW.DoubleClick.net'))}`)
+        : await h.call(`/dns-query/${id}`, { method: 'POST', headers: { 'content-type': DNS }, body: query('www.doubleclick.net') });
+    assert.equal(r.status, 200, how);
+    assert.equal(r.headers.get('content-type'), DNS, how);
+    assert.equal(r.headers.get('cache-control'), 'max-age=10', how);
+    assert.deepEqual(await bytes(r), chain(10), how);
+  }
+  const other = await h.call(`/dns-query/${id}?dns=${b64url(query('www.example.test'))}`);
+  assert.equal(other.headers.get('cache-control'), 'max-age=300');
+  assert.deepEqual(await bytes(other), chain());
+
+  const low = answer('app-measurement.com', 1, [{ name: ptr(12), type: 1, ttl: 4, data: [192, 0, 2, 9] }]);
+  const r4 = await harness(fakeD1(), up(low)).call(`/dns-query/${id}?dns=${b64url(query('app-measurement.com'))}`);
+  assert.equal(r4.headers.get('cache-control'), 'max-age=4');
+  // Upstream max-age lower than every TTL wins.
+  const r2 = await harness(fakeD1(), up(chain(), 'max-age=2')).call(`/dns-query/${id}?dns=${b64url(query('www.doubleclick.net'))}`);
+  assert.equal(r2.headers.get('cache-control'), 'max-age=2');
+
+  // Not parseable for a tracker name: upstream bytes and cache-control unchanged. A 4xx is passed on as before.
+  const odd = await harness(fakeD1(), up(new Uint8Array([1, 2, 3]), 'max-age=60')).call(`/dns-query/${id}?dns=${b64url(query('doubleclick.net'))}`);
+  assert.equal(odd.headers.get('cache-control'), 'max-age=60');
+  assert.deepEqual([...(await bytes(odd))], [1, 2, 3]);
+  const bad = harness(fakeD1(), async () => new Response('bad', { status: 400 }));
+  assert.equal((await bad.call(`/dns-query/${id}?dns=${b64url(query('doubleclick.net'))}`)).status, 400);
+});
+
+test('non-tracker answers are streamed; tracker answers are read whole first', async () => {
+  const id = await deriveId('v'.repeat(43));
+  const full = chain();
+  let release = () => undefined as void;
+  const h = harness(fakeD1(), async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(full.slice(0, 20));
+        release = () => {
+          c.enqueue(full.slice(20));
+          c.close();
+        };
+      },
+    });
+    return new Response(body, { headers: { 'content-type': DNS } });
+  });
+  const streamed = await h.call(`/dns-query/${id}?dns=${b64url(query('www.example.test'))}`); // returns while the body is open
+  release();
+  assert.deepEqual(await bytes(streamed), full);
+
+  let done = false;
+  const tracker = h.call(`/dns-query/${id}?dns=${b64url(query('www.doubleclick.net'))}`).then((r) => ((done = true), r));
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(done, false);
+  release();
+  assert.deepEqual(await bytes(await tracker), chain(10));
+});
+
+test('tracker answer body fails, is too big or never ends: DNS SERVFAIL, no hang', async () => {
+  const id = await deriveId('f'.repeat(43));
+  const db = fakeD1();
+  const servfail = async (h: ReturnType<typeof harness>, label: string) => {
+    const t0 = performance.now();
+    const res = await h.call(`/dns-query/${id}?dns=${b64url(query('www.doubleclick.net'))}`);
+    assert.equal(res.status, 200, label);
+    assert.equal(res.headers.get('content-type'), DNS, label);
+    assert.equal(res.headers.get('cache-control'), 'no-store', label);
+    const m = await bytes(res);
+    assert.deepEqual([m[0], m[1], m[3] & 15, ancount(m)], [0x12, 0x34, 2, 0], label);
+    return performance.now() - t0;
+  };
+  const streamOf = (start: (c: ReadableStreamDefaultController<Uint8Array>) => void) => async () =>
+    new Response(new ReadableStream<Uint8Array>({ start }), { headers: { 'content-type': DNS } });
+
+  await servfail(harness(db, streamOf((c) => (c.enqueue(new Uint8Array([0x12])), c.error(new Error('reset'))))), 'body error');
+  await servfail(
+    harness(db, streamOf((c) => {
+      for (let i = 0; i < 7; i++) c.enqueue(new Uint8Array(10_000));
+      c.close();
+    })),
+    '70,000 bytes streamed',
+  );
+  await servfail(harness(db, async () => new Response(new Uint8Array(12), { headers: { 'content-type': DNS, 'content-length': '70000' } })), 'content-length too big');
+  const before = timing.upstreamMs;
+  timing.upstreamMs = 100;
+  try {
+    const ms = await servfail(harness(db, streamOf((c) => c.enqueue(new Uint8Array([0x12, 0x34])))), 'body never ends');
+    assert.ok(ms < 1000, `${ms} ms`);
+  } finally {
+    timing.upstreamMs = before;
+  }
+});
+
+test('tracker list: same file and matching as the app', () => {
+  const read = (p: string) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8')) as Record<string, unknown>;
+  const list = read('../public/trackers.json');
+  assert.deepEqual(list, read('../../mobile/src/capture/trackers.json'), 'run: cp mobile/src/capture/trackers.json server/public/trackers.json');
+  for (const d of Object.keys(list)) assert.ok(isTracker(d) && isTracker(`x.y.${d}`) && isTracker(`${d.toUpperCase()}.`), d);
+  for (const d of ['example.test', 'doubleclick.net.example.test', 'notdoubleclick.net', 'net', '']) assert.equal(isTracker(d), false, d);
+});
+
+// --- Block list: stale copy when a read fails or is slow ---
+
+function flakyD1() {
+  const db = fakeD1();
+  const state = { mode: 'ok' as 'ok' | 'fail' | 'hang', reads: 0 };
+  const d1: D1 = {
+    prepare(q: string) {
+      if (!q.startsWith('SELECT domain FROM blocks')) return db.prepare(q);
+      state.reads++;
+      if (state.mode === 'fail') throw new Error('D1 down');
+      if (state.mode === 'hang') {
+        const s = { bind: () => s, run: () => new Promise(() => undefined), all: () => new Promise(() => undefined) };
+        return s as never;
+      }
+      return db.prepare(q);
+    },
+  };
+  return { db, d1, state };
+}
+
+test('stale list: a failed or slow refresh answers from the last good list; a change elsewhere applies after the next read', async (t) => {
+  const { db, d1, state } = flakyD1();
+  const h = harness(d1);
+  const { secret, id } = await newId(h);
+  await block(h, secret, 'stale.test');
+  const env: Env = { DB: d1, UPSTREAM: 'https://upstream.test/dns-query' };
+  // Pending promises are not awaited: a hanging read would never settle.
+  const ask = async (name: string) => {
+    const t0 = performance.now();
+    const res = await worker.fetch(new Request(`https://dns.test/dns-query/${id}?dns=${b64url(query(name))}`), env, { waitUntil() {} });
+    return { blocked: ancount(await bytes(res)) === 1, ms: performance.now() - t0 };
+  };
+  assert.equal((await ask('x.stale.test')).blocked, true);
+  assert.equal(state.reads, 1);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+
+  t.mock.timers.tick(6_000); // older than CACHE_MS (5 s)
+  state.mode = 'fail';
+  assert.equal((await ask('x.stale.test')).blocked, true, 'failed read: last good list, not an empty one');
+  assert.equal(state.reads, 2);
+
+  t.mock.timers.tick(11_000); // after the retry pause
+  state.mode = 'hang';
+  const slow = await ask('x.stale.test');
+  assert.equal(slow.blocked, true, 'slow read: last good list after WAIT_MS');
+  assert.ok(slow.ms < 600, `${slow.ms} ms`);
+  assert.equal(state.reads, 3);
+  t.mock.timers.tick(1_000);
+  const next = await ask('x.stale.test');
+  assert.ok(next.blocked && next.ms < 100, `no second wait while that read hangs (${next.ms} ms)`);
+
+  // Changed through another isolate (rows changed directly): applies once the next read finishes.
+  db.sql.prepare('DELETE FROM blocks WHERE id = ?').run(id);
+  db.sql.prepare('INSERT INTO blocks (id, domain) VALUES (?, ?)').run(id, 'other.test');
+  state.mode = 'ok';
+  t.mock.timers.tick(10_000); // the hanging read is replaced
+  assert.equal((await ask('x.stale.test')).blocked, false);
+  assert.equal((await ask('a.other.test')).blocked, true);
+  assert.equal(state.reads, 4);
+});
+
+test('a block or unblock made here applies at once, even when the next read fails', async () => {
+  const { d1, state } = flakyD1();
+  const h = harness(d1);
+  const { secret, id } = await newId(h);
+  await block(h, secret, 'gone.test');
+  await block(h, secret, 'kept.test');
+  const blocked = async (name: string) => ancount(await bytes(await h.call(`/dns-query/${id}?dns=${b64url(query(name))}`))) === 1;
+  assert.equal(await blocked('x.gone.test'), true);
+  state.mode = 'fail';
+  assert.equal((await h.call('/blocks/gone.test', { method: 'DELETE', headers: auth(secret) })).status, 200);
+  assert.equal(await blocked('x.gone.test'), false);
+  assert.equal(await blocked('x.kept.test'), true);
+  assert.equal((await block(h, secret, 'new.test')).status, 200);
+  assert.equal(await blocked('x.new.test'), true);
+  assert.equal(await blocked('x.kept.test'), true);
+  assert.ok(state.reads >= 3);
+});
+
+// --- Install page ---
+
+test('install page: id only, the steps in order, light + dark, no external assets, no-store', async () => {
+  const h = harness(fakeD1());
+  const { secret, id } = await newId(h);
+  const r = await h.call(`/install/${id}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('content-type'), 'text/html; charset=utf-8');
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  assert.match(r.headers.get('content-security-policy') ?? '', /default-src 'none'/);
+  const html = await r.text();
+  assert.ok(html.startsWith('<!doctype html>'));
+  assert.ok(html.includes(`<a class="button" href="/profile/${id}">Download profile</a>`));
+  assert.ok(html.includes(`Mycelium DNS · ${id.slice(0, 4)}`));
+  assert.ok(html.includes('prefers-color-scheme: dark'));
+  assert.ok(html.includes('<span class="red">"Not Signed"</span> in red is expected'));
+  let at = 0;
+  for (const s of INSTALL_STEPS) {
+    const i = html.indexOf(`<li><span>${s}</span></li>`, at);
+    assert.ok(i > at, s);
+    at = i;
+  }
+  for (const word of ['Allow', 'Close', 'Settings', 'Profile Downloaded', 'Install', 'Return to Mycelium']) assert.ok(INSTALL_STEPS.join(' ').includes(word), word);
+  assert.ok(!html.includes(secret));
+  assert.doesNotMatch(html, /<script|<link|<img|<iframe|@import|url\(|src=|https?:/i);
+
+  for (const p of ['/install/not-an-id', `/install/${id.toUpperCase()}`, `/install/${id}/x`, '/install/', `/install/${id}x`]) assert.equal((await h.call(p)).status, 404, p);
+  assert.equal((await h.call(`/install/${id}`, { method: 'POST' })).status, 404);
+  // The profile route is unchanged.
+  const p = await h.call(`/profile/${id}`);
+  assert.equal(p.headers.get('content-type'), 'application/x-apple-aspen-config');
+  assert.ok((await p.text()).includes(`https://dns.test/dns-query/${id}</string>`));
 });

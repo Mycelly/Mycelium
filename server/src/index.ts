@@ -1,8 +1,9 @@
 // Mycelium DNS: DNS-over-HTTPS forwarder that remembers (time, domain) for 24 h per id. No IPs are read or stored.
 import { addBlock, BLOCK_MAX, cleanDomain, covers, isBlocked, listBlocks, removeBlock } from './blocks.ts';
-import { b64urlDecode, BLOCK_TTL, blockedAnswer, canAnswer, parseQuestion, type Question, servfail } from './dns.ts';
+import { b64urlDecode, BLOCK_TTL, blockedAnswer, canAnswer, capTtls, parseQuestion, type Question, servfail, TRACKER_TTL } from './dns.ts';
 import { type D1, deriveId, ID_RE, newSecret, PAGE_MAX, parseSince, purge, readPage, SECRET_RE, store } from './logs.ts';
-import { mobileconfig } from './profile.ts';
+import { installPage, mobileconfig } from './profile.ts';
+import { isTracker } from './trackers.ts';
 
 export interface Env {
   DB: D1;
@@ -20,25 +21,41 @@ const text = (body: string, status: number) => new Response(body, { status, head
 /** Longest wait for the upstream resolver (both tries together). Changed only by tests. */
 export const timing = { upstreamMs: 5_000 };
 
-/** Body up to `max` bytes, or null (too big, or not readable). Stops reading as soon as it is too big. */
-async function readCapped(req: Request, max: number): Promise<Uint8Array<ArrayBuffer> | null> {
-  if (Number(req.headers.get('content-length') ?? 0) > max) return null;
-  const reader = req.body?.getReader();
+/**
+ * Body up to `max` bytes, or null (too big, not readable, or `signal` aborted first). Stops reading as soon as it
+ * is too big.
+ */
+async function readCapped(
+  body: ReadableStream<Uint8Array> | null,
+  length: string | null,
+  max: number,
+  signal?: AbortSignal,
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (Number(length ?? 0) > max) {
+    void body?.cancel().catch(() => undefined);
+    return null;
+  }
+  const reader = body?.getReader();
   if (!reader) return new Uint8Array(0);
+  const aborted =
+    signal &&
+    new Promise<never>((_, reject) => {
+      if (signal.aborted) reject(signal.reason);
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    });
+  aborted?.catch(() => undefined);
   const chunks: Uint8Array[] = [];
   let size = 0;
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await (aborted ? Promise.race([reader.read(), aborted]) : reader.read());
       if (done) break;
       size += value.length;
-      if (size > max) {
-        await reader.cancel().catch(() => undefined);
-        return null;
-      }
+      if (size > max) throw new RangeError('too big');
       chunks.push(value);
     }
   } catch {
+    void reader.cancel().catch(() => undefined);
     return null;
   }
   const out = new Uint8Array(size);
@@ -51,8 +68,7 @@ async function readCapped(req: Request, max: number): Promise<Uint8Array<ArrayBu
 }
 
 /** Upstream answer, or null. Retries once on a network error or 5xx; 4xx (a bad query) is passed on. */
-async function forward(url: string, init: RequestInit): Promise<Response | null> {
-  const signal = AbortSignal.timeout(timing.upstreamMs);
+async function forward(url: string, init: RequestInit, signal: AbortSignal): Promise<Response | null> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await fetch(url, { ...init, signal });
@@ -77,7 +93,7 @@ async function dnsQuery(req: Request, env: Env, ctx: Ctx, id: string): Promise<R
     upstreamInit = { method: 'GET', headers: { accept: DNS_TYPE } };
     wire = b64urlDecode(dns);
   } else if (req.method === 'POST') {
-    const body = await readCapped(req, 65535);
+    const body = await readCapped(req.body, req.headers.get('content-length'), 65535);
     if (!body || body.length === 0) return text('bad body', 400);
     upstreamInit = { method: 'POST', headers: { accept: DNS_TYPE, 'content-type': DNS_TYPE }, body };
     wire = body;
@@ -92,7 +108,8 @@ async function dnsQuery(req: Request, env: Env, ctx: Ctx, id: string): Promise<R
     // forward undecodable queries as they are
   }
   // Upstream starts at once; the block check runs alongside it and never fails the answer.
-  const upstream = forward(upstreamUrl, upstreamInit);
+  const signal = AbortSignal.timeout(timing.upstreamMs);
+  const upstream = forward(upstreamUrl, upstreamInit, signal);
   const answerable = !!wire && !!q && canAnswer(wire, q);
   let blocked = false;
   if (wire && q && answerable && !covers(new URL(req.url).hostname, q.name)) {
@@ -116,13 +133,23 @@ async function dnsQuery(req: Request, env: Env, ctx: Ctx, id: string): Promise<R
   }
 
   const up = await upstream;
-  if (!up) {
-    if (wire && q && answerable) return new Response(servfail(wire, q), { headers: { 'content-type': DNS_TYPE, 'cache-control': 'no-store' } });
-    return text('upstream unreachable', 502);
-  }
+  const fail = () =>
+    wire && q && answerable ? new Response(servfail(wire, q), { headers: { 'content-type': DNS_TYPE, 'cache-control': 'no-store' } }) : text('upstream unreachable', 502);
+  if (!up) return fail();
   const headers = new Headers({ 'content-type': up.headers.get('content-type') ?? DNS_TYPE });
   const cc = up.headers.get('cache-control');
   if (cc) headers.set('cache-control', cc);
+
+  // Tracker names: TTLs cut to TRACKER_TTL, so the phone asks again soon and a block or unblock reaches it.
+  if (answerable && q && up.status === 200 && isTracker(q.name)) {
+    const body = await readCapped(up.body, up.headers.get('content-length'), 65535, signal);
+    if (!body) return fail();
+    const capped = capTtls(body, TRACKER_TTL);
+    if (!capped) return new Response(body, { status: up.status, headers });
+    const upAge = /max-age=(\d+)/i.exec(cc ?? '')?.[1];
+    headers.set('cache-control', `max-age=${Math.min(TRACKER_TTL, capped.minTtl ?? TRACKER_TTL, upAge === undefined ? TRACKER_TTL : Number(upAge))}`);
+    return new Response(capped.msg, { status: up.status, headers });
+  }
   return new Response(up.body, { status: up.status, headers });
 }
 
@@ -139,7 +166,7 @@ async function blocks(req: Request, env: Env, path: string | undefined): Promise
   try {
     if (req.method === 'GET' && path === undefined) return json({ id, data: await listBlocks(env.DB, id) });
     if (req.method === 'POST' && path === undefined) {
-      const raw = await readCapped(req, 4096);
+      const raw = await readCapped(req.body, req.headers.get('content-length'), 4096);
       let body: { domain?: unknown } | null = null;
       try {
         body = raw ? JSON.parse(new TextDecoder().decode(raw)) : null;
@@ -194,6 +221,17 @@ export default {
     if (head === 'profile' && id && ID_RE.test(id) && extra === undefined && req.method === 'GET') {
       return new Response(await mobileconfig(url.origin, id), {
         headers: { 'content-type': 'application/x-apple-aspen-config', 'content-disposition': 'attachment; filename="mycelium-dns.mobileconfig"' },
+      });
+    }
+    if (head === 'install' && id && ID_RE.test(id) && extra === undefined && req.method === 'GET') {
+      return new Response(installPage(id), {
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+          'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+          'referrer-policy': 'no-referrer',
+          'x-content-type-options': 'nosniff',
+        },
       });
     }
     if (url.pathname === '/new' && req.method === 'POST') return json(await newSecret());

@@ -13,8 +13,8 @@ iPhone looks up and which ones belong to tracking companies (Google, Meta, …).
 4. **Stop:** Settings > General > VPN & Device Management > Mycelium DNS > Remove Profile.
 
 The iPhone app (Expo Go, ask us for the QR code) does the same with one "Start monitoring" button, a Live screen,
-other devices, and a per-app view from the iPhone's App Privacy Report. Blocking is built and tested on the server;
-the app's Block button is still being connected.
+other devices, a per-app view from the iPhone's App Privacy Report, and a Block button for tracker domains
+(Mycelium server or NextDNS).
 
 ## How it works
 
@@ -38,8 +38,10 @@ App / website ──secret──> /logs ─────┘ matches domains again
 - **No app names for live lookups.** DNS does not say which app asked; only the App Privacy Report import does.
 - Lookups from devices on the iPhone's Personal Hotspot are mixed in. Apps with their own encrypted DNS or fixed IP
   addresses are not seen; iCloud Private Relay may send Safari's lookups around it (not tested).
-- Blocking works by DNS: an app may keep using an address it looked up before, until that answer expires, and a
-  tracker hidden behind another name (CNAME) is not caught. A block applies within about 30 s on the server.
+- Blocking works by DNS, so it is not instant: connections an app already has open keep working, and a tracker
+  hidden behind another name (CNAME) is not caught. The server re-reads your block list every 5 s and gives answers
+  for tracker domains (blocked or not) a cache time of at most 10 s, so new lookups should get the blocked answer
+  within about 15 s, and an unblock takes about as long. With NextDNS, NextDNS's own timing applies.
 - The tracker list is small (186 domains); a domain not on it counts as "not a tracker".
 - **Free plan: about 12-20 phones in daily use** (estimate: 100,000 requests/day, an iPhone makes roughly 5-8k
   lookups a day). When the daily requests run out, phones with the profile cannot look up names until 00:00 UTC;

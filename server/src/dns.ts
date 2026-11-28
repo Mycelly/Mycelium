@@ -46,9 +46,59 @@ export function canAnswer(msg: Uint8Array, q: Question): boolean {
   return (msg[2] & 0xf8) === 0 && ((msg[4] << 8) | msg[5]) === 1 && q.cls === 1 && q.type > 0;
 }
 
-export const BLOCK_TTL = 60;
+export const BLOCK_TTL = 10;
+/** Longest TTL in answers for tracker domains, so a block or unblock reaches the phone within seconds. */
+export const TRACKER_TTL = 10;
 const A = 1;
 const AAAA = 28;
+const OPT = 41;
+
+/** Offset just after a name (labels ending in 0 or in a compression pointer), or -1. Pointers are not followed. */
+function skipName(m: Uint8Array, i: number): number {
+  for (let labels = 0; labels < 128; labels++) {
+    if (i >= m.length) return -1;
+    const len = m[i];
+    if (len === 0) return i + 1;
+    if ((len & 0xc0) === 0xc0) return i + 2 <= m.length ? i + 2 : -1;
+    if (len > 63) return -1;
+    i += 1 + len;
+  }
+  return -1;
+}
+
+/**
+ * Copy of a DNS response with every record TTL in answer, authority and additional capped at `max`. The OPT
+ * record's TTL field (extended rcode, version, DO flag) is left alone. Names are skipped, never rewritten, so
+ * compression pointers stay valid. `minTtl`: lowest TTL after capping (null: no records). null if not a complete response.
+ */
+export function capTtls(msg: Uint8Array, max: number): { msg: Uint8Array<ArrayBuffer>; minTtl: number | null } | null {
+  if (msg.length < 12 || !(msg[2] & 0x80)) return null;
+  const u16 = (at: number) => (msg[at] << 8) | msg[at + 1];
+  let i = 12;
+  for (let n = u16(4); n > 0; n--) {
+    i = skipName(msg, i);
+    if (i < 0 || i + 4 > msg.length) return null;
+    i += 4;
+  }
+  const ttlAt: number[] = [];
+  for (let n = u16(6) + u16(8) + u16(10); n > 0; n--) {
+    i = skipName(msg, i);
+    if (i < 0 || i + 10 > msg.length) return null;
+    if (u16(i) !== OPT) ttlAt.push(i + 4);
+    i += 10 + u16(i + 8);
+    if (i > msg.length) return null;
+  }
+  if (i !== msg.length) return null;
+  const out = new Uint8Array(msg);
+  const view = new DataView(out.buffer);
+  let minTtl: number | null = null;
+  for (const at of ttlAt) {
+    const ttl = Math.min(view.getUint32(at), max);
+    view.setUint32(at, ttl);
+    minTtl = minTtl === null ? ttl : Math.min(minTtl, ttl);
+  }
+  return { msg: out, minTtl };
+}
 
 /**
  * Blocked answer: A -> 0.0.0.0, AAAA -> ::, every other type (HTTPS, SVCB, ...) -> NOERROR with no records,

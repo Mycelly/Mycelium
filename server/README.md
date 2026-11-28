@@ -6,21 +6,26 @@ Cloudflare Worker (free plan) + D1. DNS-over-HTTPS forwarder that keeps (id, sec
 |---|---|
 | `GET/POST /dns-query/<id>` | RFC 8484. Forwards to `UPSTREAM` (cloudflare-dns.com): one retry on a network error or 5xx, 5 s for both; then DNS SERVFAIL (HTTP 200). 4xx is passed on. POST max 65,535 bytes. Stores the question name after answering; storage errors are ignored. |
 | `GET /profile/<id>` | iOS `.mobileconfig` (`com.apple.dnsSettings.managed`, DoH URL with the id only). |
+| `GET /install/<id>` | Install page (light + dark, inline CSS, no scripts or external assets, `no-store`): Download profile button (`/profile/<id>`) + steps. The app opens and shares this link. |
 | `POST /new` | `{ secret, id }`. `id = base32(SHA-256(secret))[:24]`. Nothing is stored. |
 | `GET /logs?since=-24h\|ISO&cursor=&limit=1000` | `Authorization: Bearer <secret>`. `{ id, data: [{timestamp, domain, status}], meta: { cursor } }`, newest first, max 1000 per page. `status` is `default` or `blocked`. |
 | `GET /blocks`, `POST /blocks {domain}`, `DELETE /blocks/<domain>` | `Authorization: Bearer <secret>`. Block list per id, max 500, kept until removed. A domain covers its subdomains. 400 bad domain, 409 own server / list full, 503 storage down. |
 
 ## Blocking
 
-- Blocked answer: A `0.0.0.0`, AAAA `::`, every other type (HTTPS, SVCB, …) NOERROR with no records, TTL 60 s.
-- The block check runs alongside the upstream fetch. Each isolate keeps a copy of an id's list for 30 s
-  (1 D1 read of the list, then none). It waits at most 250 ms; on timeout or any D1 error the query is answered
-  normally (failed reads retried after 10 s; a read still running after 10 s is replaced). Added delay: ~0 on a
-  cached list, else hidden behind the upstream.
+- Blocked answer: A `0.0.0.0`, AAAA `::`, every other type (HTTPS, SVCB, …) NOERROR with no records, TTL 10 s.
+- Tracker names (on `public/trackers.json`, same suffix matching as the app): the upstream answer is read whole
+  (max 65,535 bytes, same 5 s limit) and every record TTL in answer, authority and additional is capped at 10 s;
+  the OPT record is not touched; `cache-control: max-age` = lowest TTL (max 10). Unparsable: upstream bytes as they
+  are. Body read fails or is too big: SERVFAIL. Other names are streamed through unchanged.
+- The block check runs alongside the upstream fetch. Each isolate keeps a copy of an id's list for 5 s
+  (1 D1 read of the list, then none). It waits at most 250 ms for a fresh copy; on timeout or a D1 error it uses
+  the last good copy (none yet: answered normally). Failed reads are retried after 10 s; a read still running after
+  10 s is replaced. Added delay: ~0 on a cached list, else hidden behind the upstream.
 - Never blocked: this server's own host and its subdomains (adding the host or a parent like `workers.dev` is 409).
-- Applies: a change is live at once in the isolate that took it, in others within 30 s. The phone may keep an
-  earlier real answer until its TTL runs out, and open connections keep working. Unblock: same 30 s + up to 60 s
-  for the cached blocked answer.
+- Applies: a change is live at once in the isolate that took it (also in its fallback copy), in others after their
+  next read (within 5 s). The phone may keep an earlier tracker answer for up to 10 s, and open connections keep
+  working. Unblock: same 5 s + up to 10 s for the cached blocked answer.
 - Not covered: a CNAME from an unblocked name to a blocked one (the answer is passed on as is).
 
 `/` is the website (`public/`, Workers static assets: free, not counted in the request limit). Design A.
@@ -37,7 +42,7 @@ written/day, 5M rows read/day, all reset at 00:00 UTC. Measured per statement on
 | Statement | Rows read | Rows written |
 |---|---|---|
 | new (second, domain) / same one again | 0 / 0 | 1 / 0 |
-| block-list check (per ID, per isolate, per 30 s) | list size | 0 |
+| block-list check (per ID, per isolate, per 5 s while lookups arrive) | list size | 0 |
 | `/logs` | rows returned + 1 | 0 |
 | hourly purge | whole table | 1 per deleted row |
 

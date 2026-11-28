@@ -1,6 +1,6 @@
 // Smoke test for the Mycelium server after a deploy (or against `wrangler dev`). Node 22+, no deps.
 //   node tools/server-smoke.mjs https://mycelium-dns.mycelium-server.workers.dev
-// Uses two throwaway IDs and public domains only (~60 requests). Their lookups expire after 24 h; block lists are
+// Uses two throwaway IDs and public domains only (~70 requests). Their lookups expire after 24 h; block lists are
 // emptied at the end. Prints no secrets.
 const BASE = (process.argv[2] ?? 'http://127.0.0.1:8787').replace(/\/$/, '');
 const ok = (c, m) => {
@@ -33,6 +33,33 @@ function firstAddress(m) {
   }
   return null;
 }
+/** TTLs of every record except OPT, or null if the message can't be walked. */
+function ttls(m) {
+  const u16 = (i) => (m[i] << 8) | m[i + 1];
+  const skip = (i) => {
+    for (;;) {
+      if (i >= m.length) return -1;
+      if (m[i] === 0) return i + 1;
+      if ((m[i] & 0xc0) === 0xc0) return i + 2;
+      i += m[i] + 1;
+    }
+  };
+  let i = 12;
+  for (let n = u16(4); n > 0; n--) {
+    i = skip(i);
+    if (i < 0) return null;
+    i += 4;
+  }
+  const out = [];
+  for (let n = u16(6) + u16(8) + u16(10); n > 0; n--) {
+    i = skip(i);
+    if (i < 0 || i + 10 > m.length) return null;
+    if (u16(i) !== 41) out.push(m[i + 4] * 2 ** 24 + (m[i + 5] << 16) + (m[i + 6] << 8) + m[i + 7]);
+    i += 10 + u16(i + 8);
+  }
+  return out;
+}
+const maxAge = (cc) => Number(/max-age=(\d+)/.exec(cc ?? '')?.[1] ?? NaN);
 async function dns(id, name, type = 1, how = 'GET', qid = 0x1234) {
   const q = query(name, type, qid);
   const t0 = performance.now();
@@ -41,16 +68,17 @@ async function dns(id, name, type = 1, how = 'GET', qid = 0x1234) {
       ? await fetch(`${BASE}/dns-query/${id}?dns=${Buffer.from(q).toString('base64url')}`, { headers: { accept: 'application/dns-message' } })
       : await fetch(`${BASE}/dns-query/${id}`, { method: 'POST', headers: { 'content-type': 'application/dns-message' }, body: q });
   const m = new Uint8Array(await r.arrayBuffer());
-  return { status: r.status, ms: performance.now() - t0, ...head(m), a: r.status === 200 ? firstAddress(m) : null, raw: m };
+  const ok200 = r.status === 200;
+  return { status: r.status, ms: performance.now() - t0, ...head(m), a: ok200 ? firstAddress(m) : null, ttls: ok200 ? ttls(m) : null, cc: r.headers.get('cache-control'), raw: m };
 }
 const auth = (s) => ({ authorization: `Bearer ${s}` });
-/** Block changes reach other server isolates within 30 s, so retry for up to 40 s. */
+/** Block changes reach other server isolates within 5 s (10 s after a failed read); retries for up to 40 s. */
 async function eventually(run, good) {
-  const end = Date.now() + 40_000;
+  const t0 = Date.now();
   for (;;) {
     const r = await run();
-    if (good(r) || Date.now() > end) return r;
-    await new Promise((ok) => setTimeout(ok, 3000));
+    if (good(r) || Date.now() - t0 > 40_000) return { ...r, after: (Date.now() - t0) / 1000 };
+    await new Promise((ok) => setTimeout(ok, 1000));
   }
 }
 const newId = async () => (await fetch(`${BASE}/new`, { method: 'POST' })).json();
@@ -70,9 +98,17 @@ ok(nx.status === 200 && nx.rcode === 3, `NXDOMAIN passed on: rcode ${nx.rcode}`)
 const big = await fetch(`${BASE}/dns-query/${me.id}`, { method: 'POST', body: new Uint8Array(70_000) });
 ok(big.status === 400, `oversized POST refused: ${big.status}`);
 
+// Tracker names (not blocked): real answers, every TTL and max-age at most 10 s.
+const short = [await dns(me.id, 'www.google-analytics.com'), await dns(me.id, 'www.googletagmanager.com', 28, 'POST'), await dns(me.id, 'graph.facebook.com', 65, 'POST')];
+ok(
+  short.every((r) => r.status === 200 && r.rcode === 0 && r.ttls && r.ttls.every((t) => t <= 10) && maxAge(r.cc) <= 10) && short[0].an >= 1,
+  `tracker answers (A GET, AAAA POST, HTTPS POST): TTLs ${short.map((r) => `[${r.ttls}]`).join(' ')}, ${short.map((r) => r.cc).join(' / ')}`,
+);
+
 ok((await block(me.secret, 'DoubleClick.net.')).status === 200, 'block doubleclick.net (mixed case, trailing dot)');
 const mixed = await eventually(() => dns(me.id, 'Ads.DoubleClick.NET', 1, 'GET', 0x0a0b), (r) => r.a === '0.0.0.0');
 ok(mixed.a === '0.0.0.0' && mixed.id === 0x0a0b && Buffer.from(mixed.raw).includes(Buffer.from('DoubleClick')), `subdomain blocked, case kept: ${mixed.a}`);
+ok(mixed.after < 30 && mixed.ttls?.[0] === 10 && maxAge(mixed.cc) === 10, `block applied after ${mixed.after.toFixed(1)} s (target < 30), blocked TTL ${mixed.ttls?.[0]}, ${mixed.cc}`);
 const own = await block(me.secret, new URL(BASE).hostname);
 ok(own.status === 409, `own server cannot be blocked: ${own.status}`);
 
@@ -93,6 +129,7 @@ ok(wrong === 0, `40 lookups at once (GET/POST, A/AAAA/HTTPS): ${wrong} wrong, sl
 ok((await fetch(`${BASE}/blocks/doubleclick.net`, { method: 'DELETE', headers: auth(me.secret) })).status === 200, 'unblock');
 const after = await eventually(() => dns(me.id, 'ads.doubleclick.net'), (r) => r.a !== '0.0.0.0');
 ok(after.status === 200 && after.a !== '0.0.0.0', `after unblock: real answer (rcode ${after.rcode})`);
+ok(after.after < 30 && after.ttls?.every((t) => t <= 10), `unblock applied after ${after.after.toFixed(1)} s (target < 30), TTLs [${after.ttls}]`);
 
 await new Promise((r) => setTimeout(r, 1500));
 const logs = await (await fetch(`${BASE}/logs?since=-10m`, { headers: auth(me.secret) })).json();
@@ -103,6 +140,19 @@ ok((await fetch(`${BASE}/logs`)).status === 401, '/logs without secret: 401');
 const p = await fetch(`${BASE}/profile/${me.id}`);
 const xml = await p.text();
 ok(p.headers.get('content-type') === 'application/x-apple-aspen-config' && xml.includes(`/dns-query/${me.id}<`) && !xml.includes(me.secret), 'profile: right URL, no secret');
+const inst = await fetch(`${BASE}/install/${me.id}`);
+const page = await inst.text();
+ok(
+  inst.status === 200 &&
+    inst.headers.get('content-type') === 'text/html; charset=utf-8' &&
+    inst.headers.get('cache-control') === 'no-store' &&
+    page.includes(`href="/profile/${me.id}"`) &&
+    page.includes('Not Signed') &&
+    !page.includes(me.secret) &&
+    !/<script|<link|src=|url\(|https?:/i.test(page),
+  'install page: profile button, steps, no-store, no secret, no external assets',
+);
+ok((await fetch(`${BASE}/install/not-an-id`)).status === 404, 'install page with a bad id: 404');
 const site = await fetch(`${BASE}/`);
 ok(site.status === 200 && (await site.text()).includes('<title>Mycelium</title>'), 'website /');
 
