@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, type LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, type LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,10 +15,14 @@ import { useData, useSource } from '../live';
 import { usePrefs } from '../prefs';
 import { byApp, useReport } from '../privacyReport';
 import { CompanyCard } from './CompanyCard';
-import { PixButton, PixPanel, PixPill, PixTitle, type PixTone, usePix } from './kit';
+import { PixButton, PixList, PixPanel, PixPill, PixRow, PixTitle, type PixTone, usePix } from './kit';
 import { usePixelClock } from './motion';
 import { buildScene } from './scene';
 import { type ParasiteStatus, PixelScene } from './Scene';
+import { MenuButton, MiniStat, PixSheet, type SheetStop } from './Sheet';
+
+const PEEK = 150;
+type Section = 'apps' | 'trackers';
 
 /** Device + monitoring status under a Pixel title. */
 export function PixDeviceLine({ status, tone }: { status: string; tone: PixTone }) {
@@ -44,6 +48,9 @@ export function PixelHome() {
   const { state: report } = useReport();
   const blocking = useBlocking();
   const [open, setOpen] = useState<string | null>(null);
+  const [stop, setStop] = useState<SheetStop>(0);
+  const [section, setSection] = useState<Section>('trackers');
+  const [only, setOnly] = useState<string | null>(null);
 
   const live = state.kind === 'ready' ? state.summary.companies : null;
   const appsRows = useMemo(() => (report.kind === 'ready' ? byApp(report.report.contacts).filter((a) => a.trackerHits > 0) : []), [report]);
@@ -83,6 +90,80 @@ export function PixelHome() {
     : state.kind === 'ready' ? (state.error ? `Refresh failed: ${state.error}` : `Live from ${src && src !== 'demo' ? sourceName(src) : 'monitoring'} · last 24 hours · updated ${timeAgo(state.summary.updatedAt)}`)
     : null;
 
+  const companies = useMemo(() => {
+    const all = new Set<string>();
+    for (const co of live ?? []) all.add(co.company);
+    for (const a of appsRows) for (const co of a.companies) all.add(co);
+    return [...all];
+  }, [live, appsRows]);
+  const blocked = companies.filter((co) => statusOf(co) === 'blocked').length;
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const stops = useMemo<[number, number, number]>(() => {
+    const h = size?.h ?? 800;
+    const peek = PEEK;
+    return [peek, Math.max(peek + 80, Math.round(h * 0.5)), Math.max(peek + 160, h - insets.top - 56)];
+  }, [size?.h, insets.top]);
+  const pick = (s: Section) => {
+    if (section === s && stop !== 0) return setStop(0);
+    setSection(s);
+    setOnly(null);
+    setStop((v) => (v === 0 ? 1 : v));
+  };
+  const shownIslands = only ? scene.islands.filter((i) => i.id === only) : scene.islands;
+
+  const trackers = (
+    <>
+      {only ? <PixButton label="‹ All islands" onPress={() => setOnly(null)} /> : null}
+      {shownIslands.map((i) => (
+        <View key={i.id} style={styles.island}>
+          <Text style={text(17)} accessibilityRole="header">{i.label}</Text>
+          {i.parasites.length === 0 ? <Text style={text(13, c.muted)}>No parasites</Text> : null}
+          <View style={styles.chips}>
+            {i.parasites.map((p) => {
+              const st = statusOf(p.company);
+              return (
+                <Pressable
+                  key={p.company}
+                  onPress={() => setOpen(p.company)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${p.company}${st === 'needs' ? ', needs blocking' : st === 'blocked' ? ', blocked' : ''}`}
+                  style={[styles.chip, { borderColor: st === 'needs' ? c.danger : st === 'blocked' ? c.good : c.separator, backgroundColor: c.bg }]}
+                >
+                  <Text style={text(13, st === 'blocked' ? c.muted : c.text)}>{`${st === 'needs' ? '! ' : ''}${p.company}${st === 'blocked' ? ' · blocked' : ''}`}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ))}
+      <Text style={text(12, c.muted)}>
+        Parasites are tracker companies. Red ! = needs blocking; blocked ones fade away. This phone uses live monitoring (no app
+        names). Pinch or double-tap the scene to zoom.
+      </Text>
+    </>
+  );
+  const apps = (
+    <>
+      <PixList>
+        {scene.islands.map((i) => {
+          const needsN = i.parasites.filter((p) => statusOf(p.company) === 'needs').length;
+          return (
+            <PixRow
+              key={i.id}
+              title={i.label}
+              subtitle={`${plural(i.parasites.length, 'company', 'companies')}${needsN ? ` · ${needsN} need blocking` : ''}`}
+              tone={needsN ? 'danger' : 'neutral'}
+              onPress={() => { setOnly(i.id); setSection('trackers'); }}
+            />
+          );
+        })}
+      </PixList>
+      {scene.hiddenApps > 0 ? <PixPill label={`+${scene.hiddenApps} more apps`} /> : null}
+      <Text style={text(12, c.muted)}>App islands come only from an imported App Privacy Report. Live monitoring has no app names.</Text>
+      <PixButton label={appsRows.length ? 'Report details' : 'Import App Privacy Report'} onPress={() => router.navigate('/report')} />
+    </>
+  );
+
   return (
     <GestureHandlerRootView style={[styles.root, { backgroundColor: c.bg }]}>
       <View style={StyleSheet.absoluteFill} onLayout={onLayout}>
@@ -107,6 +188,30 @@ export function PixelHome() {
           {state.kind === 'error' ? <PixButton label="Try again" onPress={() => void refresh()} /> : null}
         </PixPanel>
       ) : null}
+      <PixSheet
+        stops={stops}
+        stop={stop}
+        onStop={setStop}
+        bottomInset={0}
+        header={
+          <>
+            <Text style={text(15)} numberOfLines={1}>{companies.length ? `${plural(companies.length, 'company', 'companies')} got lookups` : 'No tracker lookups'}</Text>
+            <View style={styles.stats}>
+              <MiniStat label={plural(scene.islands.length, 'island', 'islands')} />
+              <MiniStat label={plural(companies.length, 'company', 'companies')} />
+              <MiniStat label={`${blocked} blocked`} />
+            </View>
+          </>
+        }
+        menu={
+          <>
+            <MenuButton label="Apps" selected={stop !== 0 && section === 'apps'} onPress={() => pick('apps')} />
+            <MenuButton label="Trackers" selected={stop !== 0 && section === 'trackers'} onPress={() => pick('trackers')} />
+          </>
+        }
+      >
+        {section === 'apps' ? apps : trackers}
+      </PixSheet>
       <CompanyCard company={open} category={open ? categories.get(open) : undefined} inLive={!!open && !!live?.some((co) => co.company === open)} onClose={() => setOpen(null)} />
     </GestureHandlerRootView>
   );
@@ -116,6 +221,10 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   top: { paddingHorizontal: 16, paddingBottom: 8, gap: 2 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stats: { flexDirection: 'row', gap: 6 },
+  island: { gap: 6 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { borderWidth: 2, paddingHorizontal: 10, minHeight: 36, justifyContent: 'center' },
   notReady: { marginHorizontal: 16, marginTop: 12, gap: 8 },
   deviceLine: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   shrink: { flexShrink: 1 },

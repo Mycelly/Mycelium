@@ -4,3 +4,9 @@
 - At 1x the jar ground and "This phone" are visible at the bottom; pinch/double-tap zoom 1-3x snaps, drag pans, no empty edges.
 - Tap a parasite -> company card opens; Block works on a live source; demo shows no Block.
 - Not set up / error / empty: Start monitoring button or panel shows under the top bar; rotate or Larger Text: scene re-fits.
+## P3 — sheet over the terrarium, docked pixel tab bar kept
+- Pixel Home: docked pixel tab bar at the bottom; sheet peek sits right above it: "N companies got lookups", 3 stats, Apps / Trackers buttons.
+- Drag handle: snaps to peek / half / full; a fast flick moves one stop; tap the handle area toggles peek/half; scene above still pans/zooms.
+- Trackers: island groups with chips -> company card (Block only on live sources). Apps: island rows -> that island's trackers; "Import App Privacy Report" opens the Apps tab.
+- Tapping Apps/Trackers again while open closes the sheet; Live, Apps, Settings tabs look as before (no back button).
+- VoiceOver: handle reads as button, list hidden at peek; Reduce Motion: sheet jumps; Larger Text: peek not clipped.
