@@ -175,7 +175,44 @@ Report back: iOS version, prompt wording, whether step 3 ran unattended after th
 | PIR server | a small VPS, ~€4/month | required by URL Filter |
 | WireGuard server | ~€4/month, or a free tier with a card | filter + instant flush, no per-app |
 
-## 10. Sources
+## 10. Follow-up hunt: any block with no toggle and no Shortcut? (Sat 21:45)
+
+Verdict first: **no free option qualifies.** Every route is below, in the order I checked them.
+
+1. **Applying a block is already zero-touch.** Both live sources take a new entry server-side with no user action:
+   our Worker (measured 0.1 s between `POST /blocks` and the blocked answer, tonight's smoke test) and NextDNS via
+   its API. What is left over is the phone's saved answer (we cap it at 10 s) and the socket that is already open.
+2. **Answer-level knobs change nothing.** TTL 0 instead of 10 s, NXDOMAIN instead of `0.0.0.0`, no `cache-control`:
+   these only decide how fast the *next* lookup is blocked. An app that holds a connection never looks up again.
+   This is exactly the measured symptom on Luka's iPhone (blocking works, sometimes only after a toggle), so no
+   answer format can fix it.
+3. **Profile-side automation cannot be steered.** `OnDemandRules` (`InterfaceTypeMatch`, `SSIDMatch`,
+   `DNSDomainMatch`, `HTTPURLStringProbe`) only decides whether the DNS setting is active on a network; the profile
+   is a static file, has no remote edit channel, and reinstalling it needs Settings taps. Not a path.
+4. **Screen Time's built-in web filter** (Settings > Screen Time > Content & Privacy Restrictions > App Store,
+   Media, Web & Games > Web Content > Limit Adult Websites > Never Allow) is free, needs no Shortcut and blocks in
+   Safari and WebKit web views. But the list is typed by hand, cannot be updated by our server, reports nothing, and
+   touches web content only — [Apple guide](https://support.apple.com/guide/iphone/set-communication-limits-block-apps-content-iph3ff83f3b1/ios).
+   **No** for our block list.
+5. **Free App Store apps** (NextDNS, AdGuard, 1.1.1.1) change their own DNS rules; they are still DNS-only, so they
+   inherit the same limit. Cutting an existing connection requires being in the data path, which on iOS means a
+   Network Extension — [paid membership only](https://developer.apple.com/help/account/reference/supported-capabilities-ios)
+   — or a tunnel to a server we control.
+6. **Free-account sideloading**: covered in §5.1, same table, extension will not start.
+7. **WireGuard (free App Store app) + our own UDP server**: the only architecture where a zero-tap block really can
+   kill an existing connection, because our server sits in the path and can drop the flow. Costs a public UDP
+   endpoint (Cloudflare Workers cannot host it), so it is not free-of-payment and cannot be built and tested by
+   23:00. **Best v2.**
+
+One footnote, because it is the only thing that removes the tap: a personal automation with the **Open App** trigger
+running those same 3 actions needs no tap at all. It is still made from the Shortcut app (so it breaks the letter of
+"no Shortcut"), it fires every time the app opens, and it is one automation per app. Do not ship it; mention it only
+if asked.
+
+So: **nothing qualifies**. The minimum on an unmanaged iPhone is one user action, and the cheapest honest one is the
+Shortcut in §2. Nothing new is prototyped tonight.
+
+## 11. Sources
 
 Apple: [Shortcuts URL scheme](https://support.apple.com/guide/shortcuts/run-a-shortcut-from-a-url-apd624386f42/ios) ·
 [personal automations](https://support.apple.com/guide/shortcuts/apd602971e63/ios) ·
