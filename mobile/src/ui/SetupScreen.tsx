@@ -21,6 +21,7 @@ const open = (url: string) => void Linking.openURL(url);
 const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 const short = (id: string) => id.slice(0, 4);
 const profileLabel = (id: string) => `Mycelium DNS · ${short(id)}`;
+const NOT_CLEARED = 'Done on this phone, but the block list on the server could not be removed (no connection?). Remove that profile so the list is no longer used.';
 
 export function SetupScreen() {
   const t = useTheme();
@@ -154,7 +155,7 @@ function ThisPhone() {
   function reset() {
     Alert.alert(
       "Reset this phone's ID?",
-      'The secret is deleted from this phone and the lookups saved under the old ID can no longer be read. Remove the old profile in Settings > General > VPN & Device Management, then tap Start monitoring again.',
+      "The secret is deleted from this phone and the block list is removed from the server. Lookups saved under the old ID can no longer be read; the server deletes them after 24 hours. Remove the old profile in Settings > General > VPN & Device Management, then tap Start monitoring again.",
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -163,8 +164,11 @@ function ThisPhone() {
           onPress: () =>
             void (async () => {
               setWait(null);
-              await resetThisDevice();
-              if (prefs.config && isMyceliumConfig(prefs.config)) await prefs.clearConfig();
+              setError(undefined);
+              const showingMe = !!me && prefs.config?.profileId === me.id;
+              const cleared = await resetThisDevice();
+              if (showingMe) await prefs.clearConfig();
+              if (!cleared) setError(NOT_CLEARED);
             })(),
         },
       ],
@@ -269,18 +273,23 @@ function OtherDevices() {
   }
 
   function remove(d: Device) {
-    Alert.alert(`Remove ${d.name}?`, `Its secret is deleted from this phone. Also remove the profile "${profileLabel(d.id)}" on that device, or it keeps sending lookups.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: () =>
-          void (async () => {
-            if (prefs.config?.profileId === d.id) await prefs.clearConfig();
-            await removeDevice(d.id);
-          })(),
-      },
-    ]);
+    Alert.alert(
+      `Remove ${d.name}?`,
+      `Its secret is deleted from this phone and its block list is removed from the server. Its saved lookups are deleted after 24 hours. Also remove the profile "${profileLabel(d.id)}" on that device, or it keeps sending lookups.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () =>
+            void (async () => {
+              setError(undefined);
+              if (prefs.config?.profileId === d.id) await prefs.clearConfig();
+              if (!(await removeDevice(d.id))) setError(NOT_CLEARED);
+            })(),
+        },
+      ],
+    );
   }
 
   function actions(d: Device) {
@@ -318,8 +327,8 @@ function OtherDevices() {
 
       <Card padded={false} style={styles.card}>
         <Text style={[styles.label, { color: c.text }]}>Add a device</Text>
-        <TextInput value={name} onChangeText={setName} placeholder="Name, like MacBook" placeholderTextColor={c.faint} autoCorrect={false} style={input} maxLength={40} />
-        <SoftButton label={busy ? 'Adding…' : 'Add and share link'} onPress={() => !busy && name.trim() && void add()} />
+        <TextInput value={name} onChangeText={setName} placeholder="Name, like MacBook" placeholderTextColor={c.faint} autoCorrect={false} style={input} maxLength={40} accessibilityLabel="Device name" />
+        <SoftButton label={busy ? 'Adding…' : 'Add and share link'} onPress={() => !busy && void add()} />
         {error && <Text style={[styles.body, { color: c.danger }]}>{error}</Text>}
       </Card>
 
@@ -391,7 +400,7 @@ function NextDnsSteps() {
 
       <Step n={4} title="Paste both here">
         <Text style={[styles.label, { color: c.text }]}>Profile ID</Text>
-        <TextInput value={profileId} onChangeText={setProfileId} placeholder="abc123" placeholderTextColor={c.faint} autoCapitalize="none" autoCorrect={false} style={input} />
+        <TextInput value={profileId} onChangeText={setProfileId} placeholder="abc123" placeholderTextColor={c.faint} autoCapitalize="none" autoCorrect={false} style={input} accessibilityLabel="NextDNS profile ID" />
         <Text style={[styles.label, { color: c.text }]}>API key</Text>
         <TextInput
           value={apiKey}
@@ -403,6 +412,7 @@ function NextDnsSteps() {
           secureTextEntry
           textContentType="password"
           style={input}
+          accessibilityLabel="NextDNS API key"
         />
         <SoftButton label={check.kind === 'busy' ? 'Checking…' : 'Save and test'} primary onPress={() => void saveAndTest()} />
         <Text style={[styles.body, { color: c.muted }]}>The key stays on this phone, in the secure store.</Text>
@@ -425,7 +435,7 @@ function Result({ check }: { check: Check }) {
           : 'Connected, but no lookups from the last 10 minutes yet. Check step 2, use the phone for a minute, then open Live. Demo mode is now off.'}
       </Text>
       <SoftButton label="Open Live" primary onPress={() => router.replace('/live')} />
-      <SoftButton label="Overview" onPress={() => router.dismissTo('/')} />
+      <SoftButton label="Home" onPress={() => router.dismissTo('/')} />
     </>
   );
 }

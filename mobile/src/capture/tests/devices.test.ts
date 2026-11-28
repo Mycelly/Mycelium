@@ -8,7 +8,7 @@ import { store } from './stubs/expo-secure-store.mjs';
 import { shared } from './stubs/react-native.mjs';
 import * as devices from '../devices';
 import { fetchContacts } from '../index';
-import { MYCELIUM_SERVER } from '../server';
+import { blockMyceliumDomain, MYCELIUM_SERVER } from '../server';
 
 const { default: worker } = await import(new URL('../../../../server/src/index.ts', import.meta.url).href);
 const sql = new DatabaseSync(':memory:');
@@ -77,6 +77,37 @@ test("each device's lookups stay separate", async () => {
   const laptop = await fetchContacts(await devices.deviceConfig(mac.id), '-1h');
   assert.deepEqual(phone.map((c) => c.domain), ['phone.example']);
   assert.deepEqual(laptop.map((c) => c.domain), ['youtube.com']);
+});
+
+test('remove and reset also empty the block list on the server; offline they still finish', async () => {
+  store.clear();
+  const blocked = (id) => sql.prepare('SELECT domain FROM blocks WHERE id = ?').all(id).map((r) => r.domain);
+  const me = await devices.ensureThisDevice();
+  const mac = await devices.addDevice('MacBook');
+  const macCfg = await devices.deviceConfig(mac.id);
+  for (const d of ['doubleclick.net', 'facebook.net']) {
+    await blockMyceliumDomain(macCfg, d);
+    await blockMyceliumDomain(me.config, d);
+  }
+  assert.equal(await devices.removeDevice(mac.id), true);
+  assert.deepEqual(blocked(mac.id), []);
+  assert.equal(blocked(me.device.id).length, 2); // other devices untouched
+  assert.equal(await devices.resetThisDevice(), true);
+  assert.deepEqual(blocked(me.device.id), []);
+  assert.equal(store.has('myceliumSecret'), false);
+
+  const again = await devices.ensureThisDevice();
+  await blockMyceliumDomain(again.config, 'a.test');
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => {
+    throw new TypeError('Network request failed');
+  };
+  try {
+    assert.equal(await devices.resetThisDevice(), false);
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.equal(store.has('myceliumSecret'), false); // reset still happened
 });
 
 test('max devices', async () => {

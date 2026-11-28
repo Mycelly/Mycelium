@@ -9,7 +9,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Share } from 'react-native';
 
 import type { CaptureConfig } from '../types';
-import { createMyceliumSecret, myceliumProfileUrl } from './server';
+import { createMyceliumSecret, fetchMyceliumBlocked, myceliumProfileUrl, unblockMyceliumDomain } from './server';
 
 export interface Device {
   id: string;
@@ -77,12 +77,33 @@ export async function ensureThisDevice(): Promise<{ device: Device; config: Capt
   return { device: { id, name: THIS_PHONE, self: true, createdAt }, config: { profileId: id, apiKey: secret } };
 }
 
-/** Deletes this phone's secret. Its old lookups can no longer be read. */
-export async function resetThisDevice(): Promise<void> {
+/**
+ * Best effort: empties a device's block list on the server before its secret is deleted, so no list is left that
+ * nobody can change. false if that failed (e.g. offline); the caller still goes on.
+ */
+async function clearBlockList(config: CaptureConfig | null): Promise<boolean> {
+  if (!config) return true;
+  try {
+    const list = await fetchMyceliumBlocked(config);
+    for (let i = 0; i < list.length; i += 10) await Promise.all(list.slice(i, i + 10).map((d) => unblockMyceliumDomain(config, d)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Empties this phone's block list on the server, then deletes its secret. Its old lookups can no longer be read and
+ * are deleted by the server after 24 hours. Returns false if the block list could not be emptied.
+ */
+export async function resetThisDevice(): Promise<boolean> {
+  const me = await self();
+  const cleared = await clearBlockList(me ? await deviceConfig(me.id) : null);
   await SecureStore.deleteItemAsync(K.selfSecret);
   await SecureStore.deleteItemAsync(K.selfId);
   await SecureStore.deleteItemAsync(K.selfCreated);
   changed();
+  return cleared;
 }
 
 /** New ID + secret for another device. Then share its profile link with `shareDeviceProfile`. */
@@ -104,11 +125,17 @@ export async function renameDevice(id: string, name: string): Promise<void> {
   changed();
 }
 
-/** Forgets another device and its secret. Its profile keeps sending lookups until removed on that device. */
-export async function removeDevice(id: string): Promise<void> {
+/**
+ * Forgets another device: empties its block list on the server, deletes its secret. Its profile keeps sending
+ * lookups until removed on that device. Returns false if the block list could not be emptied.
+ */
+export async function removeDevice(id: string): Promise<boolean> {
+  const secret = await SecureStore.getItemAsync(secretKey(id));
+  const cleared = await clearBlockList(secret ? { profileId: id, apiKey: secret } : null);
   await writeList((await readList()).filter((d) => d.id !== id));
   await SecureStore.deleteItemAsync(secretKey(id));
   changed();
+  return cleared;
 }
 
 /** Config for fetchContacts. null if the device is unknown. */
