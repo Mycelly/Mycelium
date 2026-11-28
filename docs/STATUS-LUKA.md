@@ -172,6 +172,12 @@
     demo off, go Home; the shown device just goes Home). New "Manage devices" row opens Setup.
   - Block texts (confirm sheet + note): new connections in about 30 seconds; a connected app may need closing and reopening.
 
+- Loading screen: `ui/BootScreen.tsx` replaces the blank white screen while settings load: Soft (icon, name, spinner)
+  or Pixel (creature, pixel font) in the saved design and light/dark. prefs reads design + appearance synchronously
+  (`SecureStore.getItem`) so the first frame is right; Pixel waits for its font. Root background follows the theme
+  (expo-system-ui). app.json splash: Soft off-white, dark #0b0b0d (native builds only; Expo Go shows its own icon screen).
+  The "JavaScript" bar is Expo's dev bundling banner: not in published updates (or use `npx expo start --no-dev --minify`).
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.

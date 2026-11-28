@@ -1,12 +1,14 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
-import { useMemo } from 'react';
+import * as SystemUI from 'expo-system-ui';
+import { useEffect, useMemo } from 'react';
 import { useColorScheme } from 'react-native';
 
 import { makeTheme, ThemeContext } from '../theme';
 import { PIXEL_FONT } from '../theme/pixel';
 import { BlockingProvider } from '../ui/blocking';
+import { BootScreen } from '../ui/BootScreen';
 import { DataProvider } from '../ui/live';
 import { PrefsProvider, usePrefs } from '../ui/prefs';
 import { ReportProvider } from '../ui/privacyReport';
@@ -14,9 +16,13 @@ import { ReportProvider } from '../ui/privacyReport';
 function ThemedStack() {
   const { ready, design } = usePrefs();
   const scheme = useColorScheme();
-  const [fontReady] = useFonts({ [PIXEL_FONT]: require('../../assets/pixel/PixelifySans.ttf') });
+  const [fontReady, fontError] = useFonts({ [PIXEL_FONT]: require('../../assets/pixel/PixelifySans.ttf') });
   const t = useMemo(() => makeTheme(design, scheme === 'dark', fontReady), [design, scheme, fontReady]);
-  if (!ready) return null;
+  // Root view colour behind every screen and transition, so nothing flashes white in dark mode.
+  useEffect(() => { void SystemUI.setBackgroundColorAsync(t.colors.bg); }, [t.colors.bg]);
+  // Pixel waits for its font too, so text does not jump from the system font.
+  const booting = !ready || (design === 'pixel' && !fontReady && !fontError);
+  if (booting) return <><StatusBar style={t.dark ? 'light' : 'dark'} /><BootScreen t={t} /></>;
   const c = t.colors;
 
   return (
