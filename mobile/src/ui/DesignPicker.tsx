@@ -22,26 +22,15 @@ function Mini({ id, dark }: { id: DesignId; dark: boolean }) {
       </View>
     );
   }
-  if (id === 'soft') {
-    const k = softTokens(dark);
-    return (
-      <View style={[styles.mini, { backgroundColor: c.bg }]}>
-        <View style={[styles.softHero, { backgroundColor: k.hero }]}>
-          {[5, 9, 4, 12, 7, 10].map((h, i) => <View key={i} style={{ width: 2, height: h, backgroundColor: i === 5 ? c.accent : k.heroLine }} />)}
-        </View>
-        <View style={[styles.softCard, { backgroundColor: c.surface }]} />
-        <View style={[styles.softCard, { backgroundColor: c.surface, height: 14 }]} />
-        <View style={[styles.softBar, { backgroundColor: k.hero }]} />
-      </View>
-    );
-  }
+  const k = softTokens(dark);
   return (
     <View style={[styles.mini, { backgroundColor: c.bg }]}>
-      <View style={[styles.natTitle, { backgroundColor: c.text }]} />
-      <View style={[styles.natGroup, { backgroundColor: c.surface }]}>
-        {[0, 1, 2].map((i) => <View key={i} style={[styles.natRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.separator }]}><View style={[styles.natDot, { backgroundColor: c.accent }]} /></View>)}
+      <View style={[styles.softHero, { backgroundColor: k.hero }]}>
+        {[5, 9, 4, 12, 7, 10].map((h, i) => <View key={i} style={{ width: 2, height: h, backgroundColor: i === 5 ? c.accent : k.heroLine }} />)}
       </View>
-      <View style={[styles.natBar, { backgroundColor: c.surface, borderTopColor: c.separator }]} />
+      <View style={[styles.softCard, { backgroundColor: c.surface }]} />
+      <View style={[styles.softCard, { backgroundColor: c.surface, height: 14 }]} />
+      <View style={[styles.softBar, { backgroundColor: k.hero }]} />
     </View>
   );
 }
@@ -81,10 +70,5 @@ const styles = StyleSheet.create({
   softHero: { height: 34, borderRadius: 8, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-around', padding: 5 },
   softCard: { height: 22, borderRadius: 8 },
   softBar: { position: 'absolute', left: 8, right: 8, bottom: 5, height: 12, borderRadius: 6 },
-  natTitle: { width: 34, height: 6, borderRadius: 2, marginTop: 4 },
-  natGroup: { borderRadius: 6, overflow: 'hidden' },
-  natRow: { height: 14, justifyContent: 'center', paddingLeft: 5 },
-  natDot: { width: 5, height: 5, borderRadius: 3 },
-  natBar: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 12, borderTopWidth: StyleSheet.hairlineWidth },
   name: { fontSize: 14, fontWeight: '600' },
 });

@@ -139,6 +139,10 @@
 - CLAUDE.md: blocking line updated (shows for Mycelium server / NextDNS, never demo); Claude now runs the pull and
   npm install itself (no git command that reaches GitHub).
 
+- S1: Native, Report (B) and Console (C) deleted (ui/native, ui/report, ui/console, LiveScreen, ReportScreen,
+  Settings). DesignId = 'soft' | 'pixel'; any other saved design is reset to Soft on start (prefs). confirmBlock moved
+  to ui/blocking.tsx. Company detail uses the Soft layout in both designs. Tabs: Soft or Pixel bar only.
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.

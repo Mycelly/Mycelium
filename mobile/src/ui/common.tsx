@@ -2,36 +2,9 @@ import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { sourceName } from '../capture';
-import { DEMO_LABEL } from '../mocks';
 import { useTheme } from '../theme';
-import { type DataState, noticeFor, sourceTitle, timeAgo } from './data';
+import { type DataState, noticeFor, sourceTitle } from './data';
 import { useData, useSource } from './live';
-
-export function DemoBadge() {
-  const t = useTheme();
-  const isConsole = t.design === 'console';
-  const isReport = t.design === 'report';
-  return (
-    <View
-      style={[
-        styles.badge,
-        { backgroundColor: t.colors.demoBg, borderColor: t.colors.demoBorder, borderRadius: isReport ? 0 : 6 },
-      ]}
-    >
-      <Text
-        style={{
-          color: t.colors.demoText,
-          fontSize: isReport || isConsole ? 11 : 12,
-          letterSpacing: isReport ? 1 : 0,
-          textTransform: isReport || isConsole ? 'uppercase' : 'none',
-          fontFamily: isConsole ? t.fonts.mono : undefined,
-        }}
-      >
-        {DEMO_LABEL}
-      </Text>
-    </View>
-  );
-}
 
 export function Refresh() {
   const t = useTheme();
@@ -88,12 +61,9 @@ export function NotReadyContent({ state }: { state: NotReadyState }) {
 
   const { title, body } = copy(source)[state.kind];
   const live = state.kind !== 'needs-setup';
-  const titleFont = t.design === 'console' ? t.fonts.mono : t.fonts.display;
   return (
     <>
-      <Text style={[styles.title, { color: t.colors.text, fontFamily: titleFont, fontWeight: t.design === 'report' ? '400' : '700' }]}>
-        {t.design === 'console' ? `> ${title.toLowerCase()}` : title}
-      </Text>
+      <Text style={[styles.title, { color: t.colors.text, fontFamily: t.fonts.display }]}>{title}</Text>
       <Text style={[styles.body, { color: state.kind === 'error' ? t.colors.text : t.colors.muted }]}>
         {state.kind === 'error' ? state.message : body}
       </Text>
@@ -124,23 +94,7 @@ export function Button({ label, primary, onPress }: { label: string; primary?: b
   );
 }
 
-/** Live-only line on top of the overview: source, window, freshness, and a failed refresh. */
-export function LiveHeader({ updatedAt, error }: { updatedAt: string; error?: string }) {
-  const t = useTheme();
-  const src = useSource();
-  const name = src && src !== 'demo' ? sourceTitle(src) : 'Monitoring';
-  return (
-    <View style={styles.live}>
-      <Text style={[styles.liveText, { color: t.colors.muted }]}>
-        {`Live from ${src && src !== 'demo' ? sourceName(src) : 'monitoring'} · last 24 hours · updated ${timeAgo(updatedAt)}. ${name} receives these lookups.`}
-      </Text>
-      {error && <Text style={[styles.liveText, { color: t.colors.text }]}>{`Refresh failed: ${error} Showing the last result.`}</Text>}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  badge: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1 },
   center: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 12 },
   title: { fontSize: 22, fontWeight: '700' },
   body: { fontSize: 15, lineHeight: 21 },
@@ -148,8 +102,6 @@ const styles = StyleSheet.create({
   btns: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4 },
   btn: { paddingHorizontal: 18, paddingVertical: 11, borderWidth: 1 },
   note: { fontSize: 13, lineHeight: 18, marginTop: 12 },
-  live: { marginBottom: 14, gap: 4 },
-  liveText: { fontSize: 13, lineHeight: 18 },
 });
 
 export const notReadyContentStyle = styles.center;

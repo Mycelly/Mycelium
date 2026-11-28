@@ -2,9 +2,8 @@ import { router } from 'expo-router';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
-import { BLOCK_NOTE, useBlocking } from '../blocking';
+import { BLOCK_NOTE, confirmBlock, useBlocking } from '../blocking';
 import { categoryBlurb, categoryLabel, timeAgo } from '../data';
-import { confirmBlock } from '../native/NeedsBlocking';
 import { hash } from './scene';
 import { PixButton, usePix } from './kit';
 import { Sprite } from './Sprite';

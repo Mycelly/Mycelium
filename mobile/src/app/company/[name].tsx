@@ -4,7 +4,6 @@ import { Text, View } from 'react-native';
 import { useTheme } from '../../theme';
 import { NotReady } from '../../ui/common';
 import { useData } from '../../ui/live';
-import { NativeCompany } from '../../ui/native/Company';
 import { SoftCompany } from '../../ui/soft/Company';
 
 export default function CompanyScreen() {
@@ -25,11 +24,8 @@ export default function CompanyScreen() {
   return (
     <>
       <Stack.Screen options={{ title: company.company }} />
-      {t.design === 'soft' ? (
-        <SoftCompany company={company} contacts={data.contacts} demo={data.demo} updatedAt={data.summary.updatedAt} />
-      ) : (
-        <NativeCompany company={company} contacts={data.contacts} demo={data.demo} />
-      )}
+      {/* Soft layout for both designs; Pixel uses its colours and header font. */}
+      <SoftCompany company={company} contacts={data.contacts} demo={data.demo} updatedAt={data.summary.updatedAt} />
     </>
   );
 }

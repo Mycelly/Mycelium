@@ -1,5 +1,6 @@
 // "Needs blocking" for every design: one provider, one hook. Designs only draw it.
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { ActionSheetIOS, Alert, Platform } from 'react-native';
 
 import { blockDomain, canBlock, type CaptureSource, fetchBlocked, unblockDomain } from '../capture';
 import type { CaptureConfig } from '../types';
@@ -23,6 +24,20 @@ function blockApiFor(src: CaptureSource | null, config: CaptureConfig | null): {
   }
   if (src === 'demo') return { api: null, reason: 'Demo data: blocking is off. Nothing is blocked for real.' };
   return { api: null, reason: 'Start monitoring first.' };
+}
+
+/** Asks before blocking: iOS action sheet, Android alert. */
+export function confirmBlock(domain: string, company: string, onConfirm: () => void) {
+  const title = `Block ${domain}?`;
+  const message = `This may break apps from ${company} that need this domain. You can undo it here.`;
+  if (Platform.OS === 'ios') {
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title, message, options: ['Block', 'Cancel'], destructiveButtonIndex: 0, cancelButtonIndex: 1 },
+      (i) => { if (i === 0) onConfirm(); },
+    );
+  } else {
+    Alert.alert(title, message, [{ text: 'Cancel', style: 'cancel' }, { text: 'Block', style: 'destructive', onPress: onConfirm }]);
+  }
 }
 
 /** Shown after a block: DNS caches mean it is not instant. */
