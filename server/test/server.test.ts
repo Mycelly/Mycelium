@@ -1188,3 +1188,74 @@ test('tracker list has app-analytics-services.com as Google analytics', () => {
   assert.deepEqual(list['app-analytics-services.com'], { company: 'Google', category: 'analytics' });
   assert.ok(isTracker('x.app-analytics-services.com'));
 });
+
+// ---- Website: App Privacy Report (which app used which tracker; from Apple's report only) ----
+
+const fixtureReport = readFileSync(new URL('../../mobile/src/capture/fixtures/privacy-report.ndjson', import.meta.url), 'utf8');
+const webList = () => web.parseTrackers(JSON.parse(readFileSync(new URL('../public/trackers.json', import.meta.url), 'utf8')));
+const reportLine = (bundleID: string, domain: string, timeStamp: string, hits = 1) =>
+  JSON.stringify({ type: 'networkActivity', bundleID, domain, timeStamp, hits });
+
+test('website report: kept as app, domain, count and dates only; round trip; bad saved data refused', () => {
+  const text = [
+    reportLine('com.burbn.instagram', 'graph.facebook.com', '2026-11-20T10:00:00Z', 3),
+    reportLine('com.burbn.instagram', 'graph.facebook.com', '2026-11-27T09:00:00Z', 2),
+    reportLine('com.example.notes', 'app-measurement.com', '2026-11-25T08:00:00Z'),
+  ].join('\n');
+  const rows = web.reportRows(web.parsePrivacyReport(text, webList()));
+  assert.deepEqual(rows, [
+    { app: 'com.burbn.instagram', domain: 'graph.facebook.com', hits: 5, first: '2026-11-20T10:00:00.000Z', last: '2026-11-27T09:00:00.000Z' },
+    { app: 'com.example.notes', domain: 'app-measurement.com', hits: 1, first: '2026-11-25T08:00:00.000Z', last: '2026-11-25T08:00:00.000Z' },
+  ]);
+  const saved = web.saveReport(rows);
+  assert.deepEqual(Object.keys(JSON.parse(saved)), ['v', 'rows']);
+  assert.ok(JSON.parse(saved).rows.every((r: unknown[]) => r.length === 5));
+  assert.deepEqual(web.loadReport(saved), rows);
+  assert.deepEqual(web.reportRange(rows), { from: '2026-11-20T10:00:00.000Z', to: '2026-11-27T09:00:00.000Z' });
+  for (const bad of ['', 'x', '{}', '{"v":2,"rows":[]}', 'null']) assert.equal(web.loadReport(bad), null, bad);
+  assert.deepEqual(web.loadReport('{"v":1,"rows":[["a","b.test",0,"x","y"],["a","b.test",1,"2026-11-20T10:00:00Z","2026-11-20T10:00:00Z"],"z"]}'),
+    [{ app: 'a', domain: 'b.test', hits: 1, first: '2026-11-20T10:00:00Z', last: '2026-11-20T10:00:00Z' }]);
+  assert.equal(web.reportRange([]), null);
+});
+
+test('website report: Apps view lists each app with its tracker companies, domains, counts and dates', () => {
+  const text = [
+    reportLine('com.burbn.instagram', 'graph.facebook.com', '2026-11-20T10:00:00Z', 3),
+    reportLine('com.burbn.instagram', 'app-measurement.com', '2026-11-21T10:00:00Z', 4),
+    reportLine('com.burbn.instagram', 'cdninstagram.com', '2026-11-21T10:00:00Z', 50),
+    reportLine('com.example.notes', 'app-measurement.com', '2026-11-25T08:00:00Z'),
+    reportLine('com.example.clean', 'example.com', '2026-11-25T08:00:00Z'),
+  ].join('\n');
+  const apps = web.reportApps(web.reportRows(web.parsePrivacyReport(text, webList())), webList());
+  assert.deepEqual(apps.map((a: { app: string; name: string; hits: number }) => [a.app, a.name, a.hits]),
+    [['com.burbn.instagram', 'Instagram', 7], ['com.example.notes', 'com.example.notes', 1]]);
+  const ig = apps[0];
+  assert.deepEqual(ig.companies.map((c: { company: string; hits: number; domains: { domain: string }[] }) => [c.company, c.hits, c.domains.map((d) => d.domain)]),
+    [['Google', 4, ['app-measurement.com']], ['Meta', 3, ['graph.facebook.com']]]);
+  assert.equal(ig.first, '2026-11-20T10:00:00.000Z');
+  assert.equal(ig.last, '2026-11-21T10:00:00.000Z');
+  // The fake fixture works end to end.
+  assert.ok(web.reportApps(web.reportRows(web.parsePrivacyReport(fixtureReport, webList())), webList()).length > 0);
+});
+
+test('website report: every matching app is listed for a domain and a company, by friendly name', () => {
+  const text = [
+    reportLine('com.burbn.instagram', 'app-measurement.com', '2026-11-20T10:00:00Z'),
+    reportLine('com.zhiliaoapp.musically', 'app-measurement.com', '2026-11-20T10:00:00Z'),
+    reportLine('com.example.notes', 'app-measurement.com', '2026-11-20T10:00:00Z'),
+    reportLine('com.example.notes', 'google-analytics.com', '2026-11-20T10:00:00Z'),
+  ].join('\n');
+  const idx = web.reportIndex(web.reportRows(web.parsePrivacyReport(text, webList())), webList());
+  assert.deepEqual(idx.byDomain.get('app-measurement.com'), ['com.example.notes', 'Instagram', 'TikTok']);
+  assert.deepEqual(idx.byDomain.get('google-analytics.com'), ['com.example.notes']);
+  assert.deepEqual(idx.byCompany.get('Google'), ['com.example.notes', 'Instagram', 'TikTok']);
+  assert.equal(idx.byDomain.get('example.com'), undefined);
+});
+
+test('website app names are the same as the app (mobile/src/ui/apps.ts)', () => {
+  const src = readFileSync(new URL('../../mobile/src/ui/apps.ts', import.meta.url), 'utf8');
+  const names = Object.fromEntries([...src.matchAll(/^\s*'([^']+)': '([^']+)',$/gm)].map((m) => [m[1], m[2]]));
+  assert.ok(Object.keys(names).length > 40);
+  assert.deepEqual(web.APP_NAMES, names);
+  assert.equal(web.appLabel('com.unknown.app'), 'com.unknown.app');
+});

@@ -1,12 +1,13 @@
 // Mycelium website. The recovery key (stored as mycelium.secret) stays in this browser's localStorage and is sent only
 // in the Authorization header, never in a URL. Home Screen apps on iOS have their own storage: the key is pasted there.
 import {
-  appsWithTrackers, batchSummary, BLOCK_MAX, blockAllPlan, blocksApi, companyCards, deriveId, hasLookups, hourlySeries,
+  batchSummary, coveredBy, loadReport, reportApps, reportIndex, reportRange, reportRows, saveReport, BLOCK_MAX, blockAllPlan, blocksApi, companyCards, deriveId, hasLookups, hourlySeries,
   mergeLogs, parsePrivacyReport, parseRecoveryKey, parseTrackers, readLogs, requestJson, runBatch, SECRET_RE, summarize,
   trackerDomains,
 } from './lib.js';
 
-const KEY = { secret: 'mycelium.secret', id: 'mycelium.id', stage: 'mycelium.stage' };
+// mycelium.report: only app, domain, count and dates from an App Privacy Report. Never uploaded; Forget deletes it.
+const KEY = { secret: 'mycelium.secret', id: 'mycelium.id', stage: 'mycelium.stage', report: 'mycelium.report' };
 const EVERY_MS = 10_000;
 const WAIT_MS = 5_000;
 const MAX_DELAY_MS = 60_000;
@@ -120,6 +121,7 @@ function render() {
     blocks.start(secret);
     live.start(secret);
   }
+  drawReport();
 }
 
 function go(stage) {
@@ -200,7 +202,7 @@ $('forget').addEventListener('click', async () => {
   hide('forget-anyway');
   const ok = await ask({
     title: 'Forget on this browser?',
-    text: `First your block list is removed from the server, so the profile stops blocking. Then your ID and recovery key are deleted from this browser. Without the key you cannot read these lookups again; the server deletes them after 24 hours. The profile keeps sending lookups until you remove it in ${STOP_PATH}.`,
+    text: `First your block list is removed from the server, so the profile stops blocking. Then your ID, recovery key and report data are deleted from this browser. Without the key you cannot read these lookups again; the server deletes them after 24 hours. The profile keeps sending lookups until you remove it in ${STOP_PATH}.`,
     ok: 'Remove block list and forget',
   });
   if (!ok) return;
@@ -246,6 +248,8 @@ function forgetNow() {
   hide('copy-note');
   $('fold-privacy').open = false;
   blocks.stop();
+  report.rows = [];
+  report.version++;
   render();
   window.scrollTo(0, 0);
 }
@@ -371,18 +375,21 @@ async function changeOne(domain, add, company) {
   }
 }
 
-$('companies').addEventListener('click', async (ev) => {
+/** Block / Undo buttons in company cards and in the Apps view. `where` is the card that shows the result. */
+async function onBlockButton(ev) {
   const b = ev.target.closest('button[data-act]');
-  if (!b || blocks.busy) return;
-  const { domain, company } = b.dataset;
-  if (b.dataset.act === 'undo') return changeOne(domain, false, company);
+  if (!b || blocks.busy || !blocks.api) return;
+  const { domain, company, where } = b.dataset;
+  if (b.dataset.act === 'undo') return changeOne(domain, false, where);
   const ok = await ask({
     title: `Block ${domain}?`,
     text: `Apps and sites that need this ${company} domain may stop working. ${BLOCK_NOTE} You can undo it here.`,
     ok: 'Block',
   });
-  if (ok) changeOne(domain, true, company);
-});
+  if (ok) changeOne(domain, true, where);
+}
+$('companies').addEventListener('click', onBlockButton);
+$('report-apps').addEventListener('click', onBlockButton);
 
 /** Runs a whole-list change: fresh list first, then confirm, then the calls, then the list again. */
 async function batch(kind) {
@@ -479,6 +486,7 @@ function draw() {
   drawBlocking(domains);
   drawCompanies(cards);
   drawLookups(contacts);
+  drawReport();
 }
 
 function drawChart(series) {
@@ -527,7 +535,7 @@ const span = (first, last) => (clock(first) === clock(last) ? `At ${clock(last)}
 
 function drawCompanies(cards) {
   const b = blocks;
-  const sig = JSON.stringify([b.ready, b.busy, [...b.pending], b.note, new Date().toDateString(),
+  const sig = JSON.stringify([b.ready, b.busy, [...b.pending], b.note, new Date().toDateString(), report.version,
     cards.map((c) => [c.company, c.hits, c.firstSeen.slice(0, 16), c.lastSeen.slice(0, 16), c.domains.map((d) => [d.domain, d.hits, d.blockedBy, d.refused])])]);
   if (sig === companiesSig) return;
   companiesSig = sig;
@@ -547,7 +555,10 @@ function drawCompanies(cards) {
     meta.append(el('span', 'sub', span(c.firstSeen, c.lastSeen)));
     const list = el('ul', 'domains');
     for (const d of c.domains.slice(0, DOMAINS_SHOWN)) list.append(domainRow(d, c.company));
-    card.append(top, meta, list);
+    card.append(top, meta);
+    const apps = report.index().byCompany.get(c.company);
+    if (apps) card.append(el('p', 'apps-line', `Apps in your report: ${apps.join(', ')}`));
+    card.append(list);
     const rest = c.domains.slice(DOMAINS_SHOWN);
     if (rest.length) {
       const more = el('details', 'more');
@@ -574,12 +585,18 @@ function domainRow(d, company) {
   // Proof from the logs: only lookups the server answered as blocked count.
   if (b.ready && d.blockedBy) info.append(el('span', d.refused ? 'proof ok' : 'proof', d.refused ? `Confirmed: ${plural(d.refused, 'lookup')} refused` : 'Waiting for next lookup'));
   li.append(info);
-  if (!b.ready) return li;
+  if (b.ready) li.append(domainActions(d, company, company));
+  return li;
+}
+
+/** Block, or Blocked + Undo, for `d` ({ domain, blockedBy }). `where`: the card that shows the result. */
+function domainActions(d, company, where) {
+  const b = blocks;
   const act = el('div', 'dact');
   const button = (kind, text, label, cls) => {
     const btn = el('button', cls, text);
     btn.type = 'button';
-    Object.assign(btn.dataset, { act: kind, domain: kind === 'undo' ? d.blockedBy : d.domain, company, key: `a:${d.domain}` });
+    Object.assign(btn.dataset, { act: kind, domain: kind === 'undo' ? d.blockedBy : d.domain, company, where, key: `a:${where}:${d.domain}` });
     btn.setAttribute('aria-label', label);
     btn.disabled = b.busy;
     return btn;
@@ -591,8 +608,7 @@ function domainRow(d, company) {
   } else {
     act.append(button('block', 'Block', `Block ${d.domain}`, 'secondary small-btn'));
   }
-  li.append(act);
-  return li;
+  return act;
 }
 
 function drawLookups(contacts) {
@@ -603,6 +619,8 @@ function drawLookups(contacts) {
     const d = el('span', 'd', c.domain);
     if (c.blocked) d.append(pill('ok', 'Blocked'));
     r.append(d, el('span', 'who', c.company ? `${c.company} · ${time(c.timestamp)}` : time(c.timestamp)));
+    const apps = c.company ? report.index().byDomain.get(c.domain) : undefined;
+    if (apps) r.append(el('span', 'apps-line', `Apps in your report: ${apps.join(', ')}`));
     box.append(r);
   }
 }
@@ -697,7 +715,20 @@ const live = (() => {
   };
 })();
 
-// ---- App Privacy Report (read here, never uploaded) ----
+// ---- App Privacy Report: read here, never uploaded; only app, domain, count and dates kept in this browser ----
+
+const report = {
+  rows: loadReport(store.get(KEY.report) ?? '') ?? [],
+  /** Changes on every new report or removal, so cards redraw. */
+  version: 0,
+  cache: null,
+  index() {
+    if (!trackers || !this.rows.length) return { byDomain: new Map(), byCompany: new Map() };
+    if (this.cache?.version !== this.version) this.cache = { version: this.version, index: reportIndex(this.rows, trackers) };
+    return this.cache.index;
+  },
+};
+let reportSig = '';
 
 $('report-pick').addEventListener('click', () => $('report-file').click());
 
@@ -706,48 +737,113 @@ $('report-file').addEventListener('change', async (ev) => {
   ev.target.value = '';
   if (!file) return;
   hide('report-error');
+  hide('report-note');
   try {
     if (file.size > 100 * 1024 * 1024) throw new Error('This file is too large for a report.');
-    const contacts = parsePrivacyReport(await file.text(), await loadTrackers());
-    drawReport(contacts);
+    const rows = reportRows(parsePrivacyReport(await file.text(), await loadTrackers()));
+    if (!rows.length) throw new Error('This report has no app network activity.');
+    report.rows = rows;
+    report.version++;
+    if (!store.set(KEY.report, saveReport(rows))) {
+      store.del(KEY.report);
+      show('report-note', 'This browser could not keep the report (storage full or Private Browsing). It is shown until you leave this page.');
+    }
+    drawAll();
   } catch (e) {
-    $('report-results').hidden = true;
     show('report-error', e instanceof Error && e.message ? e.message : 'Could not read this file.');
   }
 });
 
 $('report-clear').addEventListener('click', () => {
-  $('report-results').hidden = true;
-  $('report-clear').hidden = true;
-  $('report-apps').replaceChildren();
-  $('report-companies').replaceChildren();
+  store.del(KEY.report);
+  report.rows = [];
+  report.version++;
+  hide('report-note');
+  drawAll();
 });
 
-function drawReport(contacts) {
-  const s = summarize(contacts);
-  const apps = appsWithTrackers(contacts);
-  const allApps = new Set(contacts.filter((c) => c.app).map((c) => c.app));
-  $('report-headline').textContent = `${apps.length} of ${allApps.size} apps contacted trackers`;
-  $('report-subline').textContent = `${s.trackerHits.toLocaleString()} of ${plural(s.total, 'connection')} · ${plural(s.companies.length, 'company', 'companies')}`;
+function drawAll() {
+  companiesSig = '';
+  if (!$('dash').hidden && live.checked()) draw();
+  else drawReport();
+}
 
-  const appsEl = $('report-apps');
-  appsEl.replaceChildren();
-  if (!apps.length) appsEl.append(itemText('No app in this report contacted a tracker from our list.'));
+const day = (iso) => new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short' });
+const days = (from, to) => (day(from) === day(to) ? day(from) : `${day(from)} – ${day(to)}`);
+
+function drawReport() {
+  const rows = report.rows;
+  $('report-results').hidden = !rows.length;
+  $('report-how').hidden = rows.length > 0;
+  $('report-pick').textContent = rows.length ? 'Choose a newer report' : 'Choose file';
+  const onDash = !$('dash').hidden;
+  const range = reportRange(rows);
+  $('report-hint').hidden = !(onDash && range);
+  if (!range) {
+    reportSig = '';
+    return;
+  }
+  if (!trackers) return void loadTrackers().then(drawAll, () => undefined);
+  const source = `From Apple's App Privacy Report, ${days(range.from, range.to)}. It shows which apps contacted these domains then, not which app made a live lookup.`;
+  $('report-hint').textContent = `"Apps in your report": ${source}`;
+
+  const b = blocks;
+  const canBlock = onDash && b.ready;
+  const liveDomains = onDash ? new Map(trackerDomains(live.contacts(), b.list, since24h()).map((d) => [d.domain, d])) : new Map();
+  const apps = reportApps(rows, trackers);
+  const sig = JSON.stringify([report.version, canBlock, b.busy, [...b.pending], [...b.list].sort(), b.note, new Date().toDateString(),
+    [...liveDomains.values()].filter((d) => d.blockedBy).map((d) => [d.domain, d.refused])]);
+  if (sig === reportSig) return;
+  reportSig = sig;
+
+  const allApps = new Set(rows.map((r) => r.app));
+  $('report-source').textContent = source;
+  $('report-headline').textContent = `${apps.length} of ${plural(allApps.size, 'app')} contacted trackers`;
+  const hits = apps.reduce((n, a) => n + a.hits, 0);
+  const companies = new Set(apps.flatMap((a) => a.companies.map((c) => c.company)));
+  $('report-subline').textContent = `${plural(hits, 'tracker contact')} · ${plural(companies.size, 'company', 'companies')}`;
+
+  const box = $('report-apps');
+  const focusKey = box.contains(document.activeElement) ? document.activeElement.dataset.key : undefined;
+  const open = new Set([...box.querySelectorAll('details[open]')].map((d) => d.dataset.app));
+  box.replaceChildren();
+  if (!apps.length) box.append(itemText('No app in this report contacted a tracker from our list.'));
   for (const a of apps) {
-    const r = el('div', 'item');
-    r.append(el('span', 'd', a.app), el('span', 'who', `${a.trackerHits.toLocaleString()} · ${a.companies.join(', ')}`));
-    appsEl.append(r);
+    const card = el('details', 'card app');
+    card.dataset.app = a.app;
+    card.open = open.has(a.app);
+    const sum = el('summary', 'c-top');
+    sum.dataset.key = `r:${a.app}`;
+    const name = el('div', 'c-name');
+    name.append(el('h3', '', a.name));
+    if (a.name !== a.app) name.append(el('p', 'sub mono', a.app));
+    name.append(el('p', 'sub', `${a.companies.map((c) => c.company).join(', ')} · ${days(a.first, a.last)}`));
+    const count = el('div', 'c-count');
+    count.append(el('span', 'num', a.hits.toLocaleString()), el('span', 'sub', a.hits === 1 ? 'contact' : 'contacts'));
+    sum.append(name, count);
+    card.append(sum);
+    for (const c of a.companies) {
+      card.append(el('p', 'label', `${c.company} · ${CATEGORY[c.category] ?? c.category} · ${c.hits.toLocaleString()}`));
+      const ul = el('ul', 'domains');
+      for (const d of c.domains) {
+        const li = el('li', 'domain');
+        const info = el('div', 'dinfo');
+        info.append(el('span', 'mono', d.domain), el('span', 'sub', `${plural(d.hits, 'contact')} · ${days(d.first, d.last)}`));
+        const blockedBy = canBlock ? coveredBy(d.domain, b.list) : null;
+        if (blockedBy) {
+          const refused = liveDomains.get(d.domain)?.refused ?? 0;
+          info.append(el('span', refused ? 'proof ok' : 'proof', refused ? `Confirmed: ${plural(refused, 'lookup')} refused` : 'Waiting for next lookup'));
+        }
+        li.append(info);
+        if (canBlock) li.append(domainActions({ domain: d.domain, blockedBy }, c.company, `app:${a.app}`));
+        ul.append(li);
+      }
+      card.append(ul);
+    }
+    if (b.note && b.note.where === `app:${a.app}`) card.append(el('p', b.note.error ? 'error' : 'small', b.note.text));
+    box.append(card);
   }
-
-  const compEl = $('report-companies');
-  compEl.replaceChildren();
-  for (const c of s.companies) {
-    const r = el('div', 'item');
-    r.append(el('span', '', c.company), el('span', 'who', `${c.hits.toLocaleString()} · ${CATEGORY[c.category] ?? c.category} · ${plural(c.apps.length, 'app')}`));
-    compEl.append(r);
-  }
-  $('report-results').hidden = false;
-  $('report-clear').hidden = false;
+  if (focusKey) box.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus();
 }
 
 // Paused while Safari is in the background (or the Settings app is open); checks at once on return.

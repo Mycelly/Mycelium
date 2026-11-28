@@ -90,3 +90,17 @@ test('site: company cards have no status pill; blocked domains show the proof li
   assert.match(app, /Waiting for next lookup/);
   assert.match(app, /Confirmed: \$\{plural\(d\.refused, 'lookup'\)\} refused/);
 });
+
+test('site: report data stays in this browser: no upload, Forget and Remove clear it, privacy text says so', () => {
+  // The only requests the page makes itself; nothing carries report data.
+  const calls = [...app.matchAll(/requestJson\(([^,)]*)/g)].map((m) => m[1]);
+  assert.deepEqual(calls, ["'/trackers.json'", "'/new'"]);
+  assert.match(app, /report: 'mycelium\.report'/);
+  assert.match(app, /for \(const k of Object\.values\(KEY\)\) store\.del\(k\)/);
+  assert.match(app, /\$\('report-clear'\)\.addEventListener\('click', \(\) => \{\n {2}store\.del\(KEY\.report\);/);
+  assert.match(app, /store\.set\(KEY\.report, saveReport\(rows\)\)/);
+  assert.match(html, /id="report-clear"[^>]*>Remove report data</);
+  assert.match(html, /never uploaded\. This browser keeps only the app, domain, count and dates/);
+  assert.match(html, /App names come from that report, never from live lookups\./);
+  assert.match(app, /From Apple's App Privacy Report, \$\{days\(range\.from, range\.to\)\}\. It shows which apps contacted these domains then, not which app made a live lookup\./);
+});

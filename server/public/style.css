@@ -207,3 +207,12 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 .sheet-title { font-size: 1.06rem; font-weight: 600; margin: 0 0 8px; }
 #sheet-text { font-size: 0.94rem; color: var(--muted); }
 .sheet-btns { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
+/* Apps view (from the App Privacy Report) */
+.sum-sub { font-weight: 400; font-size: 0.76rem; color: var(--muted); margin-left: auto; text-align: right; }
+.card.app { padding: 14px 16px; }
+.card.app > summary { min-height: 44px; }
+.card.app .label { margin: 12px 0 0; }
+.card.app .c-name .mono { font-size: 0.72rem; overflow-wrap: anywhere; }
+.apps-line { flex-basis: 100%; margin: 8px 0 0; font-size: 0.76rem; color: var(--muted); overflow-wrap: anywhere; }
+.item .apps-line { margin-top: 0; }
+#report-clear { margin-top: 12px; }

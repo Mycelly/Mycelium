@@ -44,6 +44,7 @@
         <p>The server keeps the time, the domain and whether it was blocked, and deletes them after 24 hours. It does not store your IP address and cannot tell which app made a lookup.</p>
         <p>If you block domains, the server keeps your block list (only the domains) until you unblock them or tap Forget on this browser.</p>
         <p>While the profile is on, lookups from devices using your iPhone's Personal Hotspot can be included, and we can't tell which device made them.</p>
+        <p>An App Privacy Report you choose is read in this browser and never uploaded. This browser keeps only the app, domain, count and dates from it, until you tap Remove report data or Forget on this browser. App names come from that report, never from live lookups.</p>
         <p>Your recovery key stays in this browser. It is sent only to read your lookups and change your block list, never in a link.</p>
         <p>To stop: Settings &gt; General &gt; VPN &amp; Device Management &gt; <b class="profile-name">Mycelium DNS</b> &gt; Remove Profile. Your iPhone goes back to its normal DNS and nothing is blocked any more.</p>
       </div>
@@ -70,10 +71,10 @@
     <!-- App Privacy Report: read in this browser, never uploaded. Works without the profile. Moves to the results. -->
     <div id="report-slot-intro">
     <details id="report" class="fold">
-      <summary>App Privacy Report</summary>
+      <summary>Apps <span class="sum-sub">from your App Privacy Report</span></summary>
       <div class="fold-body">
-        <p class="small">Live lookups can't show which app made them. Your iPhone's own App Privacy Report can.</p>
-        <ol class="small numbered">
+        <p class="small">Live lookups can't show which app made them. Apple's App Privacy Report on your iPhone lists the domains each app contacted.</p>
+        <ol id="report-how" class="small numbered">
           <li>Settings &gt; Privacy &amp; Security &gt; App Privacy Report. Turn it on if it is off and use your phone for a while.</li>
           <li>At the bottom, tap <b>Save App Activity</b> and save it to Files.</li>
           <li>Choose that file here.</li>
@@ -81,17 +82,16 @@
         <div class="row-btns">
           <button id="report-pick" type="button" class="secondary">Choose file</button>
           <input id="report-file" type="file" accept=".ndjson,.json,.txt,application/x-ndjson,application/json,text/plain" hidden>
-          <button id="report-clear" type="button" class="link" hidden>Clear</button>
         </div>
-        <p class="fine">The file is read on this phone only. It is never uploaded.</p>
+        <p class="fine">Read in this browser, never uploaded. This browser keeps only app, domain, count and dates from it.</p>
         <p id="report-error" class="error" role="alert" hidden></p>
         <div id="report-results" hidden>
+          <p id="report-source" class="callout"></p>
           <p id="report-headline" class="head"></p>
           <p id="report-subline" class="sub"></p>
-          <h3>Apps that contacted trackers</h3>
-          <div id="report-apps" class="list"></div>
-          <h3>Companies in the report</h3>
-          <div id="report-companies" class="list"></div>
+          <p id="report-note" role="status" hidden></p>
+          <div id="report-apps" class="stack"></div>
+          <button id="report-clear" type="button" class="link danger">Remove report data</button>
         </div>
       </div>
     </details>
@@ -154,6 +154,7 @@
       <h2>Companies</h2>
       <div id="companies" class="stack"></div>
       <p class="note">Domains and times only. Live lookups can't show which app made them.</p>
+      <p id="report-hint" class="note" hidden></p>
     </div>
 
     <div class="stack folds">
@@ -173,7 +174,7 @@
           <p id="copy-note" class="small" role="status" hidden></p>
           <p class="small">ID: <span id="my-id" class="mono"></span></p>
           <h3>This browser</h3>
-          <p class="small">Forget removes your block list from the server, then the ID and recovery key from this browser.</p>
+          <p class="small">Forget removes your block list from the server, then the ID, recovery key and report data from this browser.</p>
           <button id="forget" type="button" class="link danger">Forget on this browser</button>
           <p id="forget-error" class="error" role="alert" hidden></p>
           <button id="forget-anyway" type="button" class="link danger" hidden>Forget anyway</button>

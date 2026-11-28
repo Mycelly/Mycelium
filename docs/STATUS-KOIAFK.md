@@ -275,6 +275,15 @@
   - Blocked domains show "Waiting for next lookup", then "Confirmed: N lookups refused" (refused lookups in the logs
     after the last allowed one). Company cards: status pill removed.
   - Tracker list (engine, app, website): app-analytics-services.com = Google, analytics (187 entries).
+- Website: which app uses which tracker (Nov 28, not deployed), from Apple's App Privacy Report only.
+  - "Apps" fold: each app (friendly name from the same 44 bundle IDs as mobile/src/ui/apps.ts, tested; else the ID),
+    its tracker companies and domains, counts, dates; Block / Undo + proof line on the results page.
+  - Company cards and latest lookups: "Apps in your report: …" (all matching apps). Labelled "From Apple's App
+    Privacy Report, <dates>… not which app made a live lookup."
+  - localStorage `mycelium.report`: only [app, domain, count, first, last]. Remove report data; Forget clears it.
+    Never uploaded (test: the page's only requests are /trackers.json and /new besides logs/blocks). Privacy text updated.
+  - Tests: server 58/58, app 34/34. Headless Edge on local wrangler dev: Apps view, app lines, proof, Remove, no
+    console errors, no horizontal scroll at 390 px. Not tested in iOS Safari.
 
 - android-clean redesign, Step 1 "Network" (Nov 28, CI build only, not run on a phone yet):
   - Dark-only Soft violet theme (Theme.kt), Reduce Motion = Android "Remove animations".

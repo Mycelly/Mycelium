@@ -147,7 +147,12 @@ The website can block: per domain (in each company card), or **Block all tracker
 **Unblock all** empties the list. The list is stored on the server as described above.
 **Forget on this browser** removes the block list from the server first; if that fails it says so and keeps the
 ID, because otherwise the profile would keep blocking with nobody able to change the list.
-An App Privacy Report chosen on the page is read in the browser and never uploaded.
+A blocked domain shows "Waiting for next lookup" until the logs show a refused lookup, then "Confirmed: N lookups
+refused". Every website request has an 8 s limit, so a stalled one never holds the buttons or the polling.
+An App Privacy Report chosen on the page is read in the browser and never uploaded. It gives the **Apps** view
+(each app, its tracker companies and domains, counts, dates, Block) and "Apps in your report: …" on company cards
+and latest lookups, labelled as Apple's report with its dates, never as live attribution. The browser keeps only
+app, domain, count and dates from it, until **Remove report data** or Forget.
 
 ## Build
 

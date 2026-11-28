@@ -105,6 +105,157 @@ export function appsWithTrackers(contacts) {
     .sort((a, b) => b.trackerHits - a.trackerHits || a.app.localeCompare(b.app));
 }
 
+// ---- App Privacy Report kept in this browser: only app, domain, count and dates ----
+
+/** Readable names for well-known bundle IDs, same as mobile/src/ui/apps.ts (tested). Others show the ID. */
+export const APP_NAMES = {
+  'com.burbn.instagram': 'Instagram',
+  'com.facebook.Facebook': 'Facebook',
+  'com.facebook.Messenger': 'Messenger',
+  'net.whatsapp.WhatsApp': 'WhatsApp',
+  'com.burbn.barcelona': 'Threads',
+  'com.zhiliaoapp.musically': 'TikTok',
+  'com.atebits.Tweetie2': 'X',
+  'com.toyopagroup.picaboo': 'Snapchat',
+  'com.linkedin.LinkedIn': 'LinkedIn',
+  'pinterest': 'Pinterest',
+  'com.reddit.Reddit': 'Reddit',
+  'ph.telegra.Telegraph': 'Telegram',
+  'org.whispersystems.signal': 'Signal',
+  'com.viber': 'Viber',
+  'com.hammerandchisel.discord': 'Discord',
+  'com.google.ios.youtube': 'YouTube',
+  'com.google.chrome.ios': 'Chrome',
+  'com.google.Gmail': 'Gmail',
+  'com.google.Maps': 'Google Maps',
+  'com.google.GoogleMobile': 'Google',
+  'com.google.photos': 'Google Photos',
+  'com.google.Drive': 'Google Drive',
+  'com.spotify.client': 'Spotify',
+  'com.netflix.Netflix': 'Netflix',
+  'com.amazon.Amazon': 'Amazon',
+  'com.ubercab.UberClient': 'Uber',
+  'com.ubercab.UberEats': 'Uber Eats',
+  'ee.mtakso.client': 'Bolt',
+  'com.airbnb.app': 'Airbnb',
+  'com.duolingo.DuolingoMobile': 'Duolingo',
+  'com.microsoft.Office.Outlook': 'Outlook',
+  'com.microsoft.skype.teams': 'Teams',
+  'us.zoom.videomeetings': 'Zoom',
+  'com.openai.chat': 'ChatGPT',
+  'com.anthropic.claude': 'Claude',
+  'com.shazam.Shazam': 'Shazam',
+  'com.tinyspeck.chatlyio': 'Slack',
+  'com.apple.mobilesafari': 'Safari',
+  'com.apple.MobileSMS': 'Messages',
+  'com.apple.mobilemail': 'Mail',
+  'com.apple.news': 'Apple News',
+  'com.apple.weather': 'Weather',
+  'com.apple.AppStore': 'App Store',
+  'host.exp.Exponent': 'Expo Go',
+};
+export const appLabel = (bundleId) => APP_NAMES[bundleId] ?? bundleId;
+
+/** Report contacts -> [{ app, domain, hits, first, last }] (one row per app + domain), the only report data kept. */
+export function reportRows(contacts) {
+  const by = new Map();
+  for (const c of contacts) {
+    if (!c.app) continue;
+    const key = `${c.app} ${c.domain}`;
+    const r = by.get(key);
+    if (!r) by.set(key, { app: c.app, domain: c.domain, hits: c.hits, first: c.timestamp, last: c.timestamp });
+    else {
+      r.hits += c.hits;
+      if (c.timestamp < r.first) r.first = c.timestamp;
+      if (c.timestamp > r.last) r.last = c.timestamp;
+    }
+  }
+  return [...by.values()].sort((a, b) => a.app.localeCompare(b.app) || a.domain.localeCompare(b.domain));
+}
+
+/** Earliest and latest time in the report, or null when it has no rows. */
+export function reportRange(rows) {
+  if (!rows.length) return null;
+  let from = rows[0].first;
+  let to = rows[0].last;
+  for (const r of rows) {
+    if (r.first < from) from = r.first;
+    if (r.last > to) to = r.last;
+  }
+  return { from, to };
+}
+
+export const saveReport = (rows) => JSON.stringify({ v: 1, rows: rows.map((r) => [r.app, r.domain, r.hits, r.first, r.last]) });
+
+const ISO_RE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
+/** Rows saved by saveReport, or null if the text is not that (bad rows are dropped). */
+export function loadReport(text) {
+  let o;
+  try {
+    o = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (o?.v !== 1 || !Array.isArray(o.rows)) return null;
+  const rows = [];
+  for (const r of o.rows) {
+    if (!Array.isArray(r) || r.length !== 5) continue;
+    const [app, domain, hits, first, last] = r;
+    if (typeof app !== 'string' || !app || typeof domain !== 'string' || !domain) continue;
+    if (!Number.isInteger(hits) || hits < 1 || !ISO_RE.test(first) || !ISO_RE.test(last)) continue;
+    rows.push({ app, domain, hits, first, last });
+  }
+  return rows;
+}
+
+/**
+ * Apps view: apps that contacted trackers, most tracker hits first:
+ * [{ app, name, hits, first, last, companies: [{ company, category, hits, domains: [{ domain, hits, first, last }] }] }].
+ */
+export function reportApps(rows, list) {
+  const apps = new Map();
+  for (const r of rows) {
+    const m = matchTracker(r.domain, list);
+    if (!m) continue;
+    const a = apps.get(r.app) ?? { app: r.app, name: appLabel(r.app), hits: 0, first: r.first, last: r.last, companies: new Map() };
+    a.hits += r.hits;
+    if (r.first < a.first) a.first = r.first;
+    if (r.last > a.last) a.last = r.last;
+    const c = a.companies.get(m.company) ?? { company: m.company, category: m.category, hits: 0, domains: [] };
+    c.hits += r.hits;
+    c.domains.push({ domain: r.domain, hits: r.hits, first: r.first, last: r.last });
+    a.companies.set(m.company, c);
+    apps.set(r.app, a);
+  }
+  const byHits = (x, y) => y.hits - x.hits;
+  return [...apps.values()]
+    .map((a) => ({
+      ...a,
+      companies: [...a.companies.values()]
+        .map((c) => ({ ...c, domains: c.domains.sort((x, y) => byHits(x, y) || x.domain.localeCompare(y.domain)) }))
+        .sort((x, y) => byHits(x, y) || x.company.localeCompare(y.company)),
+    }))
+    .sort((x, y) => byHits(x, y) || x.name.localeCompare(y.name));
+}
+
+/**
+ * Which report apps contacted a domain or a company: { byDomain: Map<domain, names[]>, byCompany: Map<company, names[]> }.
+ * Names sorted. From the report's dates only, never proof of which app made a live lookup.
+ */
+export function reportIndex(rows, list) {
+  const byDomain = new Map();
+  const byCompany = new Map();
+  const add = (map, k, v) => (map.get(k) ?? map.set(k, new Set()).get(k)).add(v);
+  for (const r of rows) {
+    const m = matchTracker(r.domain, list);
+    if (!m) continue;
+    add(byDomain, r.domain, appLabel(r.app));
+    add(byCompany, m.company, appLabel(r.app));
+  }
+  const sorted = (map) => new Map([...map].map(([k, v]) => [k, [...v].sort((a, b) => a.localeCompare(b))]));
+  return { byDomain: sorted(byDomain), byCompany: sorted(byCompany) };
+}
+
 /** Same id as the server: base32(SHA-256(secret))[:24]. */
 export async function deriveId(secret) {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret)));
