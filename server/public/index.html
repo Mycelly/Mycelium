@@ -28,6 +28,7 @@
       <div class="row">
         <p><b>Our server and Cloudflare see every domain your iPhone looks up.</b> The server runs on Cloudflare, which also sees your IP address when the phone connects.</p>
         <p>The server keeps only the time, the domain and whether it was blocked, and deletes them after 24 hours. It does not store your IP address and does not know which app made a lookup.</p>
+        <p>If you block domains, the server also keeps your block list (only the domains) until you unblock them or tap <b>Forget on this browser</b>.</p>
         <p><b>While this profile is on, lookups from devices using your iPhone's Personal Hotspot (like a laptop) can be included too, and we can't tell which device made them.</b></p>
       </div>
       <div class="row">
@@ -38,7 +39,7 @@
     <h2>How to stop</h2>
     <div class="group">
       <div class="row">
-        <p>Settings &gt; General &gt; VPN &amp; Device Management &gt; <b>Mycelium DNS</b> &gt; Remove Profile. Your iPhone goes back to its normal DNS at once.</p>
+        <p>Settings &gt; General &gt; VPN &amp; Device Management &gt; <b>Mycelium DNS</b> &gt; Remove Profile. Your iPhone goes back to its normal DNS, and nothing is blocked any more.</p>
       </div>
     </div>
 
@@ -110,9 +111,27 @@
         </div>
       </div>
 
+      <h2>Blocking</h2>
+      <div class="group">
+        <div class="row">
+          <div class="company"><p class="head" id="block-head"></p><span id="block-pill"></span></div>
+          <p class="sub" id="block-sub"></p>
+          <div class="btns">
+            <button id="block-all" type="button" class="danger-fill" hidden>Block all trackers</button>
+            <button id="unblock-all" type="button" hidden>Unblock all</button>
+            <button id="block-retry" type="button" hidden>Try again</button>
+          </div>
+          <p id="block-progress" class="small" role="status" hidden></p>
+          <p id="block-note" role="status" hidden></p>
+        </div>
+        <div class="row">
+          <p class="small">Blocking applies to new connections in about 30 seconds, not at once. If a page still loads, turn mobile data or Airplane Mode off and on. Blocked domains may break parts of apps and sites.</p>
+        </div>
+      </div>
+
       <h2>Companies</h2>
       <div class="group" id="companies"></div>
-      <p class="note">Tap a company to see its domains. Live lookups have no app names.</p>
+      <p class="note">Tap a company to see its domains and block them. Live lookups have no app names.</p>
 
       <h2>Latest lookups</h2>
       <div class="group" id="lookups"></div>
@@ -122,6 +141,7 @@
     <div class="group">
       <div class="row">
         <p class="small">Your lookups go to the Mycelium server on Cloudflare. <b>Both see every domain your iPhone looks up</b>, and Cloudflare sees your IP address when the phone connects. The server keeps the time, the domain and whether it was blocked, deletes them after 24 hours, and never stores your IP address.</p>
+        <p class="small">Your block list (only the domains you block) is kept on the server until you unblock them or tap Forget on this browser.</p>
         <p class="small">Lookups from devices on your iPhone's Personal Hotspot can be included, and we can't tell which device made them.</p>
       </div>
       <div class="row">
@@ -135,10 +155,12 @@
         <p class="small">Your ID: <span class="mono" id="my-id"></span></p>
         <p class="small">Save your secret somewhere private if you want to read your lookups after clearing Safari's data.</p>
         <div class="btns">
-          <button id="copy-secret">Copy secret</button>
-          <button id="forget" class="danger">Forget on this browser</button>
+          <button id="copy-secret" type="button">Copy secret</button>
+          <button id="forget" type="button" class="danger">Forget on this browser</button>
         </div>
-        <p id="copy-note" class="small" hidden></p>
+        <p id="copy-note" class="small" role="status" hidden></p>
+        <p id="forget-error" class="error" role="alert" hidden></p>
+        <div class="btns"><button id="forget-anyway" type="button" class="danger" hidden>Forget anyway</button></div>
       </div>
     </div>
   </section>
@@ -178,5 +200,14 @@
     </div>
   </section>
 </main>
+
+<dialog id="sheet" aria-labelledby="sheet-title" aria-describedby="sheet-text">
+  <h2 id="sheet-title" class="sheet-title"></h2>
+  <p id="sheet-text"></p>
+  <div class="sheet-btns">
+    <button id="sheet-ok" type="button" class="danger-fill"></button>
+    <button id="sheet-cancel" type="button">Cancel</button>
+  </div>
+</dialog>
 </body>
 </html>

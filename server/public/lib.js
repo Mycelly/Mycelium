@@ -123,6 +123,111 @@ export async function deriveId(secret) {
   return out.slice(0, 24);
 }
 
+// ---- Block list (Mycelium server: only your own list counts as blocked) ----
+
+export const BLOCK_MAX = 500;
+
+/** The list entry that blocks `domain` (itself or a parent: a block on x.com covers a.x.com), or null. */
+export function coveredBy(domain, list) {
+  for (let s = domain; s; s = s.includes('.') ? s.slice(s.indexOf('.') + 1) : '') if (list.has(s)) return s;
+  return null;
+}
+export const onList = (domain, list) => coveredBy(domain, list) !== null;
+
+/**
+ * Tracker domains seen at or after `sinceIso`, most lookups first:
+ * [{ domain, company, category, hits, lastSeen, blockedBy }]. `blockedBy` = the list entry covering it, or null.
+ */
+export function trackerDomains(contacts, list, sinceIso = '') {
+  const by = new Map();
+  for (const c of contacts) {
+    if (!c.company || c.timestamp < sinceIso) continue;
+    const d = by.get(c.domain);
+    if (!d) by.set(c.domain, { domain: c.domain, company: c.company, category: c.category, hits: c.hits, lastSeen: c.timestamp });
+    else {
+      d.hits += c.hits;
+      if (c.timestamp > d.lastSeen) d.lastSeen = c.timestamp;
+    }
+  }
+  return [...by.values()]
+    .map((d) => ({ ...d, blockedBy: coveredBy(d.domain, list) }))
+    .sort((a, b) => b.hits - a.hits || a.domain.localeCompare(b.domain));
+}
+
+/** "Block all trackers": domains not blocked yet, most lookups first, cut to the room left on the list. */
+export function blockAllPlan(domains, listSize, max = BLOCK_MAX) {
+  const want = domains.filter((d) => !d.blockedBy).map((d) => d.domain);
+  const room = Math.max(0, max - listSize);
+  return { want: want.length, send: want.slice(0, room), left: Math.max(0, want.length - room) };
+}
+
+const blockError = (code, message) => Object.assign(new Error(message), { code });
+
+/** /blocks calls. The secret goes only in the Authorization header. Errors: plain `message` + `code`. */
+export function blocksApi(secret, fetchImpl = (...a) => fetch(...a)) {
+  async function call(method, path, body) {
+    let res;
+    try {
+      const headers = { Authorization: `Bearer ${secret}` };
+      if (body !== undefined) headers['content-type'] = 'application/json';
+      res = await fetchImpl(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store' });
+    } catch {
+      throw blockError('network', 'Could not reach the Mycelium server.');
+    }
+    const out = await res.json().catch(() => ({}));
+    if (res.ok) return out;
+    if (res.status === 401) throw blockError('unauthorized', 'The server did not accept the saved secret.');
+    if (out.error === 'list full') throw blockError('full', `Your block list is full (${out.limit ?? BLOCK_MAX} domains). Unblock some first.`);
+    if (out.error === 'own server') throw blockError('own', 'This domain runs the Mycelium server, so it cannot be blocked.');
+    if (out.error === 'bad domain') throw blockError('bad', 'This is not a domain that can be blocked.');
+    if (res.status === 503) throw blockError('storage', 'The server cannot read its storage right now.');
+    throw blockError('server', `Server error ${res.status}.`);
+  }
+  return {
+    list: async () => (await call('GET', '/blocks')).data ?? [],
+    add: (domain) => call('POST', '/blocks', { domain }),
+    remove: (domain) => call('DELETE', `/blocks/${encodeURIComponent(domain)}`),
+  };
+}
+
+/**
+ * Calls `fn` for each item, `concurrency` at a time. After a 'full' or 'unauthorized' error no new call starts.
+ * { done: items, failed: [{ item, error }], notSent: items }.
+ */
+export async function runBatch(items, fn, { concurrency = 4, onProgress } = {}) {
+  const done = [];
+  const failed = [];
+  let next = 0;
+  let stop = false;
+  async function worker() {
+    while (!stop && next < items.length) {
+      const item = items[next++];
+      try {
+        await fn(item);
+        done.push(item);
+      } catch (error) {
+        failed.push({ item, error });
+        if (error?.code === 'full' || error?.code === 'unauthorized') stop = true;
+      }
+      onProgress?.(done.length + failed.length, items.length);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+  return { done, failed, notSent: items.slice(next) };
+}
+
+const domainsText = (n) => `${n} ${n === 1 ? 'domain' : 'domains'}`;
+
+/** One honest line for a batch result. `verb`: 'Blocked' or 'Unblocked'. */
+export function batchSummary(verb, r) {
+  const total = r.done.length + r.failed.length + r.notSent.length;
+  if (!r.failed.length && !r.notSent.length) return `${verb} ${domainsText(total)}.`;
+  const parts = [`${verb} ${r.done.length} of ${domainsText(total)}.`];
+  if (r.failed.length) parts.push(`${r.failed.length} failed: ${r.failed[0].error?.message ?? 'unknown error'}`);
+  if (r.notSent.length) parts.push(`${r.notSent.length} not sent.`);
+  return parts.join(' ');
+}
+
 /** Adds new log rows to `seen` (key time|domain); a row seen again as blocked becomes blocked. Returns how many were new. */
 export function mergeLogs(seen, rows, list) {
   let added = 0;

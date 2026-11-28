@@ -30,7 +30,10 @@ Cloudflare Worker (free plan) + D1. DNS-over-HTTPS forwarder that keeps (id, sec
 
 `/` is the website (`public/`, Workers static assets: free, not counted in the request limit). Design A.
 Create ID (secret in Safari `localStorage`, only ever sent in the `Authorization` header), install the profile,
-live dashboard (10 s, paused in background), App Privacy Report import read in the browser. `public/lib.js`
+live dashboard (10 s, paused in background), blocking through `/blocks` (per domain with a confirm; Block all
+trackers = tracker domains of the last 24 h not blocked yet, cut to the room left of 500, 4 calls at a time,
+stops on 409 list full or 401 and reports done / failed / not sent; Unblock all; Forget removes the list first
+and keeps the ID if that fails), App Privacy Report import read in the browser. `public/lib.js`
 must match `mobile/src/capture` (parity tests in `mobile/src/capture/tests/web.test.ts`).
 `public/trackers.json` is a copy of the engine list (test fails if it drifts).
 

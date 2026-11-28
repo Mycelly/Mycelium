@@ -54,3 +54,24 @@ test('mergeLogs drops duplicates and classifies', () => {
   web.mergeLogs(seen, [{ timestamp: '2026-11-28T10:00:01.000Z', domain: 'ad.doubleclick.net', status: 'blocked' }], webTrackers);
   assert.equal(seen.get('2026-11-28T10:00:01.000Z|ad.doubleclick.net').blocked, true);
 });
+
+test('website blocking status equals the app on the Mycelium server (only your own list counts)', async () => {
+  const { toContact } = await import('../nextdns');
+  const { blockingView } = await import('../../ui/blockingView');
+  const rows = [
+    { timestamp: '2026-11-28T10:00:00.000Z', domain: 'stats.g.doubleclick.net', status: 'blocked' },
+    { timestamp: '2026-11-28T10:00:01.000Z', domain: 'stats.g.doubleclick.net' },
+    { timestamp: '2026-11-28T10:00:02.000Z', domain: 'ad.doubleclick.net' },
+    { timestamp: '2026-11-28T10:00:03.000Z', domain: 'graph.facebook.com' },
+    { timestamp: '2026-11-28T10:00:04.000Z', domain: 'clean.example' },
+  ];
+  const seen = new Map();
+  web.mergeLogs(seen, rows, webTrackers);
+  for (const yours of [new Set(), new Set(['doubleclick.net']), new Set(['ad.doubleclick.net', 'graph.facebook.com'])]) {
+    const app = blockingView(rows.map(toContact), yours, new Set(), false).domains
+      .map((d) => [d.domain, d.company, d.hits, d.status === 'yours']).sort();
+    const w = web.trackerDomains([...seen.values()], yours)
+      .map((d) => [d.domain, d.company, d.hits, d.blockedBy !== null]).sort();
+    assert.deepEqual(w, app, [...yours].join());
+  }
+});

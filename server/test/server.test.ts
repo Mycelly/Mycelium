@@ -9,6 +9,8 @@ import worker, { type Env, timing } from '../src/index.ts';
 import { type D1, deriveId, parseSince, readPage, store } from '../src/logs.ts';
 import { INSTALL_STEPS } from '../src/profile.ts';
 import { isTracker } from '../src/trackers.ts';
+// The website's block list code (no DOM), tested against the real Worker at the end of this file.
+import * as web from '../public/lib.js';
 
 function fakeD1(): D1 & { sql: DatabaseSync } {
   const sql = new DatabaseSync(':memory:');
@@ -818,4 +820,151 @@ test('install page: id only, the steps in order, light + dark, no external asset
   const p = await h.call(`/profile/${id}`);
   assert.equal(p.headers.get('content-type'), 'application/x-apple-aspen-config');
   assert.ok((await p.text()).includes(`https://dns.test/dns-query/${id}</string>`));
+});
+
+// ---- Website (public/lib.js): block list against the real Worker ----
+
+/** fetch for the website code: same-origin paths go to the Worker; every call is recorded. */
+function viaWorker(h: ReturnType<typeof harness>, calls: { url: string; init?: RequestInit }[] = []) {
+  return (async (url: string, init?: RequestInit) => {
+    calls.push({ url, init });
+    return h.call(url, init);
+  }) as typeof fetch;
+}
+const contact = (domain: string, company: string | null, timestamp: string, hits = 1) => ({ domain, company, category: company ? 'ads' : null, timestamp, hits });
+
+test('website: tracker domains of the last 24 h, most lookups first; a block on a parent covers subdomains', () => {
+  const now = '2026-11-28T12:00:00.000Z';
+  const since = '2026-11-27T12:00:00.000Z';
+  const contacts = [
+    contact('a.ads.test', 'Ads Co', now),
+    contact('a.ads.test', 'Ads Co', now),
+    contact('b.ads.test', 'Ads Co', now),
+    contact('old.test', 'Old Co', '2026-11-27T11:59:59.000Z'),
+    contact('clean.test', null, now),
+    contact('x.track.test', 'Track Co', now, 3),
+  ];
+  const ds = web.trackerDomains(contacts, new Set(['ads.test']), since);
+  assert.deepEqual(ds.map((d: { domain: string; hits: number; blockedBy: string | null }) => [d.domain, d.hits, d.blockedBy]), [
+    ['x.track.test', 3, null],
+    ['a.ads.test', 2, 'ads.test'],
+    ['b.ads.test', 1, 'ads.test'],
+  ]);
+  assert.equal(web.coveredBy('ads.test', new Set(['ads.test'])), 'ads.test');
+  assert.equal(web.coveredBy('notads.test', new Set(['ads.test'])), null);
+  assert.equal(web.onList('deep.a.ads.test', new Set(['ads.test'])), true);
+
+  // Block all: only domains not blocked yet, cut to the room left on the 500 list.
+  assert.deepEqual(web.blockAllPlan(ds, 0), { want: 1, send: ['x.track.test'], left: 0 });
+  const many = Array.from({ length: 30 }, (_, i) => ({ domain: `d${i}.test`, blockedBy: null }));
+  assert.deepEqual(web.blockAllPlan(many, 490), { want: 30, send: many.slice(0, 10).map((d) => d.domain), left: 20 });
+  assert.deepEqual(web.blockAllPlan(many, 500), { want: 30, send: [], left: 30 });
+  assert.deepEqual(web.blockAllPlan(many, 600), { want: 30, send: [], left: 30 });
+});
+
+test('website: block all over the 500 limit sends what fits, then stops on list full and says so', async () => {
+  const db = fakeD1();
+  const h = harness(db);
+  const { secret, id } = await newId(h);
+  const ins = db.sql.prepare('INSERT INTO blocks (id, domain) VALUES (?, ?)');
+  for (let i = 0; i < 490; i++) ins.run(id, `old${i}.test`);
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const api = web.blocksApi(secret, viaWorker(h, calls));
+
+  const list = new Set<string>(await api.list());
+  assert.equal(list.size, 490);
+  const now = new Date().toISOString();
+  const seen = Array.from({ length: 25 }, (_, i) => contact(`t${String(i).padStart(2, '0')}.test`, 'Co', now, 25 - i));
+  const plan = web.blockAllPlan(web.trackerDomains(seen, list, ''), list.size);
+  assert.equal(plan.send.length, 10);
+  assert.equal(plan.left, 15);
+  const progress: number[] = [];
+  const r = await web.runBatch(plan.send, api.add, { onProgress: (i: number) => progress.push(i) });
+  assert.equal(r.done.length, 10);
+  assert.deepEqual(progress, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.equal(web.batchSummary('Blocked', r), 'Blocked 10 domains.');
+  assert.equal((await api.list()).length, 500);
+
+  // Over the limit (e.g. the app added some meanwhile): the server says full, no new calls start, nothing is hidden.
+  const more = ['m1.test', 'm2.test', 'm3.test', 'm4.test', 'm5.test', 'm6.test'];
+  const r2 = await web.runBatch(more, api.add);
+  assert.equal(r2.done.length, 0);
+  assert.ok(r2.failed.length >= 1 && r2.failed.length <= 4);
+  assert.equal(r2.failed.length + r2.notSent.length, 6);
+  assert.equal(r2.failed[0].error.code, 'full');
+  assert.match(web.batchSummary('Blocked', r2), /^Blocked 0 of 6 domains\. \d failed: Your block list is full \(500 domains\)\. Unblock some first\. \d not sent\.$/);
+  assert.equal((await api.list()).length, 500);
+
+  // The secret only ever travels in the Authorization header.
+  assert.ok(calls.length > 15);
+  for (const c of calls) {
+    assert.ok(!c.url.includes(secret), c.url);
+    assert.ok(!String(c.init?.body ?? '').includes(secret));
+    assert.equal((c.init?.headers as Record<string, string>).Authorization, `Bearer ${secret}`);
+    assert.equal(c.init?.cache, 'no-store');
+  }
+});
+
+test('website: partial failures are counted and named; the rest still goes through', async () => {
+  const h = harness(fakeD1());
+  const { secret } = await newId(h);
+  const worker = viaWorker(h);
+  const flaky = (async (url: string, init?: RequestInit) => {
+    const body = String(init?.body ?? '');
+    if (body.includes('b.test')) throw new TypeError('network down');
+    if (body.includes('c.test')) return new Response('{"error":"storage unavailable"}', { status: 503 });
+    return worker(url, init);
+  }) as typeof fetch;
+  const api = web.blocksApi(secret, flaky);
+  const r = await web.runBatch(['a.test', 'b.test', 'c.test', 'd.test'], api.add, { concurrency: 1 });
+  assert.deepEqual(r.done, ['a.test', 'd.test']);
+  assert.deepEqual(r.failed.map((f: { item: string; error: { code: string } }) => [f.item, f.error.code]), [['b.test', 'network'], ['c.test', 'storage']]);
+  assert.deepEqual(r.notSent, []);
+  assert.equal(web.batchSummary('Blocked', r), 'Blocked 2 of 4 domains. 2 failed: Could not reach the Mycelium server.');
+  assert.deepEqual(await api.list(), ['a.test', 'd.test']);
+});
+
+test('website: unblock all (also used by Forget) empties the list and DNS answers normally again', async () => {
+  const h = harness(fakeD1());
+  const { secret, id } = await newId(h);
+  const api = web.blocksApi(secret, viaWorker(h));
+  for (const d of ['a.test', 'b.test', 'c.test']) await api.add(d);
+  const dns = async () => bytes(await h.call(`/dns-query/${id}?dns=${b64url(query('www.b.test'))}`));
+  assert.equal(ancount(await dns()), 1);
+  const r = await web.runBatch(await api.list(), api.remove);
+  assert.equal(web.batchSummary('Unblocked', r), 'Unblocked 3 domains.');
+  assert.deepEqual(await api.list(), []);
+  assert.deepEqual([...(await dns())], [1, 2, 3]);
+  // Empty list: nothing to send, nothing claimed.
+  assert.deepEqual(await web.runBatch([], api.remove), { done: [], failed: [], notSent: [] });
+});
+
+test('website: block list errors are plain text with a code, never the secret', async () => {
+  const h = harness(fakeD1());
+  const { secret } = await newId(h);
+  const api = web.blocksApi(secret, viaWorker(h));
+  const wrong = web.blocksApi('x'.repeat(10), viaWorker(h));
+  const err = async (p: Promise<unknown>) => {
+    try {
+      await p;
+    } catch (e) {
+      return e as Error & { code: string };
+    }
+    throw new Error('expected an error');
+  };
+  const cases: [Promise<unknown>, string][] = [
+    [wrong.list(), 'unauthorized'],
+    [api.add('not a domain'), 'bad'],
+    [api.add('dns.test'), 'own'],
+    [api.remove('%%%'), 'bad'],
+  ];
+  for (const [p, code] of cases) {
+    const e = await err(p);
+    assert.equal(e.code, code);
+    assert.ok(e.message && !e.message.includes(secret));
+  }
+  // A 401 stops the batch: no new calls after it.
+  const r = await web.runBatch(['a.test', 'b.test', 'c.test'], wrong.add, { concurrency: 1 });
+  assert.equal(r.failed.length, 1);
+  assert.deepEqual(r.notSent, ['b.test', 'c.test']);
 });
