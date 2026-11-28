@@ -1,3 +1,4 @@
+import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { DEMO_LABEL } from '../../mocks';
@@ -30,8 +31,8 @@ export function SoftApps() {
       <SoftScreen title="Apps" subtitle={sub}>
         <Results report={state.report} />
         <View style={styles.btns}>
-          <SoftButton label="Choose another file" onPress={() => void pick()} />
-          <SoftButton label="Clear" onPress={clear} />
+          <SoftButton label="Choose another file" icon="doc.badge.plus" onPress={() => void pick()} />
+          <SoftButton label="Clear" icon="xmark" onPress={clear} />
         </View>
         <Text style={[styles.small, { color: t.colors.muted }]}>{PRIVACY}</Text>
       </SoftScreen>
@@ -40,8 +41,8 @@ export function SoftApps() {
 
   return (
     <SoftScreen title="Apps" subtitle={sub}>
-      <SoftButton label="Choose report file" primary onPress={() => void pick()} />
-      {demo ? <SoftButton label="Try sample report" onPress={loadSample} /> : null}
+      <SoftButton label="Choose report file" icon="doc.badge.plus" primary onPress={() => void pick()} />
+      {demo ? <SoftButton label="Try sample report" icon="doc.text" onPress={loadSample} /> : null}
       {state.kind === 'reading' ? (
         <Card style={styles.center}>
           <ActivityIndicator color={t.colors.muted} />
@@ -54,7 +55,7 @@ export function SoftApps() {
         <Text style={[styles.cardTitle, { color: t.colors.text }]}>How to get the report</Text>
         {STEPS.map((s, i) => (
           <View key={i} style={styles.step} accessible accessibilityLabel={`Step ${i + 1}: ${s}`}>
-            <View style={[styles.num, { backgroundColor: t.colors.track }]}><Text style={[styles.numText, { color: t.colors.text }]}>{i + 1}</Text></View>
+            <SymbolView name={`${i + 1}.circle.fill` as SFSymbol} size={24} tintColor={t.colors.accent} fallback={<View style={[styles.num, { backgroundColor: t.colors.track }]}><Text style={[styles.numText, { color: t.colors.text }]}>{i + 1}</Text></View>} />
             <Text style={[styles.body, styles.stepText, { color: t.colors.text }]}>{s}</Text>
           </View>
         ))}

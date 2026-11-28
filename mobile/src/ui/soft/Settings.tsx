@@ -56,7 +56,7 @@ export function SoftSettings() {
             ))
           )}
         </ListCard>
-        <SoftButton label="Start monitoring or add a device" primary onPress={() => router.push('/setup')} />
+        <SoftButton label="Start monitoring or add a device" icon="plus" primary onPress={() => router.push('/setup')} />
 
         <SectionHeader title="Design" />
         <Card index={1} style={styles.picker}><DesignPicker /></Card>
@@ -65,6 +65,8 @@ export function SoftSettings() {
         <ListCard index={2}>
           <ListRow
             key="demo"
+            icon="theatermasks.fill"
+            glyph="◐"
             title="Show demo data"
             subtitle="Made-up example data, labelled on every screen"
             right={<Switch value={prefs.demo} onValueChange={prefs.setDemo} trackColor={{ true: c.accent }} accessibilityLabel="Demo mode" />}

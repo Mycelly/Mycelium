@@ -148,6 +148,11 @@
   borderCurve 'continuous' on all of them. Type 34 (titles) / 17 (body, rows, headings, buttons) / 13 (secondary,
   pills). Kept: hero number 48, tile number 24, tab labels 11.
 
+- S3 Soft: separators start at the row text (64 with icon, 16 without, Live 49). SF Symbols on buttons (play, pause,
+  retry, add file, sample, clear, plus), Live rows (shield / globe), device line, demo row, Apps steps (n.circle.fill),
+  chevron.forward. Tab bar: floating capsule, Liquid Glass on iOS 26 (expo-glass-effect, already installed; solid
+  surface + hairline otherwise), 22 pt symbol over 10 pt label, accent when chosen.
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.

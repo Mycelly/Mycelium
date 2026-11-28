@@ -11,6 +11,9 @@ import { AnimatedPressable, listLayout, usePressScale } from './motion';
 
 export type Tone = 'danger' | 'good' | 'neutral' | 'accent';
 
+/** Row padding 16 + icon 32 + gap 16: where row text starts. */
+const ROW_TEXT_INSET = 64;
+
 /** True at the accessibility text sizes (AX1+): rows stack instead of squeezing side by side. */
 export const useLargeText = () => useWindowDimensions().fontScale >= 1.5;
 
@@ -72,7 +75,7 @@ export function IconButton({ icon, glyph, label, onPress, variant = 'surface', s
 }
 
 /** Pill-shaped text button. Primary = dark (hero colour), secondary = surface. */
-export function SoftButton({ label, onPress, primary }: { label: string; onPress: () => void; primary?: boolean }) {
+export function SoftButton({ label, onPress, primary, icon }: { label: string; onPress: () => void; primary?: boolean; icon?: SFSymbol }) {
   const t = useTheme();
   const k = softTokens(t.dark);
   const press = usePressScale(0.96);
@@ -90,7 +93,10 @@ export function SoftButton({ label, onPress, primary }: { label: string; onPress
         press.style,
       ]}
     >
-      <Text style={[styles.btnText, { color: primary ? k.heroText : t.colors.text }]}>{label}</Text>
+      <View style={styles.btnInner}>
+        {icon ? <SymbolView name={icon} size={17} tintColor={primary ? k.heroText : t.colors.text} weight="semibold" /> : null}
+        <Text style={[styles.btnText, { color: primary ? k.heroText : t.colors.text }]}>{label}</Text>
+      </View>
     </AnimatedPressable>
   );
 }
@@ -125,15 +131,17 @@ export function SectionHeader({ title, action }: { title: string; action?: { lab
   );
 }
 
-/** Card that holds ListRows with inset separators. Rows animate smoothly when the list changes. */
+/** Card that holds ListRows. Separators start where the row text starts (iOS inset). Rows animate when the list changes. */
 export function ListCard({ children, index }: { children: ReactNode; index?: number }) {
   const t = useTheme();
+  const large = useLargeText();
   const items = Children.toArray(children);
+  const inset = (child: unknown) => ((child as { props?: { icon?: unknown } }).props?.icon && !large ? ROW_TEXT_INSET : 16);
   return (
     <Card index={index} padded={false} style={styles.listCard}>
       {items.map((child, i) => (
         <Animated.View key={(child as { key?: string }).key ?? i} layout={listLayout}>
-          {i > 0 && <View style={[styles.sep, { backgroundColor: t.colors.separator }]} />}
+          {i > 0 && <View style={[styles.sep, { marginLeft: inset(child), backgroundColor: t.colors.separator }]} />}
           {child}
         </Animated.View>
       ))}
@@ -179,7 +187,7 @@ export function ListRow({ title, subtitle, icon, glyph = '•', tone = 'neutral'
       {text}
       {large ? null : right}
       {chevron ? (
-        <SymbolView name="chevron.right" size={13} tintColor={t.colors.faint} weight="semibold" fallback={<Glyph text="›" color={t.colors.faint} size={18} />} />
+        <SymbolView name="chevron.forward" size={13} tintColor={t.colors.faint} weight="semibold" fallback={<Glyph text="›" color={t.colors.faint} size={18} />} />
       ) : null}
     </View>
   );
@@ -198,6 +206,7 @@ const styles = StyleSheet.create({
   icon: { alignItems: 'center', justifyContent: 'center' },
   btn: { borderRadius: 999, borderCurve: 'continuous', paddingHorizontal: 24, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   btnText: { fontSize: 17, fontWeight: '600' },
+  btnInner: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tile: { flex: 1, paddingHorizontal: 16, paddingVertical: 16, justifyContent: 'flex-start' },
   tileNum: { fontSize: 24, lineHeight: 28, fontWeight: '700', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
   tileLbl: { fontSize: 13, lineHeight: 16, marginTop: 4 },
@@ -205,7 +214,7 @@ const styles = StyleSheet.create({
   shTitle: { fontSize: 17, fontWeight: '600', flexShrink: 1 },
   shAction: { fontSize: 17 },
   listCard: { overflow: 'visible' },
-  sep: { height: StyleSheet.hairlineWidth, marginLeft: 64 },
+  sep: { height: StyleSheet.hairlineWidth },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8, minHeight: 56, gap: 16 },
   rowIcon: { width: 32, height: 32, borderRadius: 10, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
   rowText: { flex: 1, minWidth: 0 },

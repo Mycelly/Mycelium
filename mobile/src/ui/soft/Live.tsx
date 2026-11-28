@@ -12,6 +12,8 @@ import { useLiveFeed } from '../liveFeed';
 import { Card } from './Card';
 import { DeviceLine } from './Home';
 import { enter, listLayout } from './motion';
+import { SymbolView } from 'expo-symbols';
+
 import { Pill, SoftButton, StatTile, useLargeText } from './parts';
 import { SoftScreen } from './Screen';
 
@@ -39,7 +41,7 @@ export function SoftLive() {
         <Card index={0} style={styles.stateCard}>
           <Text style={[styles.stateTitle, { color: t.colors.text }]}>See lookups as they happen</Text>
           <Text style={[styles.body, { color: t.colors.muted }]}>Live checks every 5 seconds while this tab is open. Start monitoring once, then come back here.</Text>
-          <SoftButton label="Start monitoring" primary onPress={() => router.push('/setup')} />
+          <SoftButton label="Start monitoring" icon="play.fill" primary onPress={() => router.push('/setup')} />
         </Card>
       </SoftScreen>
     );
@@ -83,7 +85,7 @@ export function SoftLive() {
       )}
       {feed.rows.length > SHOWN ? <Text style={[styles.metaText, { color: t.colors.muted }]}>{`Showing the newest ${SHOWN}.`}</Text> : null}
 
-      <SoftButton label={feed.running ? 'Pause' : 'Resume'} onPress={feed.running ? stop : resume} />
+      <SoftButton label={feed.running ? 'Pause' : 'Resume'} icon={feed.running ? 'pause.fill' : 'play.fill'} onPress={feed.running ? stop : resume} />
       <Text style={[styles.notice, { color: t.colors.muted }]}>{noticeFor(src)}</Text>
     </SoftScreen>
   );
@@ -96,6 +98,7 @@ function LookupRow({ c }: { c: Contact }) {
   const label = `${clock(c.timestamp)}, ${c.domain}${tracker ? `, tracker: ${c.company}` : ''}${c.status === 'blocked' ? ', blocked' : ''}`;
   return (
     <View style={[styles.row, large && styles.rowLarge]} accessible accessibilityLabel={label}>
+      <SymbolView name={tracker ? 'exclamationmark.shield.fill' : 'globe'} size={17} tintColor={tracker ? t.colors.danger : t.colors.faint} style={styles.rowIcon} />
       <Text style={[styles.time, { color: t.colors.faint, fontFamily: t.fonts.mono }]}>{clock(c.timestamp)}</Text>
       <View style={styles.rowText}>
         <Text numberOfLines={1} style={[styles.domain, { color: tracker ? t.colors.text : t.colors.muted, fontFamily: t.fonts.mono, fontWeight: tracker ? '600' : '400' }]}>
@@ -116,7 +119,8 @@ const styles = StyleSheet.create({
   notice: { fontSize: 13, lineHeight: 18 },
   stateCard: { gap: 16, padding: 24 },
   stateTitle: { fontSize: 17, fontWeight: '600' },
-  sep: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
+  sep: { height: StyleSheet.hairlineWidth, marginLeft: 49 },
+  rowIcon: { width: 17, height: 17, marginTop: 1 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 16, paddingHorizontal: 16, paddingVertical: 8, minHeight: 48 },
   rowLarge: { flexDirection: 'column', gap: 4 },
   time: { fontSize: 13, marginTop: 2 },

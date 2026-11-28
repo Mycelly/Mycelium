@@ -1,4 +1,4 @@
-import type { SFSymbol } from 'expo-symbols';
+import { type SFSymbol, SymbolView } from 'expo-symbols';
 import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -35,6 +35,7 @@ export function DeviceLine({ status, tone }: { status: string; tone: Tone }) {
   const device = useShownDevice();
   return (
     <View style={styles.deviceLine}>
+      <SymbolView name={device.self ? 'iphone' : device.name === 'Demo data' ? 'theatermasks.fill' : device.name === 'NextDNS profile' ? 'network' : 'desktopcomputer'} size={17} tintColor={t.colors.text} />
       <Text style={[styles.device, { color: t.colors.text }]} numberOfLines={1}>{device.name}</Text>
       <Pill label={status} tone={tone} />
     </View>
@@ -53,7 +54,7 @@ export function SoftHome() {
 
   return (
     <SoftScreen title="Home" subtitle={<DeviceLine status={status[0]} tone={status[1]} />} refreshControl={<Refresh />}>
-      {showStart ? <SoftButton label="Start monitoring" primary onPress={() => router.push('/setup')} /> : null}
+      {showStart ? <SoftButton label="Start monitoring" icon="play.fill" primary onPress={() => router.push('/setup')} /> : null}
       {state.kind === 'ready' ? (
         <HomeData summary={state.summary} contacts={state.contacts} demo={state.demo} error={state.error} />
       ) : (
@@ -148,7 +149,7 @@ function HomeNotReady({ state }: { state: NotReadyState }) {
             : state.kind === 'needs-setup' ? 'Start monitoring to see which domains and tracking companies This phone contacts. Demo mode in Settings shows example data.'
             : body}
         </Text>
-        {state.kind === 'error' ? <SoftButton label="Try again" primary onPress={() => void refresh()} /> : null}
+        {state.kind === 'error' ? <SoftButton label="Try again" icon="arrow.clockwise" primary onPress={() => void refresh()} /> : null}
       </Card>
       <Text style={[styles.notice, { color: t.colors.muted }]}>{noticeFor(src)}</Text>
     </>
