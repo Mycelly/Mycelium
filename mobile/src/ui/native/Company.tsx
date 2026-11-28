@@ -1,16 +1,16 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { useTheme } from '../../theme';
 import type { CompanySummary, Contact } from '../../types';
 import { DemoBadge } from '../common';
-import { categoryBlurb, categoryLabel, domainRows, timeAgo } from '../data';
+import { categoryBlurb, categoryLabel, timeAgo } from '../data';
 import { Group, Note, Row, SectionHeader } from './list';
+import { CompanyDomains } from './NeedsBlocking';
 
 interface Props { company: CompanySummary; contacts: Contact[]; demo: boolean }
 
-export function NativeCompany({ company, contacts, demo }: Props) {
+export function NativeCompany({ company, demo }: Props) {
   const t = useTheme();
-  const rows = domainRows(company, contacts);
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: t.colors.bg }} contentContainerStyle={styles.content}>
       {demo && <View style={styles.badge}><DemoBadge /></View>}
@@ -21,24 +21,8 @@ export function NativeCompany({ company, contacts, demo }: Props) {
       </Group>
       <Note>{categoryBlurb(company.category)}</Note>
 
-      <SectionHeader>Domains</SectionHeader>
-      <Group>
-        {rows.map((r) => (
-          <Row
-            key={r.domain}
-            title={r.domain}
-            mono
-            subtitle={r.lastSeen ? timeAgo(r.lastSeen) : undefined}
-            right={
-              r.blocked ? (
-                <View style={[styles.pill, { backgroundColor: t.colors.track }]}>
-                  <Text style={[styles.pillText, { color: t.colors.muted }]}>blocked</Text>
-                </View>
-              ) : undefined
-            }
-          />
-        ))}
-      </Group>
+      <CompanyDomains company={company.company} />
+
       {company.apps.length > 0 && (
         <>
           <SectionHeader>Apps (from App Privacy Report)</SectionHeader>
@@ -52,6 +36,4 @@ export function NativeCompany({ company, contacts, demo }: Props) {
 const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 32 },
   badge: { marginBottom: 14 },
-  pill: { borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, marginLeft: 8 },
-  pillText: { fontSize: 12 },
 });

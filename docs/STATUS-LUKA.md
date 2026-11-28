@@ -40,6 +40,12 @@
   large "Overview" title restored by keeping one ScrollView in the Overview route for all states
   (loading -> ready used to swap ScrollViews, which drops the iOS large title).
 
+- Step 2 ("needs blocking", shared): `ui/blockingView.ts` (pure, tested), `ui/blocking.tsx`
+  (`BlockingProvider` + `useBlocking()`: counts, companies, per-domain status needs/blocked/yours/pending,
+  `block(domain)`, `undo(domain)`). Native draws it: Overview "Needs blocking" section (count, red badge, top 3
+  companies), Company detail per-domain status + Block (confirm sheet) / Undo. Capture cannot block yet, so the
+  UI says so per source and blocks nothing. `good` (green) colour token added to all themes.
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.
@@ -49,12 +55,20 @@
 - `limit` 10..1000, paginate with `meta.pagination.cursor`; `from` accepts ISO or `-1h`.
 
 ## In progress
-- 3 designs: step 1 done (switcher, Native fixes). Next: steps from Luka (shared blocking, Soft, Pixel).
+- 3 designs: steps 1-2 done (switcher, Native fixes, shared needs-blocking + Native UI). Next: steps from Luka (shared blocking, Soft, Pixel).
 
 ## Blocked / needs koiafk
-- Nothing new. Storage keys in ui/prefs.tsx stay `nextdnsProfileId` / `nextdnsApiKey` (renaming loses saved logins).
+- Blocking. Please export from `capture/index.ts` (errors must never contain key/secret):
+  - `canBlock(source: CaptureSource): boolean`
+  - `fetchBlocked(config): Promise<string[]>` — domains on the user's block list
+  - `blockDomain(config, domain): Promise<void>` / `unblockDomain(config, domain): Promise<void>`
+  NextDNS: `GET/POST /profiles/:id/denylist` (`{"id": domain, "active": true}`), `DELETE /profiles/:id/denylist/:domain`
+  (covers subdomains). Mycelium server: needs a block list + answering blocked names (NXDOMAIN/0.0.0.0).
+  Then I wire them in `blockApiFor` in `ui/blocking.tsx` (one place).
+- Nothing else new. Storage keys in ui/prefs.tsx stay `nextdnsProfileId` / `nextdnsApiKey` (renaming loses saved logins).
 
 ## How to test
+- UI logic tests: `cd mobile; node --import ./src/capture/tests/register.mjs --test "src/ui/tests/*.test.ts"`.
 - Source texts: Settings > Demo mode off.
   - Mycelium config: Overview "Live from the Mycelium server … The Mycelium server receives these lookups.",
     the bottom notice mentions Cloudflare and 24 hours, Live says "Checks the Mycelium server every 5 seconds".

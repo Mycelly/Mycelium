@@ -33,6 +33,8 @@ export interface Theme {
     demoText: string;
     demoBorder: string;
     danger: string;
+    /** Green: blocked / good. */
+    good: string;
   };
   fonts: { display?: string; mono: string };
   radius: number;
@@ -48,12 +50,12 @@ const native = (dark: boolean): Theme => ({
     ? {
         bg: '#000000', surface: '#1c1c1e', text: '#ffffff', muted: '#8e8e93', faint: '#48484a',
         separator: '#38383a', accent: '#0a84ff', onAccent: '#ffffff', tracker: '#0a84ff', track: '#2c2c2e',
-        demoBg: '#3a2e10', demoText: '#ffd60a', demoBorder: '#3a2e10', danger: '#ff453a',
+        demoBg: '#3a2e10', demoText: '#ffd60a', demoBorder: '#3a2e10', danger: '#ff453a', good: '#30d158',
       }
     : {
         bg: '#f2f2f7', surface: '#ffffff', text: '#000000', muted: '#6b6b70', faint: '#c7c7cc',
         separator: '#e5e5ea', accent: '#007aff', onAccent: '#ffffff', tracker: '#007aff', track: '#e5e5ea',
-        demoBg: '#fff4d6', demoText: '#8a5a00', demoBorder: '#fff4d6', danger: '#ff3b30',
+        demoBg: '#fff4d6', demoText: '#8a5a00', demoBorder: '#fff4d6', danger: '#ff3b30', good: '#248a3d',
       },
   fonts: { mono },
   radius: 12,
@@ -66,12 +68,12 @@ const report = (dark: boolean): Theme => ({
     ? {
         bg: '#1a1816', surface: '#221f1c', text: '#ece6dc', muted: '#a39a8c', faint: '#5a5248',
         separator: '#3a352e', accent: '#e0705c', onAccent: '#1a1816', tracker: '#e0705c', track: '#2f2a24',
-        demoBg: 'transparent', demoText: '#e0705c', demoBorder: '#6b3a30', danger: '#e0705c',
+        demoBg: 'transparent', demoText: '#e0705c', demoBorder: '#6b3a30', danger: '#e0705c', good: '#7fb08a',
       }
     : {
         bg: '#f7f4ee', surface: '#fbf9f5', text: '#222222', muted: '#6d665c', faint: '#b8afa1',
         separator: '#d8d1c4', accent: '#a8402f', onAccent: '#ffffff', tracker: '#a8402f', track: '#e7e1d6',
-        demoBg: 'transparent', demoText: '#9a3b2e', demoBorder: '#d9b3ab', danger: '#a8402f',
+        demoBg: 'transparent', demoText: '#9a3b2e', demoBorder: '#d9b3ab', danger: '#a8402f', good: '#3d7a4a',
       },
   fonts: { display: serif, mono },
   radius: 2,
@@ -83,7 +85,7 @@ const consoleTheme = (): Theme => ({
   colors: {
     bg: '#0e1116', surface: '#161b22', text: '#d7dde5', muted: '#8b949e', faint: '#6e7681',
     separator: '#262c36', accent: '#3fd0b5', onAccent: '#0e1116', tracker: '#3fd0b5', track: '#1d232c',
-    demoBg: 'transparent', demoText: '#e3b341', demoBorder: '#5c4a1a', danger: '#f0883e',
+    demoBg: 'transparent', demoText: '#e3b341', demoBorder: '#5c4a1a', danger: '#f0883e', good: '#3fb950',
   },
   fonts: { mono },
   radius: 8,

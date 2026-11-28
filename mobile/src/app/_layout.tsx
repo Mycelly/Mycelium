@@ -4,6 +4,7 @@ import { SymbolView } from 'expo-symbols';
 import { Pressable, Text, useColorScheme } from 'react-native';
 
 import { makeTheme, ThemeContext } from '../theme';
+import { BlockingProvider } from '../ui/blocking';
 import { DataProvider } from '../ui/live';
 import { PrefsProvider, usePrefs } from '../ui/prefs';
 import { ReportProvider } from '../ui/privacyReport';
@@ -21,6 +22,7 @@ function ThemedStack() {
   return (
     <ThemeContext.Provider value={t}>
       <DataProvider>
+      <BlockingProvider>
       <ReportProvider>
       <StatusBar style={t.dark ? 'light' : 'dark'} />
       <Stack
@@ -58,6 +60,7 @@ function ThemedStack() {
         <Stack.Screen name="setup" options={{ title: 'Set up live capture', headerLargeTitleEnabled: false }} />
       </Stack>
       </ReportProvider>
+      </BlockingProvider>
       </DataProvider>
     </ThemeContext.Provider>
   );

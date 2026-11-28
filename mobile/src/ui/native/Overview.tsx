@@ -7,6 +7,7 @@ import { DemoBadge, LiveHeader } from '../common';
 import { categoryLabel, noticeFor } from '../data';
 import { useSource } from '../live';
 import { Group, Note, Row, SectionHeader } from './list';
+import { NeedsBlockingSection } from './NeedsBlocking';
 
 type Props = { summary: Summary; demo: boolean; error?: string };
 
@@ -28,6 +29,8 @@ export function NativeOverviewContent({ summary, demo, error }: Props) {
           <Text style={[styles.statLbl, { color: c.muted }]}>tracking companies</Text>
         </View>
       </View>
+
+      <NeedsBlockingSection />
 
       <SectionHeader>Companies</SectionHeader>
       {summary.companies.length === 0 ? (
