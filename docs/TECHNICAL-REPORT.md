@@ -1,10 +1,11 @@
 # Mycelium: technical report
 
-Hack Days Georgia 2026 · Sat 28 Nov 2026, 22:20 · repo `Mycelly/Mycelium`
+Hack Days Georgia 2026 · Sat 28 Nov 2026, 23:05 · commit `6435465` · live Worker `1b0d1536` · repo `Mycelly/Mycelium`
 
-**One line:** Mycelium shows which tracker companies an iPhone talks to, and can block them, with no app
-installed, no account, and no paid Apple developer account: a configuration profile points the phone's encrypted
-DNS at our own server on Cloudflare's free plan, and the same data drives a website and an Expo Go app.
+**One line:** Mycelium shows which tracker companies an iPhone talks to, and blocks them by DNS — with Shield, every
+tracker on our list is refused from its first lookup — with no app installed, no account and no paid Apple
+developer account: a configuration profile points the phone's encrypted DNS at our own server on Cloudflare's free
+plan, and the same data drives a website and an Expo Go app.
 
 Every number below comes from this repository, tonight's test runs, or a linked document. We quote no
 market-size figures and claim no user counts.
@@ -42,12 +43,12 @@ Those are one phone, one day. They are the only usage numbers we claim.
 |---|---|---|
 | 1 | **DNS capture on iPhone** via an unsigned configuration profile: every lookup, encrypted (DoH) to our Worker | **Tested on device** (Luka's iPhone: profile installed in Safari, 162 lookups in 24 h) |
 | 2 | **Tracker matching** with the Android app's list and suffix walk (`a.b.x.com` → `b.x.com` → `x.com` → `com`, first hit wins) | **Automated tests only** (34 capture/parity tests; identical logic in `engine/`, `mobile/src/capture`, `server/public/lib.js`) |
-| 3 | **Website** (`server/public/`): create an ID, install the profile in one tap, live dashboard, company cards, per-domain Block/Undo, Block all trackers, Unblock all, Forget | **Tested on device** for install + dashboard; blocking **tested on device** by the authors, website-side blocking in headless Edge only |
-| 4 | **Blocking at the DNS layer**: blocked names get `0.0.0.0` / `::`, TTL 10 s; new lookups blocked in ~0.1 s server-side | **Automated tests only** on the server (58 tests) + **live smoke test 21/21 tonight**; effective on device **only after the phone reconnects** |
-| 5 | **Expo Go app** (SDK 58): Home, Live, Apps, Settings, two designs (Soft/Pixel), guided setup, block buttons, multiple devices | **Tested on device** (Luka's iPhone; live data, App Privacy Report import); some screens not yet retested after tonight's changes |
-| 6 | **App Privacy Report import**, read on the phone and in the browser, never uploaded | **Tested on device** in the app; browser import **automated tests + headless Edge only** |
-| 7 | **Android per-app capture** (local VPN, UID attribution) | **Tested on Android device** by the authors before the event; not retested today |
-| 8 | **One-tap Reconnect** (Shortcut that drops connections after a block) | **Planned** — prototype + test plan in `docs/IOS-RESEARCH.md` §7, `experiments/ios/`. Not tested yet |
+| 3 | **Website** (`server/public/`): create an ID, install the profile in one tap, live dashboard, company cards, per-domain Block/Undo, Block all trackers, Unblock all, Forget, Shield | **Tested on device** (install + dashboard on Luka's iPhone; the website's Block blocked `api.mixpanel.com` on Luka's iPhone, Sat 28 Nov) |
+| 4 | **Shield ("Block known trackers")**: one switch per ID that refuses every domain on our tracker list from its **first** lookup, with Allow exceptions | **Deployed** (17:27 UTC, live version `1b0d1536`), **automated tests only** (11 of the 69 server tests, incl. "from the first lookup" and "no extra D1 read per lookup"); a Shield-specific iPhone test is **not confirmed** |
+| 5 | **Blocking at the DNS layer**: blocked names get `0.0.0.0` / `::`, tracker answers TTL-capped to 10 s | **Automated tests only** on the server (69 tests) + **live smoke test 21/21 tonight**; effective on device for **new** lookups |
+| 6 | **Expo Go app** (SDK 58): Home, Live, Apps, Settings, two designs (Soft/Pixel), guided setup, block buttons, multiple devices | **Tested on device** (Luka's iPhone; live data, App Privacy Report import); some screens not yet retested after tonight's changes |
+| 7 | **App Privacy Report import**, read on the phone and in the browser, never uploaded | **Tested on device** in the app; browser import **automated tests + headless Edge only** |
+| 8 | **Android per-app capture** (local VPN, UID attribution) | **Tested on Android device** by the authors before the event; not retested today |
 | 9 | **Live per-app attribution on iPhone** | **Not possible** with a free Apple ID (§7). Do not claim it |
 
 ## 3. Architecture
@@ -62,7 +63,7 @@ flowchart LR
   end
 
   subgraph cf["Cloudflare, free plan"]
-    worker["Worker: DoH forwarder<br/>block list, TTL cap"]
+    worker["Worker: DoH forwarder<br/>block list, Shield, TTL cap"]
     d1[("D1<br/>id, second, domain<br/>24 h, no IPs")]
     site["Website + /install page<br/>static assets"]
   end
@@ -75,8 +76,8 @@ flowchart LR
   upstream -->|"answer"| worker
   worker -->|"answer, TTL max 10 s<br/>blocked: 0.0.0.0 / ::"| prof
   worker --- d1
-  expo -->|"Bearer secret: /logs, /blocks"| worker
-  site -->|"reads, blocks"| worker
+  expo -->|"Bearer secret: /logs, /blocks, /shield"| worker
+  site -->|"reads, blocks, Shield"| worker
   expo -.->|"import"| report
   report -.->|"apps only, never uploaded"| expo
 ```
@@ -85,29 +86,49 @@ flowchart LR
   a leaked profile cannot read anything.
 - Storage is one row per `(id, second, domain)`: A/AAAA/HTTPS for the same name in the same second is one row.
   Time to the second, domain, blocked flag. No IP, no query type, no answer, no app.
+- Shield and its Allow exceptions live as reserved rows in the same table (`~shield`, `~allow:<domain>`). `~` can
+  never appear in a domain, so the older `/blocks` calls (and the published app) cannot add, see, count or remove
+  them, and they cost no extra D1 read: they arrive with the one block-list read.
 - Hourly cron deletes rows older than 24 h.
 
 ## 4. How blocking works
 
-1. User taps **Block** on a domain (website or app) → `POST /blocks {domain}` with the secret → row in D1,
-   max 500 per ID, a domain covers its subdomains.
-2. Each Worker isolate keeps a copy of that ID's list for **5 s**; a change made through that isolate is live
-   immediately. Other isolates pick it up on their next read. A failed read keeps the last good copy.
-3. For a tracker name the Worker reads the upstream answer whole and caps **every** record TTL at **10 s**
-   (OPT untouched, names skipped so compression stays valid), and sets `cache-control: max-age` to the lowest TTL.
-   So the phone cannot keep an answer for four minutes, which is what upstream TTLs would allow: measured today
-   `google-analytics.com` 251 s, `app-measurement.com` 231 s, `googletagmanager.com` 238 s.
-4. Blocked: A → `0.0.0.0`, AAAA → `::`, every other type → NOERROR with no records, TTL 10 s. Our own host can
-   never be blocked.
-5. Latency to a *new* connection: 5 s list cache + 10 s TTL ≈ **15 s worst case**. Measured tonight: block applied
-   in **0.1 s**, unblock in **2.3 s** (smoke test, live server).
+**Two ways to refuse a name, one decision.** A name is refused when it is on the user's own list (Block, max 500
+entries, a domain covers its subdomains) **or** when Shield is on, the name is on `server/public/trackers.json`,
+and no Allow exception covers it. Allow exceptions (max 500) only override Shield — they never override the user's
+own list. Our own host can never be refused.
 
-**The honest limit.** DNS decides where the *next* connection goes. An app that already has a socket open keeps
-using the address it has, so the block bites only when it reconnects, which on an iPhone sometimes needs mobile
-data or Airplane Mode off and on. We do not hide this: the website, the app and the profile text all say it.
-Tonight's research (`docs/IOS-RESEARCH.md`) concludes there is no free, no-toggle fix on an unmanaged iPhone,
-because tearing down an existing connection requires being in the data path (paid Network Extension) or a tunnel
-to a server we run.
+Two deploys carry this section (UTC, Sat 28 Nov): Shield at **17:27**, the tracker wait fix at **18:27**; the live
+version is `1b0d1536-ab2d-47d1-81f3-1b0aa6873a11`. Tonight's live test ran at 19:00 UTC, after both, so the numbers
+it produced show the fixed behaviour.
+
+1. **Shield off:** the user taps **Block** on a domain (website or app) → `POST /blocks {domain}` → a row in D1.
+2. **Shield on** ("Block known trackers", one switch, on by default on the website's Start screen and saved
+   **before** the profile download): every tracker name is refused from its **first** lookup, so nothing has to be
+   toggled afterwards. **Allow** / **Undo** per domain sits on the card and in the Apps view; **Forget** clears
+   Shield and its exceptions first.
+3. Each Worker isolate keeps a copy of that ID's list — the user's entries, `~shield`, the `~allow:` rows — for
+   **5 s**. A change made through that isolate is live immediately (also in its fallback copy); other isolates pick
+   it up on their next read. A failed read keeps the last good copy.
+4. **The wait fix.** A non-tracker name waits at most **250 ms** for a fresh list read, hidden behind the upstream
+   fetch. A **tracker** name now always waits up to **1500 ms**; before the 18:27 deploy it waited that long only
+   when the isolate had never read a list, which could let a just-blocked tracker through during a refresh. Refused
+   lookups are logged as `blocked`, which is what lets the page say "Confirmed: N lookups refused".
+5. **Cache cap.** For a tracker name the Worker reads the upstream answer whole and caps **every** record TTL at
+   **10 s** (OPT untouched, names skipped so compression stays valid), with `cache-control: max-age` at the lowest
+   TTL. Upstream alone would allow minutes: measured `google-analytics.com` 251 s, `app-measurement.com` 231 s,
+   `googletagmanager.com` 238 s.
+6. **Refused answer:** A → `0.0.0.0`, AAAA → `::`, every other type → NOERROR with no records, TTL 10 s.
+7. **Measured tonight** (live smoke test against the live Worker, version `1b0d1536`, a manual block): block applied
+   in **1.2 s**, unblock in **0.1 s**, 40 concurrent lookups with **0 wrong, slowest 277 ms**. From the code, a
+   *new* connection is refused within 5 s (list cache) + 10 s (TTL), so ~15 s worst case.
+
+**The honest limit.** DNS decides where the *next* connection goes; a socket that is already open keeps the address
+it has. On Luka's iPhone the website blocked `api.mixpanel.com`, and in one diagnostic run the phone made no new
+lookup for that name for **40 s** afterwards, with the block already stored on the server. **Connection reuse is
+the likely cause, not a proven one**: the run shows that the phone did not ask again, not what the app did with the
+socket it held. So we never promise "the page stops loading now" — the website, the app and the profile text all
+say that new lookups and new connections are what change.
 
 ## 5. iPhone vs Android
 
@@ -117,10 +138,10 @@ to a server we run.
 | Needs paid account | no (sideload), Play Store yes | no |
 | Sees | DNS lookups, tripwire SYNs, per-app byte totals | DNS lookups only |
 | **Per app** | **yes** (connection owner uid; foreground fallback) | **no** — DNS carries no app identity; only the imported App Privacy Report has apps |
-| Blocking | DNS answers in the tunnel, per app or everywhere | DNS answers from our server, per ID (one phone) |
+| Blocking | DNS answers in the tunnel, per app or everywhere | DNS answers from our server, per ID (one phone); optional Shield refuses every domain on our tracker list from its first lookup, with Allow exceptions |
 | Bypasses | Private DNS hostname, app-level DoH, hardcoded IPs | app-level DoH, hardcoded IPs, CNAME to a blocked name, iCloud Private Relay (untested) |
 | Other limits | one VPN at a time | one DNS profile at a time; hotspot devices' lookups get mixed in; manual DNS profile deprecated at **iOS 27** |
-| Open connections after a block | tunnel answers next lookup; same socket problem | same socket problem; needs a reconnect |
+| Open connections after a block | the tunnel answers the next lookup; same socket problem | same: the next lookup is refused, an open socket is not. On device: 40 s with no new lookup after a block, connection reuse the likely cause (not proven) |
 
 ## 6. Every option we rejected
 
@@ -138,11 +159,12 @@ to a server we run.
 | App Store release this weekend | review time, paid account, and the product needs the profile anyway | — |
 | TTL 0 / no-cache / NXDOMAIN instead of `0.0.0.0` | changes only the next lookup; open sockets are unaffected | our own measurements, §4 |
 | WireGuard (free app) + our own filtering server | the right v2: kills existing flows, but needs a public UDP endpoint (Workers cannot host it) and money | [WireGuard iOS](https://apps.apple.com/us/app/wireguard/id1441195209) |
-| One-tap Shortcut / personal automation | works, but it is a user action or a Shortcut: documented, not claimed as automatic | `docs/IOS-RESEARCH.md` §2, §10 |
 
 ## 7. Privacy and security
 
 **What we store:** time to the second, domain, blocked flag, under a random 24-character ID, deleted after 24 h.
+**Also stored, only if you use blocking:** your block list, the Shield switch and its Allow exceptions, kept until
+you remove them (Forget or Unblock).
 **What we do not store:** IP address, query type, DNS answers, app names, device names.
 **What the user is told before installing:** our server and Cloudflare see every domain looked up; the block list
 is kept until removed; how to remove the profile. That text is on the start screen, the install page, the profile
@@ -174,7 +196,8 @@ Design choices that carry the promise:
 | A user's own device data | hotspot devices' lookups are mixed in unless they get their own profile; the app says so |
 
 Known gaps we do not paper over: any app with its own encrypted DNS or a hardcoded IP is invisible; a CNAME from
-an unblocked name to a blocked one is not caught; the tracker list is 187 domains, so unknown trackers look normal.
+an unblocked name to a blocked one is not caught; **Shield refuses the 187 domains on our list, not "all
+tracking"** — a tracker we do not list is not refused, and connections already open can continue until they close.
 
 ## 8. Test evidence
 
@@ -182,18 +205,20 @@ Run on Sat 28 Nov 2026, Windows 11, Node 22 (Cloudflare runtime via `wrangler de
 
 | Suite | Result | How |
 |---|---|---|
-| Server (`server/test`, 58 tests) | **58/58 pass** (run 22:0x tonight) | `cd server; npm test` — node:sqlite stands in for D1, fake and real upstream |
-| App capture + website parity (`mobile/src/capture/tests`, 34 tests) | **34/34 pass** (run tonight) | `node --import ./src/capture/tests/register.mjs --test "src/capture/tests/*.test.ts"` |
-| Live smoke test against the deployed Worker | **21/21 pass** (run tonight) | `node tools/server-smoke.mjs https://mycelium-dns.mycelium-server.workers.dev` |
-| DNS behaviour | A, AAAA, HTTPS, NXDOMAIN; oversized bodies refused; tracker TTLs capped (1–10 s observed); block and subdomain with mixed case and trailing dot → `0.0.0.0`; own host 409; **40 concurrent lookups, 0 wrong, slowest 265 ms**; unblock restores the real answer | same smoke test |
-| Website (headless Edge at iPhone size, local `wrangler dev`) | create, install steps, live refresh "4 of 6 lookups went to trackers", block one, Block all, Forget, report import, no console or CSP errors, no horizontal scroll at 390 px | recorded in `docs/STATUS-KOIAFK.md` |
-| iPhone, real device | profile installed from Safari; 162 lookups in 24 h; app and website showed the same tracker counts; blocking applied to new lookups, sometimes only after toggling mobile data | authors, with Luka |
+| Server + website tests (`server/test`, 69 tests) | **69/69 pass** (run 22:52) | `cd server; npm test` — node:sqlite stands in for D1, fake and real upstream |
+| Shield (11 of those 69) | **pass**, incl. "refuses tracker names and subdomains from the first lookup", Allow lets a domain through while your own block list still wins, own host never refused, Forget clears the setting but not the list, **no extra D1 read per lookup**, old `/blocks` calls blind to the reserved rows, allow limit 500. Deployed 17:27 UTC; no Shield-specific iPhone test confirmed | same run |
+| App capture + website parity (`mobile/src/capture/tests`, 34 tests) | **34/34 pass** (run 22:53) | `node --import ./src/capture/tests/register.mjs --test "src/capture/tests/*.test.ts"` |
+| Live smoke test, live Worker version `1b0d1536` (after the 18:27 wait fix) | **21/21 pass** (run 23:00, 19:00 UTC) | `node tools/server-smoke.mjs https://mycelium-dns.mycelium-server.workers.dev` |
+| DNS behaviour | A, AAAA, HTTPS, NXDOMAIN; oversized bodies refused; tracker TTLs capped (observed exactly 10 s this run, max-age matching); block and subdomain with mixed case and trailing dot → `0.0.0.0`; own host 409; **block applied in 1.2 s, unblock in 0.1 s**; **40 concurrent lookups, 0 wrong, slowest 277 ms** | same smoke test |
+| Website (headless Edge at iPhone size, local `wrangler dev`) | create, install steps, live refresh, block one, Block all, Forget, report import, no console or CSP errors, no horizontal scroll at 390 px | recorded in `docs/STATUS-KOIAFK.md` |
+| iPhone, real device | profile installed from Safari; 162 lookups in 24 h; app and website showed the same tracker counts; **the website's Block blocked `api.mixpanel.com`**; in one diagnostic run no new lookup of that name for **40 s** after the block | authors, with Luka |
 | Android | pre-existing app built and run on device before the event; engine unit tests green at that time | `app/`, `engine/` |
 
-**Not tested, and not claimed:** the Reconnect Shortcut on a device; live per-app attribution; blocking in iOS
-Safari for the website's own Block button (headless only); Mac setup; a second iPhone; the Expo update opening
-from a QR code without a laptop; type check on Windows (a known case-only import error in the Pixel Home screen;
-the same code type-checks on Ubuntu).
+**Not tested, and not claimed:** Shield specifically on a device (a Shield-on iPhone run is not confirmed — what is
+confirmed is the website's manual block); why the 40 s run made no new lookup (connection reuse is likely, not
+proven); live per-app attribution; Shield or manual blocking in iOS Safari beyond the one `api.mixpanel.com` block;
+Mac setup; a second iPhone; the Expo update opening from a QR code without a laptop; type check on Windows (a known
+case-only import error in the Pixel Home screen; the same code type-checks on Ubuntu).
 
 ## 9. Business case
 
@@ -227,12 +252,13 @@ digital-rights funders for the self-hostable core. What we will not do: sell or 
 1. **$99 Apple Developer account (this week).** Ship the app to TestFlight under our own bundle ID; add an
    in-app DNS proxy (`NEDNSProxyProvider`) so blocking needs no server round trip and works offline; request the
    iOS 26 URL Filter entitlement, which is the only path to blocking a URL rather than a name.
-2. **$5/month Workers Paid + D1.** Removes the midnight cliff and the daily-outage failure mode; the included 10M
-   requests cover ~20–30 phones, after which a phone costs ~$0.10–0.15 (estimate, §9). Enough to run a pilot class,
-   not a crowd.
-3. **~€4/month VPS + the free WireGuard app.** Zero-toggle blocking: the server is in the path, so a blocked
-   domain can be dropped mid-connection; the app's Shortcuts actions give a one-tap "reconnect". This is the only
-   architecture that solves the open-socket problem without a paid extension.
+2. **$5/month Workers Paid + D1.** Shield is already deployed and refusing listed trackers from the first lookup;
+   this pays for it to keep answering at scale. Removes the midnight cliff and the daily-outage failure mode; the
+   included 10M requests cover ~20–30 phones, after which a phone costs ~$0.10–0.15 (estimate, §9). Enough to run a
+   pilot class, not a crowd.
+3. **~€4/month VPS + the free WireGuard app.** Zero-tap blocking: the server is in the path, so a blocked domain
+   can be dropped mid-connection, and the tunnel can be set to come back on demand. This is the only architecture
+   that solves the open-socket problem without a paid extension.
 4. **Per-app on iPhone, honestly.** Only with a paid account: a DNS proxy plus the App Privacy Report gives
    "these apps contacted this company" (report) and "this phone contacted this company now" (live), never
    a per-lookup app name. Say so in the product.
@@ -246,21 +272,24 @@ solved only by self-hosting and by keeping less data than anyone expects us to.
 ## 11. Why this can win
 
 - It runs on a real iPhone, today, with no paid account — the constraint that stopped the obvious solution.
+- Shield turns "block what you already saw" into "refuse the whole list from the first lookup", one switch, with
+  Allow exceptions when something breaks — and it needs no extra D1 read, no migration and no new app version.
 - It is honest in the places judges usually catch teams: what we see, who else sees it, what blocking cannot do.
+  The 40 s result on the iPhone is in the report as "likely connection reuse, not proven", next to the block that
+  did work.
 - The same tracker list and matching run on Android, on the website and on the server, and a test fails if they
   drift apart.
 - Everything is small enough to read and to self-host: one Worker, one table, one static site, one profile.
-- The limits are written down next to the claims, and tonight's research says plainly which two problems money
-  would solve and which one no amount of money solves (per-app, live, on iOS).
+- The limits are written down next to the claims, and our research says plainly which problems money would solve
+  and which one no amount of money solves (per-app, live, on iOS).
 
 ## 12. Appendix: paths
 
 ```
-server/            Worker: DoH, /logs, /blocks, profile, install page, website
+server/            Worker: DoH, /logs, /blocks, /shield, profile, install page, website
 server/public/     website, tracker list (187 domains), lib.js (shared matching)
 mobile/            Expo Go app (SDK 58), capture, UI, tests
 engine/ app/       Android app and engine (pre-event)
-docs/IOS-RESEARCH.md      iPhone options, sources, test plan
-experiments/ios/          Reconnect prototype (not tested)
+docs/IOS-RESEARCH.md      iPhone options, sources, limits
 tools/server-smoke.mjs    live check, 21 assertions
 ```
