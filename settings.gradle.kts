@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "mycelium"
-include(":engine", ":app")
+include(":engine", ":app", ":android-clean")

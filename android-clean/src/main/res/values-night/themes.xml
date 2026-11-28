@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="soft_bg">#0B0B0D</color>
+    <style name="Theme.Mycelium" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/soft_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
