@@ -48,3 +48,35 @@ test('Mycelium server: a blocked lookup not on your list shows Block again (afte
   assert.equal(blockingView(contacts, none, none, true).domains[0].status, 'blocked');
   assert.equal(blockingView(contacts, none, none).domains[0].status, 'blocked'); // default = NextDNS / demo
 });
+
+test('Shield: refused trackers are not "needs"; Allow exceptions and your list win; Undo targets the list entry', async () => {
+  const { proofText } = await import('../blockingView');
+  const at = (s) => `2026-11-28T10:00:0${s}.000Z`;
+  const c = (domain, s, status = 'default', company = 'Mixpanel') => ({ domain, company, category: 'analytics', timestamp: at(s), status });
+  const contacts = [c('api.mixpanel.com', 1, 'blocked'), c('cdn.mxpnl.com', 1), c('graph.facebook.com', 2, 'blocked', 'Meta'), c('ad.doubleclick.net', 3, 'blocked', 'Google')];
+  const shield = { on: true, allow: new Set(['mxpnl.com']) };
+  const v = blockingView(contacts, new Set(['facebook.com']), none, false, shield);
+  const by = Object.fromEntries(v.domains.map((d) => [d.domain, d]));
+  assert.equal(by['api.mixpanel.com'].status, 'shield');
+  assert.equal(by['cdn.mxpnl.com'].status, 'allowed');
+  assert.equal(by['cdn.mxpnl.com'].allowedBy, 'mxpnl.com');
+  assert.equal(by['graph.facebook.com'].status, 'yours');
+  assert.equal(by['graph.facebook.com'].blockedBy, 'facebook.com'); // Undo removes facebook.com, not the subdomain
+  assert.equal(v.needsDomains, 0);
+  assert.equal(proofText(by['api.mixpanel.com']), 'Confirmed: 1 lookup refused');
+  assert.equal(proofText(by['cdn.mxpnl.com']), null);
+  // Shield off: the same refused lookups need blocking again; pending on the list entry shows the spinner.
+  const off = blockingView(contacts, none, new Set(['facebook.com']), false, { on: false, allow: new Set() });
+  assert.equal(off.domains.find((d) => d.domain === 'api.mixpanel.com').status, 'needs');
+  assert.equal(blockingView(contacts, new Set(['facebook.com']), new Set(['facebook.com']), false).domains.find((d) => d.domain === 'graph.facebook.com').status, 'pending');
+});
+
+test('proof: "Waiting for next lookup" until a refusal comes after the last allowed lookup', async () => {
+  const { proofText } = await import('../blockingView');
+  const c = (s, status) => ({ domain: 'x.ads.test', company: 'T', category: 'ads', timestamp: `2026-11-28T10:00:0${s}.000Z`, status });
+  const yours = new Set(['ads.test']);
+  const one = (rows) => proofText(blockingView(rows, yours, none, false).domains[0]);
+  assert.equal(one([c(1, 'default')]), 'Waiting for next lookup');
+  assert.equal(one([c(1, 'default'), c(2, 'blocked'), c(3, 'blocked')]), 'Confirmed: 2 lookups refused');
+  assert.equal(one([c(1, 'blocked'), c(2, 'default')]), 'Waiting for next lookup'); // let through after: not proven
+});

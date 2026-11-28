@@ -5,8 +5,8 @@ import { DEMO_LABEL } from '../../mocks';
 import { useTheme } from '../../theme';
 import type { CompanySummary, Contact } from '../../types';
 import { appName } from '../apps';
-import { BLOCK_NOTE, confirmBlock, useBlocking } from '../blocking';
-import type { BlockDomain } from '../blockingView';
+import { BLOCK_NOTE, confirmBlock, SHIELD_NOTE, useBlocking } from '../blocking';
+import { type BlockDomain, proofText } from '../blockingView';
 import { categoryBlurb, categoryLabel, timeAgo, trackerHours } from '../data';
 import { Card } from './Card';
 import { HeroCard } from './HeroCard';
@@ -27,6 +27,7 @@ export function SoftCompany({ company, contacts, demo, updatedAt }: Props) {
   const domains = blocking.forCompany(company.company);
   const needs = domains.filter((d) => d.status === 'needs').length;
   const anyYours = domains.some((d) => d.status === 'yours');
+  const anyShield = domains.some((d) => d.status === 'shield' || d.status === 'allowed');
   const { icon, glyph } = iconFor(company.category);
 
   return (
@@ -53,15 +54,16 @@ export function SoftCompany({ company, contacts, demo, updatedAt }: Props) {
           <ListRow
             key={d.domain}
             title={d.domain}
-            subtitle={`${plural(d.hits, 'lookup', 'lookups')} · ${timeAgo(d.lastSeen)}`}
+            subtitle={domainLine(d)}
             icon={icon}
             glyph={glyph}
-            tone={blocking.available && d.status === 'needs' ? 'danger' : d.status === 'yours' ? 'good' : 'neutral'}
+            tone={blocking.available && d.status === 'needs' ? 'danger' : d.status === 'yours' || d.status === 'shield' ? 'good' : 'neutral'}
             right={<DomainControl d={d} />}
           />
         ))}
       </ListCard>
       {blocking.error ? <Text style={[styles.small, { color: t.colors.danger }]}>{blocking.error}</Text> : null}
+      {anyShield ? <Text style={[styles.small, { color: t.colors.muted }]}>{SHIELD_NOTE}</Text> : null}
       {anyYours ? <Text style={[styles.small, { color: t.colors.muted }]}>{BLOCK_NOTE}</Text> : null}
 
       {company.apps.length > 0 ? (
@@ -93,20 +95,31 @@ function SmallAction({ label, a11y, onPress, filled }: { label: string; a11y: st
   );
 }
 
-/** Per-domain status: red "Block" (with confirm), green "Blocked" + Undo, or the DNS service's own block. */
+/** Lookups, last seen, which list entry covers it, and the proof from the logs. */
+function domainLine(d: BlockDomain): string {
+  const via = d.blockedBy && d.blockedBy !== d.domain ? ` · blocked with ${d.blockedBy}` : d.allowedBy && d.allowedBy !== d.domain ? ` · allowed with ${d.allowedBy}` : '';
+  const proof = proofText(d);
+  return `${proof ? `${proof}\n` : ''}${plural(d.hits, 'lookup', 'lookups')} · ${timeAgo(d.lastSeen)}${via}`;
+}
+
+/**
+ * Per-domain status: red "Block" (with confirm), "Blocked" + Undo (your list), "Blocked" + Allow (Block known
+ * trackers), "Allowed" + Undo (your exception), or the DNS service's own block.
+ */
 function DomainControl({ d }: { d: BlockDomain }) {
   const t = useTheme();
   const b = useBlocking();
   if (d.status === 'pending') return <ActivityIndicator color={t.colors.muted} accessibilityLabel={`Updating ${d.domain}`} />;
   if (d.status === 'blocked') return <Pill label="Blocked by DNS" tone="good" dot={false} />;
-  if (d.status === 'yours') {
-    return (
-      <View style={styles.controls}>
-        <Pill label="Blocked" tone="good" dot={false} />
-        <SmallAction label="Undo" a11y={`Undo block of ${d.domain}`} onPress={() => void b.undo(d.domain)} />
-      </View>
-    );
-  }
+  const pair = (label: string, tone: 'good' | 'neutral', action: string, a11y: string, run: () => void) => (
+    <View style={styles.controls}>
+      <Pill label={label} tone={tone} dot={false} />
+      <SmallAction label={action} a11y={a11y} onPress={run} />
+    </View>
+  );
+  if (d.status === 'yours') return pair('Blocked', 'good', 'Undo', `Undo block of ${d.blockedBy ?? d.domain}`, () => void b.undo(d.blockedBy ?? d.domain));
+  if (d.status === 'shield') return pair('Blocked', 'good', 'Allow', `Allow ${d.domain}`, () => void b.allow(d.domain));
+  if (d.status === 'allowed') return pair('Allowed', 'neutral', 'Undo', `Refuse ${d.allowedBy ?? d.domain} again`, () => void b.unallow(d.allowedBy ?? d.domain));
   if (!b.available) return null;
   return <SmallAction label="Block" a11y={`Block ${d.domain}`} filled onPress={() => confirmBlock(d.domain, d.company, () => void b.block(d.domain))} />;
 }

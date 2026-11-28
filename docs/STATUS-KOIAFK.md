@@ -323,6 +323,18 @@
   - Tests: server 70/70, app 52/52 (Shield via the real Worker, key -> ID, profile check active/other/none/offline,
     adopt + reset keep the website's lists). tsc: only the known Windows Scene/scene error. expo export ios OK.
 
+- CP2 (Nov 28, Luka approved, app only, not tested on an iPhone yet): the app shows Block known trackers.
+  - ui/blockingView.ts: statuses shield (Blocked + Allow), allowed (Allowed + Undo), yours (Blocked + Undo on the
+    list entry, also a parent like facebook.com), needs; `refused` + `proofText`: "Waiting for next lookup" /
+    "Confirmed: N lookups refused" (website rule, parity test). Shield-refused trackers no longer show "Needs blocking".
+  - ui/blocking.tsx: reads Shield with the block list, again on every data reload (website changes show), only the
+    newest read counts, re-read after every change; quiet reloads for 2 min after a change so the proof appears.
+    BLOCK_NOTE / SHIELD_NOTE: already open connections can continue; Airplane Mode on and off closes them.
+  - Soft Company + Pixel CompanyCard: new statuses and proof line. Soft Home: "Block known trackers is on · N refused".
+  - Setup (This phone, monitoring): "Block known trackers" switch, "Same setting as on the website" with the key.
+  - Tests: app 55/55 (Shield statuses, parent Undo, proof rule, website parity with Shield), server 70/70.
+    tsc: only the known Windows Scene/scene error. expo export ios OK.
+
 ## In progress
 - Not verified yet: the new website on an iPhone (Start downloads the profile in one tap? results open alone?
   Add to Home Screen + paste key), not deployed. Faster blocking and the install page on the iPhone (server deployed, app not republished);
@@ -347,9 +359,8 @@
   remove the old "Mycelium DNS · xxxx", then Setup > Start monitoring.
 
 ## Blocked / needs Luka
-- CP2 (asked in chat first): blockingView/blocking.tsx know Shield (Blocked by Shield + Allow, Allowed + Undo,
-  "Waiting for next lookup" / "Confirmed: N refused"), block list re-read on reload, honest reconnect note,
-  Shield switch. Until then the app shows Shield-refused trackers as "Needs blocking".
+- CP2 changed Luka's ui/blockingView.ts, ui/blocking.tsx, ui/soft/Company.tsx, ui/soft/Home.tsx,
+  ui/pixel/CompanyCard.tsx (approved). Pixel Home shows no Shield line yet (Luka, if wanted).
 - `npx tsc --noEmit` fails on Windows (3 errors, TS1149/TS2305 in `ui/pixel/Home.tsx`): it imports `./Scene` and
   `./scene`; on a case-insensitive disk `./Scene` resolves to `scene.ts`. Works on Ubuntu; expo export is fine.
   Suggest renaming `ui/pixel/Scene.tsx` (e.g. `SceneView.tsx`).

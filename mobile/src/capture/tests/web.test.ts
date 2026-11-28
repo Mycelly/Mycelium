@@ -75,3 +75,23 @@ test('website blocking status equals the app on the Mycelium server (only your o
     assert.deepEqual(w, app, [...yours].join());
   }
 });
+
+test('website and app agree on Shield: refused, allowed, your list, and the proof count', async () => {
+  const { toContact } = await import('../nextdns');
+  const { blockingView } = await import('../../ui/blockingView');
+  const rows = [
+    { timestamp: '2026-11-28T10:00:00.000Z', domain: 'stats.g.doubleclick.net' },
+    { timestamp: '2026-11-28T10:00:01.000Z', domain: 'stats.g.doubleclick.net', status: 'blocked' },
+    { timestamp: '2026-11-28T10:00:02.000Z', domain: 'ad.doubleclick.net', status: 'blocked' },
+    { timestamp: '2026-11-28T10:00:03.000Z', domain: 'graph.facebook.com' },
+  ];
+  const seen = new Map();
+  web.mergeLogs(seen, rows, webTrackers);
+  for (const [yours, allow] of [[[], []], [['facebook.com'], ['doubleclick.net']], [[], ['ad.doubleclick.net']]]) {
+    const app = blockingView(rows.map(toContact), new Set(yours), new Set(), false, { on: true, allow: new Set(allow) }).domains
+      .map((d) => [d.domain, d.status === 'yours' ? 'list' : d.status === 'allowed' ? 'allowed' : d.status === 'shield' ? 'shield' : 'needs', d.refused]).sort();
+    const w = web.trackerDomains([...seen.values()], new Set(yours), '', { on: true, allow: new Set(allow) })
+      .map((d) => [d.domain, d.blockedBy ? 'list' : d.allowedBy ? 'allowed' : d.shielded ? 'shield' : 'needs', d.refused]).sort();
+    assert.deepEqual(w, app, `${yours} / ${allow}`);
+  }
+});

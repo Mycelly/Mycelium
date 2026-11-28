@@ -73,6 +73,7 @@ function HomeData({ summary, contacts, demo, error }: { summary: Summary; contac
   // Demo data has fixed times, so its chart ends at the demo "now" instead of the real clock.
   const series = useMemo(() => trackerHours(contacts, demo ? Date.parse(summary.updatedAt) : Date.now()), [contacts, demo, summary.updatedAt]);
   const needsBy = useMemo(() => new Map(blocking.companies.map((co) => [co.company, co.needs])), [blocking.companies]);
+  const refused = useMemo(() => contacts.filter((c) => c.status === 'blocked').length, [contacts]);
   const from = demo ? DEMO_LABEL : `Live from ${src && src !== 'demo' ? sourceName(src) : 'monitoring'}`;
 
   return (
@@ -80,6 +81,11 @@ function HomeData({ summary, contacts, demo, error }: { summary: Summary; contac
       <View style={styles.meta}>
         <Text style={[styles.metaText, { color: t.colors.muted }]}>{`${from} · last 24 hours · updated ${timeAgo(summary.updatedAt)}`}</Text>
         {error ? <Text style={[styles.metaText, { color: t.colors.danger }]}>{`Refresh failed: ${error} Showing the last result.`}</Text> : null}
+        {blocking.shield ? (
+          <Text style={[styles.metaText, { color: blocking.shield.on ? t.colors.good : t.colors.muted }]}>
+            {blocking.shield.on ? `Block known trackers is on · ${plural(refused, 'lookup', 'lookups')} refused` : 'Block known trackers is off'}
+          </Text>
+        ) : null}
       </View>
 
       <HeroCard

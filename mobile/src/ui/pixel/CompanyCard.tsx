@@ -2,7 +2,8 @@ import { router } from 'expo-router';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
-import { BLOCK_NOTE, confirmBlock, useBlocking } from '../blocking';
+import { BLOCK_NOTE, confirmBlock, SHIELD_NOTE, useBlocking } from '../blocking';
+import { proofText } from '../blockingView';
 import { categoryBlurb, categoryLabel, timeAgo } from '../data';
 import { hash } from './scene';
 import { PixButton, usePix } from './kit';
@@ -25,6 +26,7 @@ export function CompanyCard({ company, category, inLive, onClose }: Props) {
   if (!inLive || domains.length === 0) status = 'Seen only in the App Privacy Report, not in live monitoring, so there is nothing to block here.';
   else if (!b.available) status = b.reason;
   else if (needs > 0) status = `${needs} of ${domains.length} tracker ${domains.length === 1 ? 'domain' : 'domains'} not blocked.`;
+  else if (domains.some((d) => d.status === 'allowed')) status = 'No tracker domain needs blocking. Some are allowed by you.';
   else status = 'All its tracker domains are blocked.';
 
   return (
@@ -51,14 +53,19 @@ export function CompanyCard({ company, category, inLive, onClose }: Props) {
                 <View style={[styles.list, { borderColor: PIX.line }]}>
                   {domains.map((d) => (
                     <View key={d.domain} style={[styles.row, { borderColor: PIX.line }]}>
-                      <View style={styles.rowText} accessible accessibilityLabel={`${d.domain}, ${d.hits} lookups, ${timeAgo(d.lastSeen)}`}>
+                      <View style={styles.rowText} accessible accessibilityLabel={[d.domain, `${d.hits} lookups`, timeAgo(d.lastSeen), proofText(d)].filter(Boolean).join(', ')}>
                         <Text style={f(13)} numberOfLines={1}>{d.domain}</Text>
                         <Text style={f(11, PIX.muted)}>{`${d.hits} ${d.hits === 1 ? 'lookup' : 'lookups'} · ${timeAgo(d.lastSeen)}`}</Text>
+                        {proofText(d) ? <Text style={f(11, d.refused > 0 ? PIX.green : PIX.muted)}>{proofText(d)}</Text> : null}
                       </View>
                       {d.status === 'pending' ? <ActivityIndicator color={PIX.muted} accessibilityLabel={`Updating ${d.domain}`} /> : null}
                       {d.status === 'blocked' ? <Text style={f(12, PIX.green)}>Blocked by DNS</Text> : null}
                       {d.status === 'yours' ? (
-                        <PixButton label="Undo" a11y={`Undo block of ${d.domain}`} onPress={() => void b.undo(d.domain)} />
+                        <PixButton label="Undo" a11y={`Undo block of ${d.blockedBy ?? d.domain}`} onPress={() => void b.undo(d.blockedBy ?? d.domain)} />
+                      ) : null}
+                      {d.status === 'shield' ? <PixButton label="Allow" a11y={`Allow ${d.domain}`} onPress={() => void b.allow(d.domain)} /> : null}
+                      {d.status === 'allowed' ? (
+                        <PixButton label="Undo" a11y={`Refuse ${d.allowedBy ?? d.domain} again`} onPress={() => void b.unallow(d.allowedBy ?? d.domain)} />
                       ) : null}
                       {d.status === 'needs' && b.available ? (
                         <PixButton label="Block" a11y={`Block ${d.domain}`} danger onPress={() => confirmBlock(d.domain, company, () => void b.block(d.domain))} />
@@ -68,6 +75,7 @@ export function CompanyCard({ company, category, inLive, onClose }: Props) {
                 </View>
               ) : null}
               {b.error ? <Text style={f(12, PIX.red)}>{b.error}</Text> : null}
+              {domains.some((d) => d.status === 'shield' || d.status === 'allowed') ? <Text style={f(12, PIX.muted)}>{SHIELD_NOTE}</Text> : null}
               {domains.some((d) => d.status === 'yours') ? <Text style={f(12, PIX.muted)}>{BLOCK_NOTE}</Text> : null}
 
               <View style={styles.buttons}>

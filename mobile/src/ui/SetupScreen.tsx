@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { captureNotice, checkMyceliumProfile, fetchContacts, INSTALL_STEPS, isMyceliumConfig, MYCELIUM_SERVER, myceliumInstallUrl, type ProfileCheck } from '../capture';
 import { addDevice, adoptRecoveryKey, type Device, deviceConfig, ensureThisDevice, listDevices, onDevicesChanged, removeDevice, resetThisDevice, shareDeviceProfile, THIS_PHONE } from '../capture/devices';
 import { useTheme } from '../theme';
 import { softTokens } from '../theme/soft';
 import type { CaptureConfig } from '../types';
+import { SHIELD_NOTE, useBlocking } from './blocking';
 import { usePrefs } from './prefs';
 import { Card } from './soft/Card';
 import { ListCard, ListRow, Pill, SoftButton } from './soft/parts';
@@ -302,6 +303,7 @@ function ThisPhone() {
             <SoftButton label="Open Live" primary onPress={() => router.replace('/live')} />
           )}
           {inUse !== 'checking' && <TextLink label="Check again" onPress={() => cfg && void checkInUse(cfg)} />}
+          <ShieldRow shared={!!me!.fromWebsite} />
         </>
       ) : viewingOther ? (
         <>
@@ -351,6 +353,31 @@ function ThisPhone() {
         </View>
       )}
     </Card>
+  );
+}
+
+/** Block known trackers for the ID shown (shared with the website when it uses the website's key). */
+function ShieldRow({ shared }: { shared: boolean }) {
+  const c = useTheme().colors;
+  const b = useBlocking();
+  if (!b.shield) return null;
+  return (
+    <View style={[styles.shield, { borderTopColor: c.separator }]}>
+      <View style={styles.head}>
+        <Text style={[styles.label, { color: c.text, flex: 1, fontSize: 15 }]}>Block known trackers</Text>
+        <Switch
+          value={b.shield.on}
+          disabled={b.shieldBusy}
+          onValueChange={(on) => void b.setShield(on)}
+          trackColor={{ true: c.accent }}
+          accessibilityLabel="Block known trackers"
+        />
+      </View>
+      <Text style={[styles.small, { color: c.muted }]}>
+        {`${b.shield.on ? SHIELD_NOTE : 'Off: only domains on your block list are blocked.'}${shared ? ' Same setting as on the website.' : ''}`}
+      </Text>
+      {b.error ? <Text style={[styles.small, { color: c.danger }]}>{b.error}</Text> : null}
+    </View>
   );
 }
 
@@ -619,5 +646,6 @@ const styles = StyleSheet.create({
   input: { alignSelf: 'stretch', fontSize: 15, paddingHorizontal: S.m, paddingVertical: S.s, minHeight: 48, borderWidth: StyleSheet.hairlineWidth, borderRadius: S.m },
   links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: S.s, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: S.s },
   link: { minHeight: 44, justifyContent: 'center' },
+  shield: { gap: S.s, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: S.s },
   linkText: { fontSize: 15, fontWeight: '500' },
 });

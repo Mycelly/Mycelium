@@ -4,40 +4,73 @@ import type { Contact } from '../types';
 /**
  * needs   = tracker domain seen, not blocked
  * blocked = the DNS service already blocked its latest lookup (e.g. a NextDNS blocklist). Only with `dnsBlocks`:
- *           on the Mycelium server a blocked lookup only comes from your own list, so after Undo it must show Block again.
- * yours   = on your own block list (added from this app)
- * pending = a block or undo is being sent
+ *           on the Mycelium server a blocked lookup only comes from your own list or Shield.
+ * yours   = on your own block list (`blockedBy` = the list entry, may be a parent domain)
+ * shield  = refused by Block known trackers (Mycelium server); Allow lets it through
+ * allowed = Shield is on, but your Allow exception (`allowedBy`) lets it through
+ * pending = a change is being sent
  */
-export type DomainStatus = 'needs' | 'blocked' | 'yours' | 'pending';
+export type DomainStatus = 'needs' | 'blocked' | 'yours' | 'shield' | 'allowed' | 'pending';
 
-export interface BlockDomain { domain: string; company: string; category: string; hits: number; lastSeen: string; status: DomainStatus }
+export interface BlockDomain {
+  domain: string;
+  company: string;
+  category: string;
+  hits: number;
+  lastSeen: string;
+  status: DomainStatus;
+  blockedBy: string | null;
+  allowedBy: string | null;
+  /** Lookups the server refused after the last one it let through: the proof a block works (0 = waiting). */
+  refused: number;
+}
 export interface BlockCompany { company: string; category: string; needs: number; domains: number; needsHits: number }
 export interface BlockingView { domains: BlockDomain[]; companies: BlockCompany[]; needsDomains: number; needsCompanies: number }
+/** Block known trackers on the Mycelium server; null where it does not exist (NextDNS, demo) or is not read yet. */
+export type ShieldState = { on: boolean; allow: ReadonlySet<string> } | null;
 
-/** True if the domain or one of its parents is on the list (a block on x.com covers a.x.com). */
-export function onList(domain: string, list: ReadonlySet<string>): boolean {
-  for (let s = domain; s; s = s.includes('.') ? s.slice(s.indexOf('.') + 1) : '') if (list.has(s)) return true;
-  return false;
+/** The entry on the list that covers the domain (itself or a parent: x.com covers a.x.com), or null. */
+export function coveredBy(domain: string, list: ReadonlySet<string>): string | null {
+  for (let s = domain; s; s = s.includes('.') ? s.slice(s.indexOf('.') + 1) : '') if (list.has(s)) return s;
+  return null;
+}
+export const onList = (domain: string, list: ReadonlySet<string>): boolean => coveredBy(domain, list) !== null;
+
+/** Refused lookups after the last allowed one (same rule as the website's "Confirmed: N lookups refused"). */
+function refusedSince(lookups: Contact[]): number {
+  let allowedAt = '';
+  for (const c of lookups) if (c.status !== 'blocked' && c.timestamp > allowedAt) allowedAt = c.timestamp;
+  return lookups.filter((c) => c.status === 'blocked' && c.timestamp > allowedAt).length;
 }
 
-export function blockingView(contacts: Contact[], yours: ReadonlySet<string>, pending: ReadonlySet<string>, dnsBlocks = true): BlockingView {
-  const byDomain = new Map<string, { c: Contact; hits: number; latest: Contact }>();
+export function blockingView(
+  contacts: Contact[],
+  yours: ReadonlySet<string>,
+  pending: ReadonlySet<string>,
+  dnsBlocks = true,
+  shield: ShieldState = null,
+): BlockingView {
+  const byDomain = new Map<string, { c: Contact; latest: Contact; lookups: Contact[] }>();
   for (const c of contacts) {
     if (!c.company || !c.category) continue;
     const d = byDomain.get(c.domain);
-    if (!d) byDomain.set(c.domain, { c, hits: 1, latest: c });
+    if (!d) byDomain.set(c.domain, { c, latest: c, lookups: [c] });
     else {
-      d.hits++;
+      d.lookups.push(c);
       if (c.timestamp > d.latest.timestamp) d.latest = c;
     }
   }
 
-  const domains: BlockDomain[] = [...byDomain.values()].map(({ c, hits, latest }) => {
-    const status: DomainStatus = pending.has(c.domain) ? 'pending'
-      : onList(c.domain, yours) ? 'yours'
+  const domains: BlockDomain[] = [...byDomain.values()].map(({ c, latest, lookups }) => {
+    const blockedBy = coveredBy(c.domain, yours);
+    const allowedBy = shield?.on ? coveredBy(c.domain, shield.allow) : null;
+    const status: DomainStatus = [c.domain, blockedBy, allowedBy].some((x) => x && pending.has(x)) ? 'pending'
+      : blockedBy ? 'yours'
+      : allowedBy ? 'allowed'
+      : shield?.on ? 'shield'
       : dnsBlocks && latest.status === 'blocked' ? 'blocked'
       : 'needs';
-    return { domain: c.domain, company: c.company!, category: c.category!, hits, lastSeen: latest.timestamp, status };
+    return { domain: c.domain, company: c.company!, category: c.category!, hits: lookups.length, lastSeen: latest.timestamp, status, blockedBy, allowedBy, refused: refusedSince(lookups) };
   });
   domains.sort((a, b) => b.hits - a.hits || a.domain.localeCompare(b.domain));
 
@@ -59,4 +92,10 @@ export function blockingView(contacts: Contact[], yours: ReadonlySet<string>, pe
     needsDomains: domains.filter((d) => d.status === 'needs').length,
     needsCompanies: list.filter((c) => c.needs > 0).length,
   };
+}
+
+/** Proof line for a blocked domain, or null. Only lookups the server answered as blocked count. */
+export function proofText(d: BlockDomain): string | null {
+  if (d.status !== 'yours' && d.status !== 'shield') return null;
+  return d.refused > 0 ? `Confirmed: ${d.refused} ${d.refused === 1 ? 'lookup' : 'lookups'} refused` : 'Waiting for next lookup';
 }
