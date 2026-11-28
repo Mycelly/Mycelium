@@ -21,7 +21,8 @@ Priorities: 1) runs on our iPhone, 2) works on other iPhones, 3) professional UI
 ## UI rule
 Designs, same data and screens, chosen in Settings. Bottom tab bar: Home, Live, Apps, Settings.
 - Soft (default): calm and premium. Off-white background (true dark in dark mode), large rounded cards with soft
-  shadows, one dark hero card per screen (key number + thin line chart, real data only), round icon buttons, pills
+  shadows, one hero card per screen (white in light mode, dark in dark mode;
+  key number + thin line chart, real data only), round icon buttons, pills
   (red = needs blocking, green = blocked). Floating iOS-style tab bar with text labels (Liquid Glass on iOS 26). One accent colour.
   Dot-matrix texture only as a subtle accent.
 - Pixel: pixel-art skin with the Android demo's assets (mobile/assets/pixel, from docs/design/pixel_assets.py).

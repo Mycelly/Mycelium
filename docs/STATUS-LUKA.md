@@ -154,7 +154,7 @@
   surface + hairline otherwise), 22 pt symbol over 10 pt label, accent when chosen. CLAUDE.md UI rule updated.
 
 - S4 Soft hero card: white with dark text, soft shadow and accent bars (current hour = full accent, others accent
-  32%) in light mode; dark card only in dark mode (`heroCard` tokens in theme/soft.ts). Buttons keep the dark ink.
+  32%) in light mode; dark card only in dark mode (`heroCard` tokens in theme/soft.ts). Buttons keep the dark ink. CLAUDE.md updated.
 
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
