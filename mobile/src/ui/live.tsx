@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
-import { fetchContacts, summarize } from '../capture';
+import { type CaptureSource, captureSource, fetchContacts, summarize } from '../capture';
 import { mockContacts, mockSummary } from '../mocks';
 import type { DataState } from './data';
 import { usePrefs } from './prefs';
@@ -15,9 +15,16 @@ export function useData(): Data {
   return d;
 }
 
-const message = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Something went wrong reading NextDNS.');
+const message = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Something went wrong reading your lookups.');
 
-/** One source for every design. Demo = mocks. Live = NextDNS, last 24 hours, no app names. */
+/** Where lookups come from: 'demo', 'mycelium', 'nextdns', or null before live capture is set up. */
+export function useSource(): CaptureSource | null {
+  const { demo, config } = usePrefs();
+  if (demo) return 'demo';
+  return config ? captureSource(config) : null;
+}
+
+/** One source for every design. Demo = mocks. Live = Mycelium server or NextDNS, last 24 hours, no app names. */
 export function DataProvider({ children }: { children: ReactNode }) {
   const { demo, config } = usePrefs();
   const [state, setState] = useState<DataState>({ kind: 'loading' });

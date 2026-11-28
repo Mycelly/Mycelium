@@ -1,3 +1,4 @@
+import { type CaptureSource, captureNotice, sourceName } from '../capture';
 import type { CompanySummary, Contact, Summary } from '../types';
 
 /** `error` on ready = a refresh failed; the older data is still shown. */
@@ -53,5 +54,13 @@ export function shortAgo(iso: string, now = Date.now()): string {
   return h < 24 ? `${h}h` : `${Math.round(h / 24)}d`;
 }
 
-export const NEXTDNS_NOTICE =
-  'Your domain lookups go through NextDNS so we can show them here. NextDNS receives every domain your phone looks up. It does not tell us which app made each lookup.';
+/** Who receives the lookups for this source; a general line before live capture is set up. */
+export function noticeFor(src: CaptureSource | null): string {
+  return src ? captureNotice(src) : 'Live capture sends your domain lookups to the Mycelium server or to NextDNS. Nothing is sent until you set one up.';
+}
+
+/** "the Mycelium server" -> "The Mycelium server" */
+export const sourceTitle = (src: CaptureSource) => {
+  const n = sourceName(src);
+  return n[0].toUpperCase() + n.slice(1);
+};

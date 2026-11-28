@@ -8,7 +8,7 @@ import { usePrefs } from './prefs';
 
 const EVERY_MS = 5_000;
 const MAX_DELAY_MS = 60_000;
-// NextDNS can log an entry a little late; ask again for the last 30 s and drop what we already have.
+// The log can get an entry a little late; ask again for the last 30 s and drop what we already have.
 const OVERLAP_MS = 30_000;
 const MAX_ROWS = 200;
 
@@ -28,9 +28,9 @@ export interface Feed {
 const IDLE: Feed = { running: false, demo: false, startedAt: null, rows: [], total: 0, trackers: 0, companies: 0, checkedAt: null };
 
 const key = (c: Contact) => `${c.timestamp}|${c.domain}|${c.status}`;
-const message = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Something went wrong reading NextDNS.');
+const message = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Something went wrong reading your lookups.');
 
-/** Polls NextDNS every 5 s for lookups newer than the last one. Catches up when the app returns, backs off on errors. */
+/** Polls the live source (Mycelium server or NextDNS) every 5 s for lookups newer than the last one. Catches up when the app returns, backs off on errors. */
 export function useLiveFeed() {
   const { demo, config } = usePrefs();
   const [feed, setFeed] = useState<Feed>(IDLE);

@@ -4,12 +4,14 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { dotColor, useTheme } from '../../theme';
 import type { Summary } from '../../types';
 import { DemoBadge, LiveHeader, Refresh } from '../common';
-import { categoryLabel, NEXTDNS_NOTICE } from '../data';
+import { categoryLabel, noticeFor } from '../data';
+import { useSource } from '../live';
 import { Group, Note, Row, SectionHeader } from './list';
 
 export function NativeOverview({ summary, demo, error }: { summary: Summary; demo: boolean; error?: string }) {
   const t = useTheme();
   const c = t.colors;
+  const src = useSource();
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: c.bg }} contentContainerStyle={styles.content} refreshControl={<Refresh />}>
       {demo ? <View style={styles.badge}><DemoBadge /></View> : <LiveHeader updatedAt={summary.updatedAt} error={error} />}
@@ -46,7 +48,7 @@ export function NativeOverview({ summary, demo, error }: { summary: Summary; dem
           ))}
         </Group>
       )}
-      <Note>{NEXTDNS_NOTICE}</Note>
+      <Note>{noticeFor(src)}</Note>
 
       <SectionHeader>Live</SectionHeader>
       <Group>

@@ -4,7 +4,8 @@ import { ScrollView, View } from 'react-native';
 import { useTheme } from '../../theme';
 import type { Contact, Summary } from '../../types';
 import { DemoBadge, LiveHeader, Refresh } from '../common';
-import { byCategory, NEXTDNS_NOTICE, shortAgo } from '../data';
+import { byCategory, noticeFor, shortAgo, sourceTitle } from '../data';
+import { useSource } from '../live';
 import { CNote, consoleStyles, Lbl, Log, LogRow, Pill, Segments, Tiles } from './parts';
 
 const RECENT = 30;
@@ -16,11 +17,12 @@ export function ConsoleOverview({ summary, contacts, demo, error }: Props) {
   const t = useTheme();
   const c = t.colors;
   const cats = byCategory(contacts);
+  const src = useSource();
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: c.bg }} contentContainerStyle={consoleStyles.content} refreshControl={<Refresh />}>
       <View style={consoleStyles.top}>
-        {demo ? <DemoBadge /> : <Pill color={c.accent} border={c.separator}>LIVE · NEXTDNS · 24H</Pill>}
+        {demo ? <DemoBadge /> : <Pill color={c.accent} border={c.separator}>{`LIVE · ${src === 'mycelium' ? 'MYCELIUM' : 'NEXTDNS'} · 24H`}</Pill>}
       </View>
       {!demo && <LiveHeader updatedAt={summary.updatedAt} error={error} />}
 
@@ -72,7 +74,7 @@ export function ConsoleOverview({ summary, contacts, demo, error }: Props) {
         <LogRow ts=">" text="import app_privacy_report" right="iPhone ›" onPress={() => router.push('/report')} />
       </Log>
 
-      <CNote>{`Source: NextDNS logs. ${NEXTDNS_NOTICE}`}</CNote>
+      <CNote>{src && src !== 'demo' ? `Source: ${sourceTitle(src)} logs. ${noticeFor(src)}` : noticeFor(src)}</CNote>
     </ScrollView>
   );
 }

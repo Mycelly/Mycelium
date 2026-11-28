@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { sourceName } from '../capture';
 import { DEMO_LABEL } from '../mocks';
 import { useTheme } from '../theme';
-import { type DataState, NEXTDNS_NOTICE, timeAgo } from './data';
-import { useData } from './live';
+import { type DataState, noticeFor, sourceTitle, timeAgo } from './data';
+import { useData, useSource } from './live';
 
 export function DemoBadge() {
   const t = useTheme();
@@ -38,33 +39,35 @@ export function Refresh() {
   return <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={t.colors.muted} colors={[t.colors.accent]} />;
 }
 
-const copy = {
+const copy = (source: string) => ({
   'needs-setup': {
-    title: 'Connect NextDNS',
-    body: 'Demo mode is off. Add your NextDNS profile ID and API key in Settings to see your own lookups, or turn demo mode back on.',
+    title: 'Set up live capture',
+    body: 'Demo mode is off. Set up live capture (the Mycelium server or NextDNS) to see your own lookups, or turn demo mode back on in Settings.',
   },
   empty: {
     title: 'No lookups yet',
-    body: 'NextDNS has no lookups from the last 24 hours. Check that the NextDNS profile is installed and turned on (iPhone) or that Private DNS is set (Android), use the phone for a minute, then pull down to refresh.',
+    body: `${source} has no lookups from the last 24 hours. Check that the DNS profile is installed and turned on (iPhone) or that Private DNS is set (Android), use the phone for a minute, then pull down to refresh.`,
   },
   error: { title: 'Could not load lookups', body: '' },
-};
+});
 
 export function NotReady({ state }: { state: Exclude<DataState, { kind: 'ready' }> }) {
   const t = useTheme();
   const { refresh } = useData();
+  const src = useSource();
+  const source = src && src !== 'demo' ? sourceTitle(src) : 'Live capture';
   const scroll = { contentInsetAdjustmentBehavior: 'automatic' as const, style: { backgroundColor: t.colors.bg }, contentContainerStyle: styles.center };
 
   if (state.kind === 'loading') {
     return (
       <ScrollView {...scroll}>
         <ActivityIndicator color={t.colors.muted} />
-        <Text style={[styles.body, styles.centerText, { color: t.colors.muted }]}>Loading lookups from NextDNS…</Text>
+        <Text style={[styles.body, styles.centerText, { color: t.colors.muted }]}>{`Loading lookups from ${src && src !== 'demo' ? sourceName(src) : 'live capture'}…`}</Text>
       </ScrollView>
     );
   }
 
-  const { title, body } = copy[state.kind];
+  const { title, body } = copy(source)[state.kind];
   const live = state.kind !== 'needs-setup';
   const titleFont = t.design === 'console' ? t.fonts.mono : t.fonts.display;
   return (
@@ -77,10 +80,10 @@ export function NotReady({ state }: { state: Exclude<DataState, { kind: 'ready' 
       </Text>
       <View style={styles.btns}>
         {state.kind === 'error' && <Button label="Try again" primary onPress={() => void refresh()} />}
-        {state.kind === 'needs-setup' && <Button label="Set up NextDNS" primary onPress={() => router.push('/setup')} />}
+        {state.kind === 'needs-setup' && <Button label="Set up live capture" primary onPress={() => router.push('/setup')} />}
         <Button label="Open Settings" primary={state.kind === 'empty'} onPress={() => router.push('/settings')} />
       </View>
-      {live && <Text style={[styles.note, { color: t.colors.muted }]}>{NEXTDNS_NOTICE}</Text>}
+      {live && <Text style={[styles.note, { color: t.colors.muted }]}>{noticeFor(src)}</Text>}
     </ScrollView>
   );
 }
@@ -105,10 +108,12 @@ export function Button({ label, primary, onPress }: { label: string; primary?: b
 /** Live-only line on top of the overview: source, window, freshness, and a failed refresh. */
 export function LiveHeader({ updatedAt, error }: { updatedAt: string; error?: string }) {
   const t = useTheme();
+  const src = useSource();
+  const name = src && src !== 'demo' ? sourceTitle(src) : 'Live capture';
   return (
     <View style={styles.live}>
       <Text style={[styles.liveText, { color: t.colors.muted }]}>
-        {`Live from NextDNS · last 24 hours · updated ${timeAgo(updatedAt)}. NextDNS receives these lookups.`}
+        {`Live from ${src && src !== 'demo' ? sourceName(src) : 'live capture'} · last 24 hours · updated ${timeAgo(updatedAt)}. ${name} receives these lookups.`}
       </Text>
       {error && <Text style={[styles.liveText, { color: t.colors.text }]}>{`Refresh failed: ${error} Showing the last result.`}</Text>}
     </View>

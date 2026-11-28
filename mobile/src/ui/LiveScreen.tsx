@@ -1,10 +1,12 @@
 import { router } from 'expo-router';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 
+import { sourceName } from '../capture';
 import { categoryColors, useTheme } from '../theme';
 import type { Contact } from '../types';
 import { Button, DemoBadge } from './common';
-import { categoryLabel, NEXTDNS_NOTICE } from './data';
+import { categoryLabel, noticeFor } from './data';
+import { useSource } from './live';
 import { type Feed, useLiveFeed } from './liveFeed';
 import { usePrefs } from './prefs';
 
@@ -13,6 +15,7 @@ const clock = (ms: number | string) => new Date(ms).toLocaleTimeString([], { hou
 export function LiveScreen() {
   const t = useTheme();
   const { feed, start, stop, canRun } = useLiveFeed();
+  const src = useSource();
 
   return (
     <FlatList
@@ -24,7 +27,7 @@ export function LiveScreen() {
       renderItem={({ item }) => <LookupRow c={item} />}
       ListHeaderComponent={<Header feed={feed} canRun={canRun} start={start} stop={stop} />}
       ListEmptyComponent={feed.running ? <Waiting /> : undefined}
-      ListFooterComponent={<Text style={[styles.small, styles.footer, { color: t.colors.muted }]}>{NEXTDNS_NOTICE}</Text>}
+      ListFooterComponent={<Text style={[styles.small, styles.footer, { color: t.colors.muted }]}>{noticeFor(src)}</Text>}
     />
   );
 }
@@ -41,9 +44,9 @@ function Header({ feed, canRun, start, stop }: HeaderProps) {
   if (!canRun) {
     return (
       <View style={styles.intro}>
-        <Text style={[styles.h1, { color: c.text, fontFamily: t.fonts.display ?? mono }]}>{isConsole ? '> connect nextdns' : 'Connect NextDNS first'}</Text>
-        <Text style={[styles.body, { color: c.muted }]}>Live view reads your NextDNS log. Set it up once, then come back here.</Text>
-        <View style={styles.btns}><Button label="Set up NextDNS" primary onPress={() => router.push('/setup')} /></View>
+        <Text style={[styles.h1, { color: c.text, fontFamily: t.fonts.display ?? mono }]}>{isConsole ? '> setup live capture' : 'Set up live capture first'}</Text>
+        <Text style={[styles.body, { color: c.muted }]}>Live view reads your lookups from the Mycelium server or NextDNS. Set one up once, then come back here.</Text>
+        <View style={styles.btns}><Button label="Set up live capture" primary onPress={() => router.push('/setup')} /></View>
       </View>
     );
   }
@@ -107,6 +110,8 @@ function Status({ feed }: { feed: Feed }) {
   const t = useTheme();
   const c = t.colors;
   const font = t.design === 'console' ? t.fonts.mono : undefined;
+  const src = useSource();
+  const checks = src === 'demo' ? 'Plays demo lookups' : src ? `Checks ${sourceName(src)}` : 'Checks';
   let text: string;
   let color = c.muted;
   if (feed.error) {
@@ -115,7 +120,7 @@ function Status({ feed }: { feed: Feed }) {
   } else if (feed.running) {
     text = feed.checkedAt ? `Watching. Checks every 5 seconds · last check ${clock(feed.checkedAt)}.` : 'Starting…';
   } else {
-    text = feed.startedAt ? 'Stopped.' : 'Checks NextDNS every 5 seconds while this screen is open.';
+    text = feed.startedAt ? 'Stopped.' : `${checks} every 5 seconds while this screen is open.`;
   }
   return <Text style={[styles.small, styles.status, { color, fontFamily: font }]}>{text}</Text>;
 }

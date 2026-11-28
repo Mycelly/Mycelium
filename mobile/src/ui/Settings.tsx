@@ -2,8 +2,9 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
+import { captureSource, isMyceliumConfig } from '../capture';
 import { DESIGNS, type DesignId, useTheme } from '../theme';
-import { NEXTDNS_NOTICE } from './data';
+import { noticeFor } from './data';
 import { Group, Note, Row, SectionHeader } from './native/list';
 import { usePrefs } from './prefs';
 
@@ -13,16 +14,21 @@ export function SettingsScreen() {
   const t = useTheme();
   const c = t.colors;
   const prefs = usePrefs();
-  const [profileId, setProfileId] = useState(prefs.config?.profileId ?? '');
+  const saved = prefs.config ? captureSource(prefs.config) : null;
+  const [profileId, setProfileId] = useState(saved === 'nextdns' ? prefs.config!.profileId : '');
   const [apiKey, setApiKey] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const canSave = profileId.trim().length > 0 && (apiKey.trim().length > 0 || !!prefs.config);
+  // Reuse the saved key only for NextDNS -> NextDNS. Never send the Mycelium secret to NextDNS as an API key.
+  const canReuseKey = saved === 'nextdns' && !isMyceliumConfig({ profileId, apiKey: '' });
+  const key = apiKey.trim() || (canReuseKey ? prefs.config!.apiKey : '');
+  const canSave = profileId.trim().length > 0 && key.length > 0;
 
   async function save() {
+    if (!canSave) return;
     setBusy(true);
     try {
-      await prefs.saveConfig({ profileId: profileId.trim(), apiKey: apiKey.trim() || prefs.config!.apiKey });
+      await prefs.saveConfig({ profileId: profileId.trim(), apiKey: key });
       setApiKey('');
     } catch {
       Alert.alert('Could not save', 'The secure store on this phone refused the value. Try again.');
@@ -32,7 +38,10 @@ export function SettingsScreen() {
   }
 
   function remove() {
-    Alert.alert('Remove NextDNS details?', 'The profile ID and API key are deleted from this phone.', [
+    const body = saved === 'mycelium'
+      ? 'The Mycelium server ID and secret are deleted from this phone. The DNS profile stays installed until you remove it in iPhone Settings.'
+      : 'The NextDNS profile ID and API key are deleted from this phone.';
+    Alert.alert('Remove live capture details?', body, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Remove', style: 'destructive', onPress: () => { void prefs.clearConfig(); setProfileId(''); setApiKey(''); } },
     ]);
@@ -62,20 +71,31 @@ export function SettingsScreen() {
             }
           />
         </Group>
-        <Note>Demo mode shows made-up example data. It is labelled on every screen. Turn it off to use your own NextDNS logs.</Note>
+        <Note>Demo mode shows made-up example data. It is labelled on every screen. Turn it off to see your own lookups from live capture.</Note>
 
         <SectionHeader>App Privacy Report</SectionHeader>
         <Group>
           <Row title="Import report" subtitle="Per-app trackers from an iPhone .ndjson file" chevron onPress={() => router.push('/report')} />
         </Group>
 
+        <SectionHeader>Live capture</SectionHeader>
+        <Group>
+          <Row title="Guided setup" subtitle="Mycelium server or NextDNS, step by step" chevron onPress={() => router.push('/setup')} />
+        </Group>
+        {saved === 'mycelium' && (
+          <Group>
+            <Row title="Mycelium server" subtitle={`In use · ID ${prefs.config!.profileId.trim()}`} />
+            <Pressable accessibilityRole="button" onPress={remove}>
+              <Text style={[styles.action, { color: c.danger }]}>Remove live capture details</Text>
+            </Pressable>
+          </Group>
+        )}
+        {saved === 'mycelium' && <Note>To change it, use Guided setup. Saving NextDNS details below replaces the Mycelium server.</Note>}
+
         <SectionHeader>NextDNS</SectionHeader>
         <Group>
-          <Row title="Guided setup" subtitle="Account, profile on this phone, then ID and key" chevron onPress={() => router.push('/setup')} />
-        </Group>
-        <Group>
           <View style={styles.field}>
-            <Text style={[styles.label, { color: c.text }]}>Profile ID</Text>
+            <Text style={[styles.label, { color: c.text }]}>NextDNS profile ID</Text>
             <TextInput
               value={profileId}
               onChangeText={setProfileId}
@@ -87,11 +107,11 @@ export function SettingsScreen() {
             />
           </View>
           <View style={styles.field}>
-            <Text style={[styles.label, { color: c.text }]}>API key</Text>
+            <Text style={[styles.label, { color: c.text }]}>NextDNS API key</Text>
             <TextInput
               value={apiKey}
               onChangeText={setApiKey}
-              placeholder={prefs.config ? 'Saved. Type to replace' : 'Paste your key'}
+              placeholder={canReuseKey ? 'Saved. Type to replace' : 'Paste your key'}
               placeholderTextColor={c.faint}
               autoCapitalize="none"
               autoCorrect={false}
@@ -103,13 +123,13 @@ export function SettingsScreen() {
           <Pressable accessibilityRole="button" disabled={!canSave || busy} onPress={save}>
             <Text style={[styles.action, { color: canSave && !busy ? c.accent : c.faint }]}>{busy ? 'Saving…' : 'Save'}</Text>
           </Pressable>
-          {prefs.config ? (
+          {saved === 'nextdns' ? (
             <Pressable accessibilityRole="button" onPress={remove}>
-              <Text style={[styles.action, { color: c.danger }]}>Remove NextDNS details</Text>
+              <Text style={[styles.action, { color: c.danger }]}>Remove live capture details</Text>
             </Pressable>
           ) : null}
         </Group>
-        <Note>{`The key is stored only on this phone, in the secure store. Find both values at my.nextdns.io (Setup and Account). ${NEXTDNS_NOTICE}`}</Note>
+        <Note>{`Keys and secrets are stored only on this phone, in the secure store. NextDNS: find both values at my.nextdns.io (Setup and Account). ${noticeFor(saved)}`}</Note>
 
         <SectionHeader>Design</SectionHeader>
         <Group>

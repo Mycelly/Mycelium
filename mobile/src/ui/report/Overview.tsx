@@ -4,13 +4,15 @@ import { ScrollView, View } from 'react-native';
 import { useTheme } from '../../theme';
 import type { Contact, Summary } from '../../types';
 import { DemoBadge, LiveHeader, Refresh } from '../common';
-import { byCategory, categoryLabel, NEXTDNS_NOTICE } from '../data';
+import { byCategory, categoryLabel, noticeFor } from '../data';
+import { useSource } from '../live';
 import { Aside, Bar, Em, Figures, H3, Hero, Kicker, Line, reportStyles, Sub } from './parts';
 
 interface Props { summary: Summary; contacts: Contact[]; demo: boolean; error?: string }
 
 export function ReportOverview({ summary, contacts, demo, error }: Props) {
   const t = useTheme();
+  const src = useSource();
   const { trackerRequests: hits, totalRequests: total, companies } = summary;
   const cats = byCategory(contacts);
   const pct = total ? Math.round((hits / total) * 100) : 0;
@@ -55,7 +57,7 @@ export function ReportOverview({ summary, contacts, demo, error }: Props) {
       <H3>Per app</H3>
       <Line title="Import App Privacy Report" sub="iPhone: see which apps contact trackers" right="›" onPress={() => router.push('/report')} />
 
-      <Aside>{NEXTDNS_NOTICE}</Aside>
+      <Aside>{noticeFor(src)}</Aside>
     </ScrollView>
   );
 }

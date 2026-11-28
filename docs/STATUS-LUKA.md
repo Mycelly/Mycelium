@@ -18,8 +18,15 @@
   - Throws "This file does not look like an App Privacy Report (.ndjson)." for other files (show `e.message`).
   - Verified on a real report kept outside the repo (counts only): 332 rows -> 612 contacts, 25 apps, 6 ms.
   - Fake fixture: mobile/src/capture/fixtures/privacy-report.ndjson.
-
 - Fixed for koiafk: trackers.json sync test compares parsed JSON, so CRLF checkouts on Windows pass.
+
+- UI (since the role swap): source-aware text, no false "NextDNS" claims.
+  - `useSource()` in ui/live.tsx ('demo' | 'mycelium' | 'nextdns' | null); `noticeFor(src)`, `sourceTitle(src)` in ui/data.ts.
+    `NEXTDNS_NOTICE` removed; every notice uses `captureNotice(src)`.
+  - Settings: the saved key is reused only NextDNS -> NextDNS, so a typed NextDNS ID never gets the Mycelium secret.
+    Mycelium config shows "Mycelium server · In use · ID …" + remove; NextDNS fields start empty then.
+    Section "Live capture"; remove alert text per source.
+  - common.tsx (setup/empty/loading/live line), LiveScreen, ReportScreen, overviews A/B/C, setup title.
 
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
@@ -30,13 +37,18 @@
 - `limit` 10..1000, paginate with `meta.pagination.cursor`; `from` accepts ISO or `-1h`.
 
 ## In progress
-- Task 3: full app on the iPhone in Expo Go (koiafk's live data is in).
+- Test on the iPhone: Mycelium server and NextDNS texts, Settings key fix.
+- Open: the earlier "real report import failed" on the iPhone; cause unknown until the error text is known.
 
 ## Blocked / needs koiafk
-- Import screen: pick the .ndjson with expo-document-picker, read it with expo-file-system `File`, pass the text to
-  `importPrivacyReport`. Only this data may show apps.
+- Nothing new. Storage keys in ui/prefs.tsx stay `nextdnsProfileId` / `nextdnsApiKey` (renaming loses saved logins).
 
 ## How to test
+- Source texts: Settings > Demo mode off.
+  - Mycelium config: Overview "Live from the Mycelium server … The Mycelium server receives these lookups.",
+    the bottom notice mentions Cloudflare and 24 hours, Live says "Checks the Mycelium server every 5 seconds".
+  - NextDNS config: the same places say NextDNS. No config: "Set up live capture".
+  - Key fix: with Mycelium saved, Settings NextDNS fields are empty; typing a NextDNS ID alone keeps Save grey.
 - Root `.env`: `NEXTDNS_PROFILE_ID=...`, `NEXTDNS_API_KEY=...` (never commit).
 - `node --test tools/dns-probe/` — matcher tests, fake domains only.
 - `cd mobile; node --import ./src/capture/tests/register.mjs --test src/capture/tests/` — capture tests
