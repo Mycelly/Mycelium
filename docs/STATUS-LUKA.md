@@ -160,7 +160,7 @@
   report file, Setup buttons) -> accent fill with white text (both modes), and the tab bar in the Soft design preview
   card -> light. Everything else in light mode is already light. Unused: IconButton variant 'dark'.
 
-- Appearance setting (Soft + Pixel Settings): Same as iPhone / Light / Dark, saved in secure store (`appearance`),
+- Appearance setting (S6, Soft + Pixel Settings): System (default) / Light / Dark, saved in secure store (`appearance`),
   applied with `Appearance.setColorScheme` so switches, alerts and the status bar follow too.
 
 - iPhone fixes (Nov 28, Soft + Pixel):

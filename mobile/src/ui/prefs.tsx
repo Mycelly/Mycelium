@@ -10,7 +10,7 @@ const K = { design: 'design', demo: 'demoMode', profile: 'nextdnsProfileId', key
 /** Light / dark for the whole app (also switches, alerts and the status bar). 'system' follows the iPhone. */
 export type AppearanceChoice = 'system' | 'light' | 'dark';
 export const APPEARANCES: { id: AppearanceChoice; label: string }[] = [
-  { id: 'system', label: 'Same as iPhone' },
+  { id: 'system', label: 'System' },
   { id: 'light', label: 'Light' },
   { id: 'dark', label: 'Dark' },
 ];
