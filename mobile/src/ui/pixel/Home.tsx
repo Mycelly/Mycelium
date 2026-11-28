@@ -51,6 +51,7 @@ export function PixelHome() {
   const [stop, setStop] = useState<SheetStop>(0);
   const [section, setSection] = useState<Section>('trackers');
   const [only, setOnly] = useState<string | null>(null);
+  const [info, setInfo] = useState(false);
 
   const live = state.kind === 'ready' ? state.summary.companies : null;
   const appsRows = useMemo(() => (report.kind === 'ready' ? byApp(report.report.contacts).filter((a) => a.trackerHits > 0) : []), [report]);
@@ -89,6 +90,8 @@ export function PixelHome() {
     demo ? DEMO_LABEL
     : state.kind === 'ready' ? (state.error ? `Refresh failed: ${state.error}` : `Live from ${src && src !== 'demo' ? sourceName(src) : 'monitoring'} · last 24 hours · updated ${timeAgo(state.summary.updatedAt)}`)
     : null;
+
+  const alert = state.kind === 'ready' && !!state.error;
 
   const companies = useMemo(() => {
     const all = new Set<string>();
@@ -175,10 +178,26 @@ export function PixelHome() {
         <View style={styles.titleRow}>
           <PixTitle title="Home" />
           {state.kind === 'loading' || refreshing ? <ActivityIndicator color={c.muted} /> : null}
+          <View style={styles.flex} />
+          <Pressable
+            onPress={() => setInfo((v) => !v)}
+            accessibilityRole="button"
+            accessibilityLabel="About this data"
+            accessibilityState={{ expanded: info }}
+            hitSlop={8}
+            style={[styles.infoBtn, { borderColor: k.border, borderWidth: k.bw, backgroundColor: info ? c.text : c.bg }]}
+          >
+            <Text style={text(16, info ? c.bg : c.text)}>i</Text>
+          </Pressable>
         </View>
         <PixDeviceLine status={status[0]} tone={status[1]} />
-        {line ? <Text style={text(12, demo ? c.demoText : state.kind === 'ready' && state.error ? c.danger : c.muted)}>{line}</Text> : null}
-        <Text style={text(11, c.muted)}>{noticeFor(src)}</Text>
+        {line && (demo || alert) ? <Text style={text(12, demo ? c.demoText : c.danger)}>{line}</Text> : null}
+        {info ? (
+          <>
+            {line && !demo && !alert ? <Text style={text(12, c.muted)}>{line}</Text> : null}
+            <Text style={text(11, c.muted)}>{noticeFor(src)}</Text>
+          </>
+        ) : null}
         {state.kind === 'needs-setup' || demoMode ? <PixButton label="Start monitoring" primary onPress={() => router.push('/setup')} /> : null}
       </View>
       {notReady ? (
@@ -228,4 +247,6 @@ const styles = StyleSheet.create({
   notReady: { marginHorizontal: 16, marginTop: 12, gap: 8 },
   deviceLine: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   shrink: { flexShrink: 1 },
+  flex: { flex: 1 },
+  infoBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
 });
