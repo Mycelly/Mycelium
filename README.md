@@ -10,7 +10,9 @@ iPhone looks up and which ones belong to tracking companies (Google, Meta, …).
 2. **Download profile** > Allow > Settings > **Profile Downloaded** > Install.
 3. Back in Safari: **Show my lookups**. Use any app for a minute: "X of Y lookups went to trackers" and the companies
    appear and update every 10 s.
-4. **Stop:** Settings > General > VPN & Device Management > Mycelium DNS > Remove Profile.
+4. **Block (optional):** tap a company > **Block** on a domain, or **Block all trackers**. Applies to new
+   connections in about 30 s; if a page still loads, turn mobile data or Airplane Mode off and on.
+5. **Stop:** Settings > General > VPN & Device Management > Mycelium DNS > Remove Profile.
 
 The iPhone app (Expo Go, ask us for the QR code) does the same with one "Start monitoring" button, a Live screen,
 other devices, a per-app view from the iPhone's App Privacy Report, and a Block button for tracker domains
@@ -41,7 +43,9 @@ App / website ──secret──> /logs ─────┘ matches domains again
 - Blocking works by DNS, so it is not instant: connections an app already has open keep working, and a tracker
   hidden behind another name (CNAME) is not caught. The server re-reads your block list every 5 s and gives answers
   for tracker domains (blocked or not) a cache time of at most 10 s, so new lookups should get the blocked answer
-  within about 15 s, and an unblock takes about as long. With NextDNS, NextDNS's own timing applies.
+  within about 15 s, and an unblock takes about as long. With NextDNS, NextDNS's own timing applies. On a real
+  iPhone a page or app sometimes still loads until mobile data or Airplane Mode is turned off and on, because open
+  connections and answers the phone already has stay; the app and website say so (about 30 s, then that tip).
 - The tracker list is small (186 domains); a domain not on it counts as "not a tracker".
 - **Free plan: about 12-20 phones in daily use** (estimate: 100,000 requests/day, an iPhone makes roughly 5-8k
   lookups a day). When the daily requests run out, phones with the profile cannot look up names until 00:00 UTC;
@@ -67,8 +71,8 @@ The Android app was built before Hack Days Georgia 2026 by koiafk and LukaPh16, 
       Built the Mycelium DNS capturer that replaces the NextDNS setup on iPhone: the Cloudflare Worker and
       database server (`server/`), its deployment, the iPhone DNS profile, reading it in the app
       (`mobile/src/capture/server.ts`) and the new guided setup screen. Tested on Luka's iPhone together with Luka.
-      Built the Mycelium website (`server/public/`): create ID, install the profile, live trackers, and
-      App Privacy Report import in the browser.
+      Built the Mycelium website (`server/public/`): create ID, install the profile, live trackers, blocking
+      (per domain, Block all trackers, Unblock all), and App Privacy Report import in the browser.
     - **Luka (LukaPh16):** app screens, UI and design (`mobile/src/app`, the rest of `mobile/src/ui`,
       `mobile/src/theme`, `docs/design`).
 - Task lists: [docs/TASKS-KOIAFK.md](docs/TASKS-KOIAFK.md), [docs/TASKS-LUKA.md](docs/TASKS-LUKA.md).
@@ -111,8 +115,13 @@ Mycelium shows which domains and trackers your phone contacts. No account and no
 - Stop: remove the profile in Settings > General > VPN & Device Management.
 
 **Website (`server/public/`, served by the same Worker):** the same Mycelium server capture as above, from
-Safari without the app, including hotspot devices' lookups (see above). The secret is kept in Safari's storage on the phone and only sent to read your lookups.
-The website shows lookups and which were blocked; it does not offer blocking itself.
+Safari without the app, including hotspot devices' lookups (see above). The secret is kept in Safari's storage on
+the phone and only sent in the `Authorization` header, to read your lookups and change your block list.
+The website can block: per domain (tap a company), or **Block all trackers** (tracker domains seen in the last
+24 h that are not blocked yet, up to the 500-domain list limit; it says how many fit and which failed).
+**Unblock all** empties the list. The list is stored on the server as described above.
+**Forget on this browser** removes the block list from the server first; if that fails it says so and keeps the
+ID, because otherwise the profile would keep blocking with nobody able to change the list.
 An App Privacy Report chosen on the page is read in the browser and never uploaded.
 
 ## Build
