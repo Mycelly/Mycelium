@@ -9,7 +9,7 @@ export const CACHE_MS = 5_000;
 const RETRY_MS = 10_000;
 /** Longest a DNS answer waits for a fresh block list (the upstream fetch runs at the same time). */
 export const WAIT_MS = 250;
-/** Same, for a tracker name when this isolate has no list yet: a slow read must not let a blocked tracker through. */
+/** Same, for a tracker name: a slow read must not let a blocked tracker through. */
 export const TRACKER_WAIT_MS = 1_500;
 const CACHE_IDS = 2000;
 
@@ -99,7 +99,7 @@ export async function isBlocked(
     l = load(db, id, now);
     waitUntil(l.p);
   }
-  const wait = tracker && !cache.get(id)?.list ? TRACKER_WAIT_MS : WAIT_MS;
+  const wait = tracker ? TRACKER_WAIT_MS : WAIT_MS;
   const left = wait - (now - l.start);
   let fresh: ReadonlySet<string> | null = null;
   if (left > 0) {
