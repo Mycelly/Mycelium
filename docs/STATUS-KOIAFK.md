@@ -216,6 +216,25 @@
     Live smoke test: 21/21 passed (tracker TTLs 10, block and unblock seen after 0.1 s, install page, bad id 404).
     example.com still answered with its upstream TTL (69 s). Not yet tested on the iPhone.
 
+- Website blocking (Sat 28 Nov, task 1, not deployed). Luka's iPhone: blocking works, sometimes only after mobile
+  data off/on (open connections, saved answers).
+  - `server/public`: tap a company -> its domains with Block (confirm sheet, `<dialog>`) / green Blocked + Undo;
+    "blocked with x.com" when a parent covers it (Undo removes that entry). "Blocked" pill on blocked lookups.
+    Blocking card: "N tracker domains not blocked" + Needs blocking / Blocked pill, Block all trackers, Unblock all.
+  - Block all: fresh list first, tracker domains of the last 24 h not blocked yet, most lookups first, cut to the
+    room left of 500 (confirm says how many stay unblocked); 4 calls at a time; stops on 409 full / 401; result
+    line "Blocked X of N. K failed: <reason>. M not sent." Unblock all: whole list, confirm with count.
+  - Forget on this browser: removes every block list entry first; on any failure it keeps the ID, says how many
+    are left and that the profile keeps blocking, and offers "Forget anyway" (second confirm).
+  - Texts: about 30 s + "turn mobile data or Airplane Mode off and on"; privacy texts (site, /install page,
+    profile description) mention the block list. `lib.js`: coveredBy, trackerDomains, blockAllPlan, blocksApi,
+    runBatch, batchSummary. Secret only in the Authorization header.
+  - Tests: server 34 (+5: 24 h tracker domains, 500 limit + list full stop, partial failures, unblock all/forget,
+    error codes; secret never in URL/body), app 46 (+1 parity: website blocked status = app's blockingView on the
+    Mycelium server). tsc (Windows: only the known pixel Scene/scene error), expo export ios OK.
+  - Local preview (wrangler dev, headless Edge, fake lookups in the local D1): block one, Block all (7), Forget
+    emptied all 9 entries and showed the intro.
+
 ## In progress
 - Not verified yet: faster blocking and the install page on the iPhone (server deployed, app not republished);
   Add a device on a second Apple device or a Mac.
@@ -284,6 +303,10 @@
   Same iPhone as the app: both profiles show in Settings > General > VPN & Device Management > DNS as
   "Mycelium DNS · xxxx"; only the chosen one is active. Pick the app's one again (its 4 letters are the start of
   the ID in the app's Guided setup) to switch back; removing the website's profile also switches back.
+- Website blocking: dash > Blocking > Block all trackers > confirm (count) > "Blocked N domains…". Tap a company >
+  Block on a domain > confirm > Blocked + Undo. Open a site using it: within ~30 s new lookups show "Blocked"
+  (else mobile data off/on). Unblock all > confirm > list empty. Forget on this browser > confirm -> block list
+  removed first, then the intro. Airplane Mode + Forget -> error, ID kept, "Forget anyway" shown.
 - Local website: `cd server; npx wrangler d1 execute mycelium-dns --local --file=schema.sql; npx wrangler dev`,
   open http://127.0.0.1:8787 (PowerShell 5: use 127.0.0.1, not localhost).
 - Windows PowerShell 5.1 talking to the server: set TLS 1.2 first
