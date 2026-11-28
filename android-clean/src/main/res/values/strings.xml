@@ -2,8 +2,8 @@
 <resources>
     <string name="app_name">Mycelium</string>
     <!-- Overrides the engine's VPN notification strings (same names). -->
-    <string name="mycelium_notif_channel">Protection</string>
-    <string name="mycelium_notif_title">Mycelium protection is on</string>
+    <string name="mycelium_notif_channel">Monitoring</string>
+    <string name="mycelium_notif_title">Mycelium is monitoring</string>
     <string name="mycelium_notif_text">Watching your apps\' DNS lookups. The log stays on this phone.</string>
     <string name="mycelium_notif_pause">Stop</string>
 </resources>

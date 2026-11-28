@@ -1,46 +1,46 @@
 package app.mycelium.clean
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import android.content.Context
+import android.provider.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 
-/** Soft tokens from mobile/src/theme/soft.ts. */
+/** Dark-first Soft violet tokens. Threads glow in [thread]; red = needs blocking or blocked-and-cut. */
 data class Soft(
-    val dark: Boolean, val bg: Color, val surface: Color, val text: Color, val muted: Color, val faint: Color,
-    val separator: Color, val accent: Color, val onAccent: Color, val danger: Color, val good: Color,
-    val dangerBg: Color, val goodBg: Color, val neutralBg: Color,
+    val bg: Color, val surface: Color, val raised: Color, val text: Color, val muted: Color, val faint: Color,
+    val separator: Color, val accent: Color, val accentDeep: Color, val onAccent: Color, val thread: Color,
+    val danger: Color, val good: Color, val dangerBg: Color, val goodBg: Color, val accentBg: Color, val neutralBg: Color,
+    val reduceMotion: Boolean,
 )
 
-private val Light = Soft(
-    dark = false, bg = Color(0xFFF4F3EF), surface = Color.White, text = Color(0xFF17171A), muted = Color(0xFF6C6C72),
-    faint = Color(0xFFB8B8BD), separator = Color(0xFFECEBE6), accent = Color(0xFF5B5BD6), onAccent = Color.White,
-    danger = Color(0xFFE5484D), good = Color(0xFF2F9E5B), dangerBg = Color(0x1AE5484D), goodBg = Color(0x1A2F9E5B),
-    neutralBg = Color(0xFFEFEEE9),
+private fun dark(reduceMotion: Boolean) = Soft(
+    bg = Color(0xFF09080E), surface = Color(0xFF14121C), raised = Color(0xFF1C1A27), text = Color(0xFFF2F0F8),
+    muted = Color(0xFF9C99AE), faint = Color(0xFF4C4960), separator = Color(0xFF262335), accent = Color(0xFFB69CFF),
+    accentDeep = Color(0xFF7C5CFF), onAccent = Color(0xFF120E1F), thread = Color(0xFFC4B0FF),
+    danger = Color(0xFFFF6B7D), good = Color(0xFF4ADE9B), dangerBg = Color(0x29FF6B7D), goodBg = Color(0x244ADE9B),
+    accentBg = Color(0x29B69CFF), neutralBg = Color(0xFF242130), reduceMotion = reduceMotion,
 )
 
-private val Dark = Soft(
-    dark = true, bg = Color(0xFF0B0B0D), surface = Color(0xFF18181B), text = Color(0xFFF2F2F4), muted = Color(0xFF9B9BA1),
-    faint = Color(0xFF4B4B51), separator = Color(0xFF26262A), accent = Color(0xFF8B8AFC), onAccent = Color(0xFF0B0B0D),
-    danger = Color(0xFFFF6B6F), good = Color(0xFF3DD68C), dangerBg = Color(0x29FF6B6F), goodBg = Color(0x293DD68C),
-    neutralBg = Color(0xFF26262B),
-)
+val LocalSoft = staticCompositionLocalOf { dark(false) }
 
-val LocalSoft = staticCompositionLocalOf { Light }
+/** Android's "Remove animations" sets the animator scale to 0. */
+fun reduceMotion(ctx: Context): Boolean =
+    Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 @Composable
 fun SoftTheme(content: @Composable () -> Unit) {
-    val s = if (isSystemInDarkTheme()) Dark else Light
-    val scheme = if (s.dark) {
-        darkColorScheme(primary = s.accent, onPrimary = s.onAccent, background = s.bg, surface = s.surface,
-            onBackground = s.text, onSurface = s.text, error = s.danger)
-    } else {
-        lightColorScheme(primary = s.accent, onPrimary = s.onAccent, background = s.bg, surface = s.surface,
-            onBackground = s.text, onSurface = s.text, error = s.danger)
-    }
+    val ctx = LocalContext.current
+    val s = remember { dark(reduceMotion(ctx)) }
+    val scheme = darkColorScheme(
+        primary = s.accent, onPrimary = s.onAccent, background = s.bg, surface = s.surface, surfaceContainer = s.raised,
+        surfaceContainerLow = s.surface, surfaceContainerHigh = s.raised, onBackground = s.text, onSurface = s.text,
+        onSurfaceVariant = s.muted, outline = s.separator, error = s.danger,
+    )
     CompositionLocalProvider(LocalSoft provides s) { MaterialTheme(colorScheme = scheme, content = content) }
 }
