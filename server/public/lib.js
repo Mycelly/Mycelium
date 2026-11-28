@@ -136,22 +136,31 @@ export const onList = (domain, list) => coveredBy(domain, list) !== null;
 
 /**
  * Tracker domains seen at or after `sinceIso`, most lookups first:
- * [{ domain, company, category, hits, firstSeen, lastSeen, blockedBy }]. `blockedBy` = the list entry covering it, or null.
+ * [{ domain, company, category, hits, firstSeen, lastSeen, blockedBy, refused }]. `blockedBy` = the list entry
+ * covering it, or null. `refused` = lookups the server answered as blocked after the last one it let through
+ * (0 while the newest lookup was still allowed), so it proves the block from the logs.
  */
 export function trackerDomains(contacts, list, sinceIso = '') {
   const by = new Map();
   for (const c of contacts) {
     if (!c.company || c.timestamp < sinceIso) continue;
-    const d = by.get(c.domain);
-    if (!d) by.set(c.domain, { domain: c.domain, company: c.company, category: c.category, hits: c.hits, firstSeen: c.timestamp, lastSeen: c.timestamp });
-    else {
-      d.hits += c.hits;
-      if (c.timestamp > d.lastSeen) d.lastSeen = c.timestamp;
-      if (c.timestamp < d.firstSeen) d.firstSeen = c.timestamp;
+    let d = by.get(c.domain);
+    if (!d) {
+      d = { domain: c.domain, company: c.company, category: c.category, hits: 0, firstSeen: c.timestamp, lastSeen: c.timestamp, allowedAt: '', refusals: [] };
+      by.set(c.domain, d);
     }
+    d.hits += c.hits;
+    if (c.timestamp > d.lastSeen) d.lastSeen = c.timestamp;
+    if (c.timestamp < d.firstSeen) d.firstSeen = c.timestamp;
+    if (c.blocked) d.refusals.push(c);
+    else if (c.timestamp > d.allowedAt) d.allowedAt = c.timestamp;
   }
   return [...by.values()]
-    .map((d) => ({ ...d, blockedBy: coveredBy(d.domain, list) }))
+    .map(({ allowedAt, refusals, ...d }) => ({
+      ...d,
+      blockedBy: coveredBy(d.domain, list),
+      refused: refusals.reduce((n, c) => (c.timestamp > allowedAt ? n + c.hits : n), 0),
+    }))
     .sort((a, b) => b.hits - a.hits || a.domain.localeCompare(b.domain));
 }
 
@@ -194,18 +203,69 @@ export function parseRecoveryKey(text) {
   return SECRET_RE.test(key) ? key : null;
 }
 
-/** True once the server has any lookup for this key's ID in the last 24 h. The key goes only in the header. */
-export async function hasLookups(secret, fetchImpl = (...a) => fetch(...a)) {
-  let res;
+// ---- Requests: every one has a time limit, so a stalled request never holds buttons or polling ----
+
+/** Longest any request to the server may take, body included. */
+export const REQUEST_MS = 8_000;
+const defaultFetch = (...a) => fetch(...a);
+const requestError = (code, message) => Object.assign(new Error(message), { code });
+/** The only place the recovery key goes: the Authorization header. */
+export const authHeader = (secret) => ({ Authorization: `Bearer ${secret}` });
+
+/**
+ * fetch + JSON body (or {}), within `ms` even if `fetchImpl` ignores the abort signal.
+ * Errors: code 'network' or 'timeout', plain message. HTTP errors are returned, not thrown.
+ */
+export async function requestJson(url, init = {}, fetchImpl = defaultFetch, ms = REQUEST_MS) {
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      ctrl?.abort();
+      reject(requestError('timeout', `The Mycelium server did not answer within ${Math.round(ms / 1000)} seconds.`));
+    }, ms);
+  });
+  const work = (async () => {
+    let res;
+    try {
+      res = await fetchImpl(url, { ...init, cache: 'no-store', signal: ctrl?.signal });
+    } catch {
+      throw requestError('network', 'Could not reach the Mycelium server.');
+    }
+    const body = await res.json().catch(() => ({}));
+    return { res, body };
+  })();
+  work.catch(() => undefined);
   try {
-    res = await fetchImpl('/logs?since=-24h&limit=1', { headers: { Authorization: `Bearer ${secret}` }, cache: 'no-store' });
-  } catch {
-    throw new Error('Could not reach the Mycelium server.');
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+/** True once the server has any lookup for this key's ID in the last 24 h. The key goes only in the header. */
+export async function hasLookups(secret, fetchImpl = defaultFetch, ms = REQUEST_MS) {
+  const { res, body } = await requestJson('/logs?since=-24h&limit=1', { headers: authHeader(secret) }, fetchImpl, ms);
   if (res.status === 401) throw new Error('The server did not accept this recovery key.');
   if (!res.ok) throw new Error(res.status === 503 ? 'The server cannot read its storage right now.' : `Server error ${res.status}.`);
-  const body = await res.json().catch(() => ({}));
   return Array.isArray(body.data) && body.data.length > 0;
+}
+
+/** All log rows since `since` (ISO or -24h), up to `maxPages` pages of 1000. Each page has the time limit. */
+export async function readLogs(secret, since, fetchImpl = defaultFetch, { maxPages = 20, ms = REQUEST_MS } = {}) {
+  const rows = [];
+  let cursor = null;
+  for (let page = 0; page < maxPages; page++) {
+    const q = new URLSearchParams({ since, limit: '1000' });
+    if (cursor) q.set('cursor', cursor);
+    const { res, body } = await requestJson(`/logs?${q}`, { headers: authHeader(secret) }, fetchImpl, ms);
+    if (res.status === 401) throw requestError('unauthorized', 'The server did not accept the saved recovery key. Use Forget, then start again.');
+    if (!res.ok) throw requestError('server', res.status === 503 ? 'The server cannot read its storage right now.' : `Server error ${res.status}.`);
+    rows.push(...(Array.isArray(body.data) ? body.data : []));
+    cursor = body.meta?.cursor;
+    if (!cursor) break;
+  }
+  return rows;
 }
 
 /** "Block all trackers": domains not blocked yet, most lookups first, cut to the room left on the list. */
@@ -215,20 +275,17 @@ export function blockAllPlan(domains, listSize, max = BLOCK_MAX) {
   return { want: want.length, send: want.slice(0, room), left: Math.max(0, want.length - room) };
 }
 
-const blockError = (code, message) => Object.assign(new Error(message), { code });
+const blockError = requestError;
 
-/** /blocks calls. The secret goes only in the Authorization header. Errors: plain `message` + `code`. */
-export function blocksApi(secret, fetchImpl = (...a) => fetch(...a)) {
+/**
+ * /blocks calls. The secret goes only in the Authorization header. Errors: plain `message` + `code`
+ * ('network', 'timeout', 'unauthorized', 'full', 'own', 'bad', 'storage', 'server').
+ */
+export function blocksApi(secret, fetchImpl = defaultFetch, ms = REQUEST_MS) {
   async function call(method, path, body) {
-    let res;
-    try {
-      const headers = { Authorization: `Bearer ${secret}` };
-      if (body !== undefined) headers['content-type'] = 'application/json';
-      res = await fetchImpl(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store' });
-    } catch {
-      throw blockError('network', 'Could not reach the Mycelium server.');
-    }
-    const out = await res.json().catch(() => ({}));
+    const headers = authHeader(secret);
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    const { res, body: out } = await requestJson(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }, fetchImpl, ms);
     if (res.ok) return out;
     if (res.status === 401) throw blockError('unauthorized', 'The server did not accept the saved recovery key.');
     if (out.error === 'list full') throw blockError('full', `Your block list is full (${out.limit ?? BLOCK_MAX} domains). Unblock some first.`);
@@ -244,24 +301,32 @@ export function blocksApi(secret, fetchImpl = (...a) => fetch(...a)) {
   };
 }
 
+/** Network or time-limit errors in a row after which a batch stops sending (the server is not reachable). */
+export const BATCH_GIVE_UP = 3;
+
 /**
- * Calls `fn` for each item, `concurrency` at a time. After a 'full' or 'unauthorized' error no new call starts.
- * { done: items, failed: [{ item, error }], notSent: items }.
+ * Calls `fn` for each item, `concurrency` at a time. No new call starts after a 'full' or 'unauthorized' error,
+ * or after BATCH_GIVE_UP 'network'/'timeout' errors in a row. { done: items, failed: [{ item, error }], notSent: items }.
  */
 export async function runBatch(items, fn, { concurrency = 4, onProgress } = {}) {
   const done = [];
   const failed = [];
   let next = 0;
   let stop = false;
+  let offline = 0;
   async function worker() {
     while (!stop && next < items.length) {
       const item = items[next++];
       try {
         await fn(item);
         done.push(item);
+        offline = 0;
       } catch (error) {
         failed.push({ item, error });
         if (error?.code === 'full' || error?.code === 'unauthorized') stop = true;
+        if (error?.code === 'network' || error?.code === 'timeout') {
+          if (++offline >= BATCH_GIVE_UP) stop = true;
+        } else offline = 0;
       }
       onProgress?.(done.length + failed.length, items.length);
     }

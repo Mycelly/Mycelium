@@ -9,6 +9,8 @@ export const CACHE_MS = 5_000;
 const RETRY_MS = 10_000;
 /** Longest a DNS answer waits for a fresh block list (the upstream fetch runs at the same time). */
 export const WAIT_MS = 250;
+/** Same, for a tracker name when this isolate has no list yet: a slow read must not let a blocked tracker through. */
+export const TRACKER_WAIT_MS = 1_500;
 const CACHE_IDS = 2000;
 
 const LABEL = '[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?';
@@ -65,8 +67,17 @@ function load(db: D1, id: string, now: number): Loading {
   return l;
 }
 
-/** Never throws, never waits more than WAIT_MS. Read failed or too slow: the last good list, else false. */
-export async function isBlocked(db: D1, id: string, name: string, waitUntil: (p: Promise<unknown>) => void): Promise<boolean> {
+/**
+ * Never throws. Waits at most WAIT_MS, or TRACKER_WAIT_MS for a tracker name with no list cached yet.
+ * Read failed or too slow: the last good list, else false.
+ */
+export async function isBlocked(
+  db: D1,
+  id: string,
+  name: string,
+  waitUntil: (p: Promise<unknown>) => void,
+  tracker = false,
+): Promise<boolean> {
   const now = Date.now();
   const hit = cache.get(id);
   if (hit && now < hit.until) return hit.list ? matches(hit.list, name) : false;
@@ -75,7 +86,8 @@ export async function isBlocked(db: D1, id: string, name: string, waitUntil: (p:
     l = load(db, id, now);
     waitUntil(l.p);
   }
-  const left = WAIT_MS - (now - l.start);
+  const wait = tracker && !cache.get(id)?.list ? TRACKER_WAIT_MS : WAIT_MS;
+  const left = wait - (now - l.start);
   let fresh: ReadonlySet<string> | null = null;
   if (left > 0) {
     let timer: ReturnType<typeof setTimeout> | undefined;

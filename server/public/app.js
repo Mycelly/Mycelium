@@ -2,7 +2,8 @@
 // in the Authorization header, never in a URL. Home Screen apps on iOS have their own storage: the key is pasted there.
 import {
   appsWithTrackers, batchSummary, BLOCK_MAX, blockAllPlan, blocksApi, companyCards, deriveId, hasLookups, hourlySeries,
-  mergeLogs, parsePrivacyReport, parseRecoveryKey, parseTrackers, runBatch, SECRET_RE, summarize, trackerDomains,
+  mergeLogs, parsePrivacyReport, parseRecoveryKey, parseTrackers, readLogs, requestJson, runBatch, SECRET_RE, summarize,
+  trackerDomains,
 } from './lib.js';
 
 const KEY = { secret: 'mycelium.secret', id: 'mycelium.id', stage: 'mycelium.stage' };
@@ -52,8 +53,10 @@ function setStatus(kind, text) {
 
 let trackers = null;
 async function loadTrackers() {
-  if (!trackers) trackers = parseTrackers(await (await fetch('/trackers.json')).json());
-  return trackers;
+  if (trackers) return trackers;
+  const { res, body } = await requestJson('/trackers.json');
+  if (!res.ok || !body || typeof body !== 'object') throw new Error('Could not load the tracker list.');
+  return (trackers = parseTrackers(body));
 }
 
 // ---- Confirm sheet (falls back to confirm() without <dialog>) ----
@@ -139,12 +142,12 @@ $('create').addEventListener('click', async () => {
   btn.textContent = 'Starting…';
   try {
     let res;
+    let body;
     try {
-      res = await fetch('/new', { method: 'POST' });
-    } catch {
-      throw new Error('Could not reach the Mycelium server. Check the internet connection.');
+      ({ res, body } = await requestJson('/new', { method: 'POST' }));
+    } catch (e) {
+      throw new Error(`${e.message} Check the internet connection.`);
     }
-    const body = await res.json().catch(() => ({}));
     if (!res.ok || !SECRET_RE.test(body.secret) || (await deriveId(body.secret)) !== body.id) throw new Error('The server could not create an ID. Try again.');
     await save(body.secret, body.id);
     go('install');
@@ -324,15 +327,18 @@ const blocks = {
     this.gen++;
     Object.assign(this, { api: null, secret: null, list: new Set(), ready: false, error: '', pending: new Set(), busy: false, note: null });
   },
+  loads: 0,
+  /** Reads the list. Only the newest read counts; a slow older one never overwrites it. */
   async load() {
     const g = this.gen;
+    const n = ++this.loads;
     if (!this.api) return;
     try {
       const list = await this.api.list();
-      if (g !== this.gen) return;
+      if (g !== this.gen || n !== this.loads) return;
       Object.assign(this, { list: new Set(list), ready: true, error: '' });
     } catch (e) {
-      if (g !== this.gen) return;
+      if (g !== this.gen || n !== this.loads) return;
       if (!this.ready) this.error = e.message;
     }
     draw();
@@ -343,6 +349,7 @@ const say = (where, text, error = false) => (blocks.note = { where, text, error 
 
 async function changeOne(domain, add, company) {
   const g = blocks.gen;
+  let unsure = false;
   blocks.note = null;
   blocks.pending.add(domain);
   draw();
@@ -353,10 +360,14 @@ async function changeOne(domain, add, company) {
     else blocks.list.delete(domain);
     say(company, add ? `Blocked ${domain}. ${BLOCK_NOTE}` : `Unblocked ${domain}. ${UNBLOCK_NOTE}`);
   } catch (e) {
-    if (g === blocks.gen) say(company, e.message, true);
+    if (g !== blocks.gen) return;
+    // No answer: the change may or may not have reached the server, so read the list again instead of guessing.
+    unsure = e.code === 'timeout' || e.code === 'network';
+    say(company, unsure ? `${e.message} Not sure it was applied, so your block list is read again.` : e.message, true);
   } finally {
     blocks.pending.delete(domain);
     draw();
+    if (unsure && g === blocks.gen) blocks.load();
   }
 }
 
@@ -517,7 +528,7 @@ const span = (first, last) => (clock(first) === clock(last) ? `At ${clock(last)}
 function drawCompanies(cards) {
   const b = blocks;
   const sig = JSON.stringify([b.ready, b.busy, [...b.pending], b.note, new Date().toDateString(),
-    cards.map((c) => [c.company, c.hits, c.firstSeen.slice(0, 16), c.lastSeen.slice(0, 16), c.domains.map((d) => [d.domain, d.hits, d.blockedBy])])]);
+    cards.map((c) => [c.company, c.hits, c.firstSeen.slice(0, 16), c.lastSeen.slice(0, 16), c.domains.map((d) => [d.domain, d.hits, d.blockedBy, d.refused])])]);
   if (sig === companiesSig) return;
   companiesSig = sig;
   const box = $('companies');
@@ -534,7 +545,6 @@ function drawCompanies(cards) {
     top.append(name, count);
     const meta = el('div', 'c-meta');
     meta.append(el('span', 'sub', span(c.firstSeen, c.lastSeen)));
-    if (b.ready) meta.append(c.needs ? pill('bad', c.needs === c.domains.length ? 'Needs blocking' : `${c.needs} need blocking`) : pill('ok', 'Blocked'));
     const list = el('ul', 'domains');
     for (const d of c.domains.slice(0, DOMAINS_SHOWN)) list.append(domainRow(d, c.company));
     card.append(top, meta, list);
@@ -561,6 +571,8 @@ function domainRow(d, company) {
   const li = el('li', 'domain');
   const info = el('div', 'dinfo');
   info.append(el('span', 'mono', d.domain), el('span', 'sub', `${plural(d.hits, 'lookup')} · last ${clock(d.lastSeen)}${d.blockedBy && d.blockedBy !== d.domain ? ` · blocked with ${d.blockedBy}` : ''}`));
+  // Proof from the logs: only lookups the server answered as blocked count.
+  if (b.ready && d.blockedBy) info.append(el('span', d.refused ? 'proof ok' : 'proof', d.refused ? `Confirmed: ${plural(d.refused, 'lookup')} refused` : 'Waiting for next lookup'));
   li.append(info);
   if (!b.ready) return li;
   const act = el('div', 'dact');
@@ -613,28 +625,6 @@ const live = (() => {
   let seen = new Map();
   let firstSince = '-24h';
 
-  async function readLogs(since) {
-    const rows = [];
-    let cursor = null;
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const q = new URLSearchParams({ since, limit: '1000' });
-      if (cursor) q.set('cursor', cursor);
-      let res;
-      try {
-        res = await fetch(`/logs?${q}`, { headers: { Authorization: `Bearer ${secret}` }, cache: 'no-store' });
-      } catch {
-        throw new Error('Could not reach the Mycelium server.');
-      }
-      if (res.status === 401) throw new Error('The server did not accept the saved recovery key. Use Forget, then start again.');
-      if (!res.ok) throw new Error(res.status === 503 ? 'The server cannot read its storage right now.' : `Server error ${res.status}.`);
-      const body = await res.json();
-      rows.push(...(body.data ?? []));
-      cursor = body.meta?.cursor;
-      if (!cursor) break;
-    }
-    return rows;
-  }
-
   async function tick(g) {
     if (g !== gen) return;
     clearTimeout(timer);
@@ -646,7 +636,7 @@ const live = (() => {
       // Only the newest second we have and later (rows in that second are deduped). Full day only on first load.
       const since = newest ? new Date(newest).toISOString() : firstSince;
       const asked = Date.now();
-      const rows = await readLogs(since);
+      const rows = await readLogs(secret, since, undefined, { maxPages: MAX_PAGES });
       if (g !== gen) return;
       // Nothing yet: next time ask only from now on (minus a little for slow writes), not the whole day again.
       if (!rows.length && !seen.size) firstSince = new Date(asked - LATE_MS).toISOString();

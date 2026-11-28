@@ -48,8 +48,10 @@ test('site: the recovery key is never read from or put in a URL', () => {
   assert.doesNotMatch(app, /location\.(search|hash|href)|URLSearchParams\(location|history\.(push|replace)State/);
   const navs = [...app.matchAll(/location\.assign\(([^)]*)\)/g)].map((m) => m[1]);
   assert.deepEqual(navs, ['`/profile/${body.id}`']);
-  // Only the Authorization header carries it.
-  assert.equal([...app.matchAll(/Bearer \$\{secret\}/g)].length, 1);
+  // Only the Authorization header carries it, built in one place in lib.js.
+  const lib = readFileSync(pub('lib.js'), 'utf8');
+  assert.equal([...app.matchAll(/Bearer/g)].length, 0);
+  assert.equal([...lib.matchAll(/Bearer \$\{secret\}/g)].length, 1);
   const m = JSON.parse(readFileSync(pub('manifest.webmanifest'), 'utf8')) as { id: string; start_url: string; scope: string; icons: { src: string }[] };
   for (const u of [m.id, m.start_url, m.scope, ...m.icons.map((i) => i.src)]) assert.match(u, /^\/[a-z0-9.-]*$/, u);
 });
@@ -74,4 +76,17 @@ test('site: Home Screen app: manifest, own icons in the sizes they claim, standa
       assert.deepEqual(pngSize(pub(i.src.slice(1))), [w, h], i.src);
     }
   }
+});
+
+test('site: every request goes through requestJson (time limit), none calls fetch directly', () => {
+  assert.doesNotMatch(app, /\bfetch\(/);
+  const lib = readFileSync(pub('lib.js'), 'utf8');
+  assert.equal([...lib.matchAll(/\bfetch\(/g)].length, 1, 'only defaultFetch');
+  assert.equal([...lib.matchAll(/fetchImpl\(/g)].length, 1, 'only inside requestJson');
+});
+
+test('site: company cards have no status pill; blocked domains show the proof line', () => {
+  assert.doesNotMatch(app, /meta\.append\([^)]*pill\(/);
+  assert.match(app, /Waiting for next lookup/);
+  assert.match(app, /Confirmed: \$\{plural\(d\.refused, 'lookup'\)\} refused/);
 });

@@ -191,6 +191,8 @@ input[type="password"], input[type="text"] {
 .list > .item:first-child { border-top: 0; }
 .item .d { font-family: var(--mono); font-size: 0.82rem; overflow-wrap: anywhere; min-width: 0; }
 .item .d .pill { margin-left: 6px; }
+.proof { display: block; font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+.proof.ok { color: var(--good-text); font-weight: 600; }
 .item .who { color: var(--muted); font-size: 0.76rem; white-space: nowrap; }
 .item.t .d::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--danger); margin-right: 6px; vertical-align: 2px; }
 .folds { margin-top: 28px; }

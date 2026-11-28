@@ -114,7 +114,7 @@ async function dnsQuery(req: Request, env: Env, ctx: Ctx, id: string): Promise<R
   let blocked = false;
   if (wire && q && answerable && !covers(new URL(req.url).hostname, q.name)) {
     try {
-      blocked = await isBlocked(env.DB, id, q.name, (p) => ctx.waitUntil(p));
+      blocked = await isBlocked(env.DB, id, q.name, (p) => ctx.waitUntil(p), isTracker(q.name));
     } catch {
       blocked = false;
     }

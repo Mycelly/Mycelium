@@ -404,6 +404,51 @@ test('database down or slow: DNS answered normally, little added delay, block li
   assert.ok(performance.now() - t1 < 100);
 });
 
+test('slow D1 with no cached list: a blocked tracker waits up to 1500 ms and is blocked; other names wait 250 ms', async () => {
+  const db = fakeD1();
+  const slowBy = (ms: number): D1 => ({
+    prepare(q: string) {
+      const inner = db.prepare(q);
+      if (!q.startsWith('SELECT domain FROM blocks')) return inner;
+      const s = { bind: (...v: unknown[]) => (inner.bind(...v), s), run: () => inner.run(), all: async <T,>() => {
+        const r = await inner.all<T>();
+        await new Promise((ok) => setTimeout(ok, ms));
+        return r;
+      } };
+      return s as never;
+    },
+  });
+  const h = harness(db);
+  const ask = async (d: D1, id: string, name: string) => {
+    const env: Env = { DB: d, UPSTREAM: 'https://upstream.test/dns-query' };
+    const t0 = performance.now();
+    const res = await worker.fetch(new Request(`https://dns.test/dns-query/${id}?dns=${b64url(query(name))}`), env, { waitUntil() {} });
+    return { n: ancount(await bytes(res)), ms: performance.now() - t0 };
+  };
+  // Tracker, read takes 800 ms: waited for and blocked.
+  const a = await newId(h);
+  await block(h, a.secret, 'doubleclick.net');
+  const t = await ask(slowBy(800), a.id, 'ad.doubleclick.net');
+  assert.equal(t.n, 1, 'blocked answer');
+  assert.ok(t.ms >= 700 && t.ms < 1400, `tracker ${t.ms} ms`);
+  // Not a tracker, same slow read: answered after ~250 ms as before.
+  const b = await newId(h);
+  await block(h, b.secret, 'other.test');
+  const o = await ask(slowBy(800), b.id, 'x.other.test');
+  assert.deepEqual(o.n, 0);
+  assert.ok(o.ms < 600, `other ${o.ms} ms`);
+  // Tracker, read takes 3 s: gives up after ~1500 ms (DNS still answers).
+  const c = await newId(h);
+  await block(h, c.secret, 'doubleclick.net');
+  const late = await ask(slowBy(3000), c.id, 'ad.doubleclick.net');
+  assert.equal(late.n, 0);
+  assert.ok(late.ms >= 1400 && late.ms < 2000, `hung tracker ${late.ms} ms`);
+  // Once a list is cached, tracker lookups do not wait.
+  const cached = await ask(slowBy(3000), a.id, 'ad.doubleclick.net');
+  assert.equal(cached.n, 1);
+  assert.ok(cached.ms < 300, `cached ${cached.ms} ms`);
+});
+
 test('block list read once per cache window, not per lookup', async () => {
   const db = fakeD1();
   let reads = 0;
@@ -1042,4 +1087,104 @@ test('website: a pasted recovery key may have spaces or line breaks; anything el
   for (const bad of ['', null, undefined, secret.slice(1), `${secret}x`, `${secret.slice(1)}!`, `https://x.test/#${secret}`]) {
     assert.equal(web.parseRecoveryKey(bad), null, String(bad));
   }
+});
+
+// ---- Website requests: time limits (a stalled request must never hold buttons or polling) ----
+
+const hangs = (() => new Promise(() => undefined)) as unknown as typeof fetch;
+const errCode = async (p: Promise<unknown>) => {
+  try {
+    await p;
+  } catch (e) {
+    return (e as { code?: string }).code ?? (e as Error).message;
+  }
+  return 'no error';
+};
+
+test('website: a hanging request (no answer, or a body that never ends) fails with a time limit', async () => {
+  const t0 = performance.now();
+  assert.equal(await errCode(web.requestJson('/logs', {}, hangs, 50)), 'timeout');
+  assert.ok(performance.now() - t0 < 500);
+  const stuckBody = (async () => ({ ok: true, status: 200, json: () => new Promise(() => undefined) })) as unknown as typeof fetch;
+  assert.equal(await errCode(web.requestJson('/logs', {}, stuckBody, 50)), 'timeout');
+  // The abort signal is passed on, so a real fetch is cancelled too.
+  let signal: AbortSignal | undefined;
+  const watch = ((_: string, init: RequestInit) => ((signal = init.signal ?? undefined), new Promise(() => undefined))) as unknown as typeof fetch;
+  await errCode(web.requestJson('/x', {}, watch, 30));
+  assert.equal(signal?.aborted, true);
+  assert.equal(web.REQUEST_MS, 8000);
+});
+
+test('website: block, undo, unblock, logs and first-lookup checks all end on a hanging server', async () => {
+  const secret = 'k'.repeat(43);
+  const api = web.blocksApi(secret, hangs, 40);
+  assert.equal(await errCode(api.add('a.test')), 'timeout');
+  assert.equal(await errCode(api.remove('a.test')), 'timeout');
+  assert.equal(await errCode(api.list()), 'timeout');
+  assert.equal(await errCode(web.readLogs(secret, '-24h', hangs, { ms: 40 })), 'timeout');
+  await assert.rejects(web.hasLookups(secret, hangs, 40), /did not answer within/);
+  const e = await web.blocksApi(secret, hangs, 40).add('a.test').catch((x: Error) => x);
+  assert.doesNotMatch(String((e as Error).message), new RegExp(secret));
+});
+
+test('website: a batch against a dead server stops after 3 timeouts in a row and reports the rest as not sent', async () => {
+  const api = web.blocksApi('k'.repeat(43), hangs, 30);
+  const items = Array.from({ length: 50 }, (_, i) => `d${i}.test`);
+  const t0 = performance.now();
+  const r = await web.runBatch(items, api.add, { concurrency: 1 });
+  assert.ok(performance.now() - t0 < 1000);
+  assert.equal(r.done.length, 0);
+  assert.equal(r.failed.length, web.BATCH_GIVE_UP);
+  assert.equal(r.notSent.length, 50 - web.BATCH_GIVE_UP);
+  assert.equal(web.batchSummary('Blocked', r), 'Blocked 0 of 50 domains. 3 failed: The Mycelium server did not answer within 0 seconds. 47 not sent.');
+  // A success in between resets the count: only a run of misses stops it.
+  let n = 0;
+  const mixed = await web.runBatch(items.slice(0, 8), async () => {
+    if (n++ % 2) throw Object.assign(new Error('slow'), { code: 'timeout' });
+  }, { concurrency: 1 });
+  assert.equal(mixed.done.length + mixed.failed.length, 8);
+});
+
+test('website: readLogs pages through the real Worker with the key only in the header', async () => {
+  const h = harness(fakeD1());
+  const { secret, id } = await newId(h);
+  await h.call(`/dns-query/${id}?dns=${b64url(query('a.test'))}`);
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const rows = await web.readLogs(secret, '-1h', viaWorker(h, calls));
+  assert.deepEqual(rows.map((r: { domain: string }) => r.domain), ['a.test']);
+  assert.ok(calls.every((c) => !c.url.includes(secret)));
+  assert.equal(await errCode(web.readLogs('x'.repeat(10), '-1h', viaWorker(h))), 'unauthorized');
+});
+
+test('website: a blocked domain is "confirmed" only by refused lookups after the last allowed one', () => {
+  const list = new Set(['ads.test']);
+  const at = (s: number) => new Date(Date.UTC(2026, 10, 28, 12, 0, s)).toISOString();
+  const c = (domain: string, s: number, blocked = false) => ({ ...contact(domain, 'Ads Co', at(s)), ...(blocked ? { blocked: true } : {}) });
+  // Blocked just now, newest lookup still allowed: waiting.
+  let [d] = web.trackerDomains([c('x.ads.test', 1), c('x.ads.test', 2)], list);
+  assert.equal(d.refused, 0);
+  // Two refused lookups after the last allowed one.
+  [d] = web.trackerDomains([c('x.ads.test', 1), c('x.ads.test', 2, true), c('x.ads.test', 3, true)], list);
+  assert.equal(d.refused, 2);
+  // Old refusals before a later allowed lookup (unblocked, then blocked again) do not count.
+  [d] = web.trackerDomains([c('x.ads.test', 1, true), c('x.ads.test', 2), c('x.ads.test', 3)], list);
+  assert.equal(d.refused, 0);
+});
+
+test('server marks blocked lookups in /logs, so the website can confirm the block', async () => {
+  const h = harness(fakeD1());
+  const { secret, id } = await newId(h);
+  await block(h, secret, 'doubleclick.net');
+  await h.call(`/dns-query/${id}?dns=${b64url(query('ad.doubleclick.net'))}`);
+  const rows = await web.readLogs(secret, '-1h', viaWorker(h));
+  const seen = new Map();
+  web.mergeLogs(seen, rows, web.parseTrackers(JSON.parse(readFileSync(new URL('../public/trackers.json', import.meta.url), 'utf8'))));
+  const [d] = web.trackerDomains([...seen.values()], new Set(['doubleclick.net']));
+  assert.equal(d.refused, 1);
+});
+
+test('tracker list has app-analytics-services.com as Google analytics', () => {
+  const list = JSON.parse(readFileSync(new URL('../public/trackers.json', import.meta.url), 'utf8'));
+  assert.deepEqual(list['app-analytics-services.com'], { company: 'Google', category: 'analytics' });
+  assert.ok(isTracker('x.app-analytics-services.com'));
 });

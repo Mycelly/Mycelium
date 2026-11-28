@@ -264,6 +264,18 @@
     text), pasted key in a separate-storage Home Screen copy opens the same results, no console or CSP errors.
     Not tested in iOS Safari: the download after the fetch, Home Screen install, Dynamic Type.
 
+- Website + server reliability (Nov 28, not deployed):
+  - Every website request goes through `requestJson` (lib.js): 8 s limit incl. the body, abort signal passed on.
+    Block / Undo / Unblock / Forget always release their buttons. A timed-out single change says "Not sure it was
+    applied" and re-reads the block list. Batches stop after 3 timeouts/network errors in a row and report
+    done / failed / not sent. Polling resumes after a timeout; return to the page checks at once. Only the newest
+    block list read counts.
+  - Server: a tracker name with no cached block list waits up to 1500 ms for D1 (other names 250 ms), so a slow
+    read no longer lets a blocked tracker through.
+  - Blocked domains show "Waiting for next lookup", then "Confirmed: N lookups refused" (refused lookups in the logs
+    after the last allowed one). Company cards: status pill removed.
+  - Tracker list (engine, app, website): app-analytics-services.com = Google, analytics (187 entries).
+
 ## In progress
 - Not verified yet: the new website on an iPhone (Start downloads the profile in one tap? results open alone?
   Add to Home Screen + paste key), not deployed. Faster blocking and the install page on the iPhone (server deployed, app not republished);
