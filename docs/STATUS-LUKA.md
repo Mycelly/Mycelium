@@ -136,6 +136,9 @@
 - Native hidden from the design switcher (approved; CLAUDE.md UI rule + Step workflow added). Code kept; a saved
   Native choice opens Soft. Designs: Soft (default) and Pixel.
 
+- CLAUDE.md: blocking line updated (shows for Mycelium server / NextDNS, never demo); Claude now runs the pull and
+  npm install itself (no git command that reaches GitHub).
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.

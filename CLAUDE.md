@@ -2,7 +2,7 @@
 
 ## GIT RULE (read first)
 - Claude never runs git commit, git push, git merge or gh repo create, and never adds itself as author or co-author.
-- Before a task: Luka syncs (see Step workflow), then read the other person's STATUS file.
+- Before a task: Claude pulls and installs (see Step workflow), then reads the other person's STATUS file.
 - At each checkpoint: update your own STATUS file, say what changed and how to test it, then print:
   `git add <own files>`, `git commit -m "..."`, `git pull --rebase --autostash`, `git push`. Wait for "pushed".
 
@@ -28,7 +28,8 @@ Designs, same data and screens, chosen in Settings. Bottom tab bar: Home, Live, 
 - Pixel: pixel-art skin with the Android demo's assets (mobile/assets/pixel, from docs/design/pixel_assets.py).
   Home = island scene: one "This phone" island for live data, app islands only from an imported report,
   parasites = tracker companies. Live/Apps/Settings in pixel font and borders, docked pixel tab bar.
-Blocking UI ("Needs blocking", Block buttons) stays hidden until capture can block.
+Blocking UI ("Needs blocking", Block buttons) shows only for live sources that can block (Mycelium server, NextDNS);
+demo data never blocks. On the Mycelium server only the user's own list counts as blocked.
 Words: "This phone", "lookups", "tracker lookups", "companies", "monitoring".
 All designs: iPhone feel (native stack, large titles, swipe-back, safe areas, light + dark). Quiet Reanimated
 motion on the UI thread that respects Reduce Motion. Plain language. Demo data labelled. Notice of who receives
@@ -86,9 +87,9 @@ Roles swapped on Nov 28 2026 (before: koiafk did UI, Luka did capture; see READM
 
 ## Step workflow
 - Do only the step asked. grep first, read only needed files, no re-reads, short replies.
-- Start: tell me to sync (git pull --rebase --autostash; cd mobile; npm install; npx expo start -c), wait "synced".
+- Start: Claude runs `git pull --rebase --autostash` and `cd mobile; npm install`; Luka runs `npx expo start` and presses r.
 - End: changed files; tsc --noEmit + expo export ios; iPhone test list max 5 lines; STATUS updated; git commands
-  from repo root; wait "pushed". Never run git yourself.
+  from repo root; wait "pushed". Claude runs no git command except that pull (nothing that reaches GitHub).
 Designs: Soft (default) and Pixel only.
 
 ## Old Android app (app/, engine/) — facts to respect
