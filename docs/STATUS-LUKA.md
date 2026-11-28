@@ -156,6 +156,10 @@
 - S4 Soft hero card: white with dark text, soft shadow and accent bars (current hour = full accent, others accent
   32%) in light mode; dark card only in dark mode (`heroCard` tokens in theme/soft.ts). Buttons keep the dark ink. CLAUDE.md updated.
 
+- S5 Soft light-mode check: the last dark parts were the primary buttons (Start monitoring, Try again, Choose
+  report file, Setup buttons) -> accent fill with white text (both modes), and the tab bar in the Soft design preview
+  card -> light. Everything else in light mode is already light. Unused: IconButton variant 'dark'.
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.

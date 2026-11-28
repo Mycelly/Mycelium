@@ -74,7 +74,7 @@ export function IconButton({ icon, glyph, label, onPress, variant = 'surface', s
   );
 }
 
-/** Pill-shaped text button. Primary = dark (hero colour), secondary = surface. */
+/** Pill-shaped text button. Primary = accent fill (iOS style), secondary = surface. */
 export function SoftButton({ label, onPress, primary, icon }: { label: string; onPress: () => void; primary?: boolean; icon?: SFSymbol }) {
   const t = useTheme();
   const k = softTokens(t.dark);
@@ -87,15 +87,15 @@ export function SoftButton({ label, onPress, primary, icon }: { label: string; o
       onPressOut={press.onPressOut}
       style={[
         styles.btn,
-        { backgroundColor: primary ? k.hero : t.colors.surface },
+        { backgroundColor: primary ? t.colors.accent : t.colors.surface },
         !primary && k.border ? { borderWidth: StyleSheet.hairlineWidth, borderColor: k.border } : null,
         !primary ? k.shadow : null,
         press.style,
       ]}
     >
       <View style={styles.btnInner}>
-        {icon ? <SymbolView name={icon} size={17} tintColor={primary ? k.heroText : t.colors.text} weight="semibold" /> : null}
-        <Text style={[styles.btnText, { color: primary ? k.heroText : t.colors.text }]}>{label}</Text>
+        {icon ? <SymbolView name={icon} size={17} tintColor={primary ? t.colors.onAccent : t.colors.text} weight="semibold" /> : null}
+        <Text style={[styles.btnText, { color: primary ? t.colors.onAccent : t.colors.text }]}>{label}</Text>
       </View>
     </AnimatedPressable>
   );

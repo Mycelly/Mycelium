@@ -30,7 +30,7 @@ function Mini({ id, dark }: { id: DesignId; dark: boolean }) {
       </View>
       <View style={[styles.softCard, { backgroundColor: c.surface }]} />
       <View style={[styles.softCard, { backgroundColor: c.surface, height: 14 }]} />
-      <View style={[styles.softBar, { backgroundColor: k.hero }]} />
+      <View style={[styles.softBar, { backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator }]} />
     </View>
   );
 }
