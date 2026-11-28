@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from 'react';
+import { createContext, type ReactElement, type ReactNode, useContext } from 'react';
 import { type RefreshControlProps, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -7,11 +7,15 @@ import { useTheme } from '../../theme';
 /** Height of the floating tab bar (without the home-indicator inset). */
 export const TAB_BAR_HEIGHT = 64;
 
-/** Space a tab screen leaves at the bottom so the floating tab bar never covers content. */
-export function useTabBarSpace() {
-  const insets = useSafeAreaInsets();
-  return TAB_BAR_HEIGHT + Math.max(insets.bottom, 8) + 24;
-}
+/** Gap between the floating tab bar and the bottom edge / home indicator. */
+export const tabBarBottom = (safeBottom: number) => Math.max(safeBottom, 8);
+
+/**
+ * Space a tab screen leaves at the bottom so the floating tab bar never covers content: bar + its gap + 32 pt.
+ * Set by the tabs layout from the real safe area, because the tab navigator gives its screens a bottom inset of 0.
+ */
+export const TabBarSpaceContext = createContext(TAB_BAR_HEIGHT + 34 + 32);
+export const useTabBarSpace = () => useContext(TabBarSpaceContext);
 
 interface Props {
   title: string;

@@ -5,7 +5,7 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useTheme } from '../../theme';
 import { softTokens } from '../../theme/soft';
 import { Card } from './Card';
-import { CountUp, useGrow } from './motion';
+import { useGrow } from './motion';
 
 interface Props {
   label: string;
@@ -40,7 +40,9 @@ export function HeroCard({ label, value, suffix, caption, series = [], highlight
         <Text style={[styles.label, { color: k.heroMuted }]}>{label}</Text>
         {right}
       </View>
-      <CountUp value={value} suffix={suffix} style={[styles.value, { color: k.heroText }]} />
+      <Text style={[styles.value, { color: k.heroText }]} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>
+        {`${value.toLocaleString()}${suffix ?? ''}`}
+      </Text>
       {caption ? <Text style={[styles.caption, { color: k.heroMuted }]}>{caption}</Text> : null}
 
       {hasChart ? <Animated.View style={[styles.chart, { transformOrigin: 'bottom' }, chartStyle]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

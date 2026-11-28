@@ -1,11 +1,10 @@
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { type SFSymbol, SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '../../theme';
 import { softTokens } from '../../theme/soft';
-import { TAB_BAR_HEIGHT } from './Screen';
+import { TAB_BAR_HEIGHT, tabBarBottom } from './Screen';
 
 export const TABS: Record<string, { label: string; icon: SFSymbol; glyph: string }> = {
   index: { label: 'Home', icon: 'house.fill', glyph: '⌂' },
@@ -15,13 +14,12 @@ export const TABS: Record<string, { label: string; icon: SFSymbol; glyph: string
 };
 
 /** Floating dark pill tab bar: icon with a text label under it, 44 pt+ touch targets. */
-export function SoftTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
+export function SoftTabBar({ state, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const t = useTheme();
   const k = softTokens(t.dark);
-  const insets = useSafeAreaInsets();
 
   return (
-    <View pointerEvents="box-none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 8) }]}>
+    <View pointerEvents="box-none" style={[styles.wrap, { bottom: tabBarBottom(insets.bottom) }]}>
       <View style={[styles.bar, { backgroundColor: k.hero }, k.shadow, t.dark ? { borderWidth: StyleSheet.hairlineWidth, borderColor: k.heroLine } : null]}>
         {state.routes.map((route, i) => {
           const tab = TABS[route.name];

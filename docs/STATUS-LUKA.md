@@ -74,6 +74,12 @@
     `ui/nextdnsForm.ts`. Words: This phone, lookups, tracker lookups, companies, monitoring, Home.
   - Soft preview route removed. CLAUDE.md UI rule updated (approved).
 
+- iPhone fixes after the restructure:
+  - Numbers are plain Text now (CountUp removed: its animated TextInput did not update, e.g. Live tiles showed 0).
+  - Live tiles shorter; number and first label line align across tiles when one label wraps.
+  - Tab bar no longer covers content: the tab navigator gives screens a bottom inset of 0, so the tabs layout now
+    passes the real bottom space (bar + gap + 32 pt) to every Soft tab screen (`TabBarSpaceContext`).
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.

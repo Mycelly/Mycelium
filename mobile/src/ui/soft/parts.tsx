@@ -7,7 +7,7 @@ import Animated from 'react-native-reanimated';
 import { useTheme } from '../../theme';
 import { softTokens } from '../../theme/soft';
 import { Card } from './Card';
-import { AnimatedPressable, CountUp, listLayout, usePressScale } from './motion';
+import { AnimatedPressable, listLayout, usePressScale } from './motion';
 
 export type Tone = 'danger' | 'good' | 'neutral' | 'accent';
 
@@ -99,7 +99,9 @@ export function StatTile({ value, label, tone, index, suffix }: { value: number;
   const c = useTone(tone ?? 'neutral');
   return (
     <Card index={index} padded={false} style={[styles.tile, { borderRadius: k.radius.tile }]}>
-      <CountUp value={value} suffix={suffix} style={[styles.tileNum, { color: tone ? c.fg : t.colors.text }]} />
+      <Text style={[styles.tileNum, { color: tone ? c.fg : t.colors.text }]} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>
+        {`${value.toLocaleString()}${suffix ?? ''}`}
+      </Text>
       <Text style={[styles.tileLbl, { color: t.colors.muted }]} numberOfLines={2}>{label}</Text>
     </Card>
   );
@@ -182,9 +184,9 @@ const styles = StyleSheet.create({
   icon: { alignItems: 'center', justifyContent: 'center' },
   btn: { borderRadius: 999, paddingHorizontal: 24, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   btnText: { fontSize: 16, fontWeight: '600' },
-  tile: { flex: 1, padding: 16, minHeight: 96, justifyContent: 'space-between' },
-  tileNum: { fontSize: 28, fontWeight: '700', letterSpacing: -0.5 },
-  tileLbl: { fontSize: 13, lineHeight: 16, marginTop: 8 },
+  tile: { flex: 1, paddingHorizontal: 16, paddingVertical: 16, justifyContent: 'flex-start' },
+  tileNum: { fontSize: 24, lineHeight: 28, fontWeight: '700', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  tileLbl: { fontSize: 13, lineHeight: 16, marginTop: 4 },
   sh: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 8, minHeight: 32 },
   shTitle: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3 },
   shAction: { fontSize: 15, fontWeight: '500' },
