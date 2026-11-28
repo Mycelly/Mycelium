@@ -63,7 +63,7 @@ ${INSTALL_STEPS.map((s) => `<li><span>${s}</span></li>`).join('\n')}
 <p class="muted">Install within 8 minutes, or the iPhone deletes the downloaded profile; then tap Download profile again. No Profile Downloaded in Settings? Open Settings &gt; General &gt; VPN &amp; Device Management, tap the downloaded profile and tap Install.</p>
 <p class="muted">Another DNS profile installed (like NextDNS)? Choose ${name} under Settings &gt; General &gt; VPN &amp; Device Management &gt; DNS.</p>
 <p class="muted">Mac (not tested yet): click Download profile, then open System Settings &gt; General &gt; Device Management, double-click the profile under Downloaded and click Install.</p>
-<p class="muted">The profile sends this device's DNS lookups, encrypted, to the Mycelium server on Cloudflare. The server and Cloudflare see every domain looked up. The server keeps the time, the domain and whether it was blocked for 24 hours and does not keep your IP address. Remove the profile in Settings &gt; General &gt; VPN &amp; Device Management to stop.</p>
+<p class="muted">The profile sends this device's DNS lookups, encrypted, to the Mycelium server on Cloudflare. The server and Cloudflare see every domain looked up. The server keeps the time, the domain and whether it was blocked for 24 hours and does not keep your IP address. If you block domains, it keeps that block list until you unblock them. Remove the profile in Settings &gt; General &gt; VPN &amp; Device Management to stop.</p>
 </main>
 </body>
 </html>
@@ -100,7 +100,7 @@ export async function mobileconfig(origin: string, id: string): Promise<string> 
     </dict>
   </array>
   <key>PayloadDescription</key>
-  <string>Sends this device's DNS lookups, encrypted, to the Mycelium server on Cloudflare. The server and Cloudflare see every domain looked up. The server keeps the time, the domain and whether it was blocked, deletes them after 24 hours, and does not keep your IP address. On an iPhone, lookups from devices using its Personal Hotspot can be included, and we can't tell which device made them. Remove this profile to stop.</string>
+  <string>Sends this device's DNS lookups, encrypted, to the Mycelium server on Cloudflare. The server and Cloudflare see every domain looked up. The server keeps the time, the domain and whether it was blocked, deletes them after 24 hours, and does not keep your IP address. A block list, if you make one, is kept until you unblock the domains. On an iPhone, lookups from devices using its Personal Hotspot can be included, and we can't tell which device made them. Remove this profile to stop.</string>
   <key>PayloadDisplayName</key>
   <string>${profileName(id)}</string>
   <key>PayloadIdentifier</key>
