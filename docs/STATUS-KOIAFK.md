@@ -238,8 +238,35 @@
 - README "Who built what" rewritten from `git log` (Sat 28 Nov): before/after the role swap (both on Nov 28),
   specific work per person; website blocking marked as not tested on an iPhone, Android/Samsung check as not done.
 
+- Website: QR code to results in fewest taps (Sat 28 Nov, not deployed). Only server/, tools/, README.
+  - Start screen: headline, 3 privacy points (server + Cloudflare see every domain; deleted after 24 h; remove the
+    profile any time), full text under Details, one Start button (bottom at 559 px of 844). Start = POST /new, then
+    the profile download in the same tap (location.assign; WebKit keeps a tap's permission across a fetch for 10 s).
+    Download profile stays as the fallback on the install screen.
+  - Install screen: the same 6 steps as /install/<id> (test), checks /logs?limit=1 every 5 s and on return
+    (visibilitychange, pageshow), opens the results on the first lookup. Status says "Waiting for the first lookup"
+    until then, never "installed". "Show my lookups" replaced by a small Skip.
+  - Results: tracker lookups (big number, "N blocked" pill, hourly chart), Block all trackers + "Something broke?
+    Unblock all", company cards (count, first/last time, 4 domains + "N more", Block/Undo). Folded: Latest
+    lookups, App Privacy Report, Privacy and settings (recovery key copy, Add to Home Screen tip, Forget unchanged,
+    how to remove the profile). One status indicator top right (live / waiting / error).
+  - Add to Home Screen: manifest.webmanifest (standalone, start_url /), own icon (tools/make-icons.mjs ->
+    icon.svg, icon-180/192/512.png). iOS Home Screen apps have their own storage (WebKit bug 181849, not fixed):
+    the Home Screen app opens on Start with "Have a recovery key?" open + Paste button. Key never in a URL.
+  - Design: Soft colours from mobile/src/theme/soft.ts, violet accent, light + dark, rem sizes on
+    -apple-system-body (Dynamic Type). CSP unchanged, no inline code.
+  - "secret" is "recovery key" on the page; localStorage keys unchanged, so saved IDs keep working.
+  - Tests: server 34 -> 43 (first-lookup check via the Worker, key only in the header, company cards, hourly chart,
+    pasted key; site: CSP, no inline code/outside assets, install steps = INSTALL_STEPS, every id exists, key never
+    in a URL, manifest + icon sizes). App 34/34 (website parity). tsc OK.
+  - Headless Edge at 390x844 on local wrangler dev (iPhone UA, fake day of 1,160 lookups): one tap -> download of
+    /profile/<id>, results opened 3.3 s after the first lookup, folds closed, no horizontal scroll (also at 150 %
+    text), pasted key in a separate-storage Home Screen copy opens the same results, no console or CSP errors.
+    Not tested in iOS Safari: the download after the fetch, Home Screen install, Dynamic Type.
+
 ## In progress
-- Not verified yet: faster blocking and the install page on the iPhone (server deployed, app not republished);
+- Not verified yet: the new website on an iPhone (Start downloads the profile in one tap? results open alone?
+  Add to Home Screen + paste key), not deployed. Faster blocking and the install page on the iPhone (server deployed, app not republished);
   Add a device on a second Apple device or a Mac.
 - Next: 1) iPhone: Block and Undo without Airplane Mode, time them (target < 30 s). 2) Luka republishes
   (SetupScreen changed). 3) Setup > Start monitoring -> install page -> Live. 4) Rehearse docs/DEMO.md.
