@@ -90,8 +90,14 @@
     to trackers", Google 2 / Meta 2; secret never in a URL; report import: bad file error, fixture
     "2 of 2 apps", only request GET /trackers.json; no console errors.
 
+  - Refresh is incremental: full day only on first load; then `since` = newest lookup's second (deduped), or
+    page-open minus 5 s while there are none. Query uses the primary key range; on Cloudflare D1: refresh
+    rows_read=2 (1 new row), empty id rows_read=1, full day = rows returned. One open page ~ 8.6k reads/day of 5M.
+  - Deployed Nov 28 (version 6e9812f7; previous d3582579 for rollback). After deploy: GET/POST DNS answered,
+    lookups in /logs, website + assets 200, profile name "Mycelium DNS · xxxx".
+
 ## In progress
-- Task 4: deploy (needs OK), then test on a real iPhone in Safari.
+- Task 4: test on a real iPhone in Safari.
 
 ## Blocked / needs Luka
 - Text that assumes NextDNS (live data can now come from the Mycelium server). Use

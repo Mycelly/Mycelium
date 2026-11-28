@@ -4,7 +4,7 @@ import { appsWithTrackers, deriveId, mergeLogs, parsePrivacyReport, parseTracker
 const KEY = { secret: 'mycelium.secret', id: 'mycelium.id', stage: 'mycelium.stage' };
 const EVERY_MS = 10_000;
 const MAX_DELAY_MS = 60_000;
-const OVERLAP_MS = 30_000;
+const LATE_MS = 5_000;
 const DAY_MS = 24 * 3600_000;
 const MAX_PAGES = 20;
 
@@ -129,6 +129,7 @@ const live = (() => {
   let fails = 0;
   let checkedAt = 0;
   let seen = new Map();
+  let firstSince = '-24h';
 
   async function readLogs(since) {
     const rows = [];
@@ -160,9 +161,13 @@ const live = (() => {
       const list = await loadTrackers();
       let newest = 0;
       for (const c of seen.values()) newest = Math.max(newest, Date.parse(c.timestamp));
-      const since = newest ? new Date(newest - OVERLAP_MS).toISOString() : '-24h';
+      // Only the newest second we have and later (rows in that second are deduped). Full day only on first load.
+      const since = newest ? new Date(newest).toISOString() : firstSince;
+      const asked = Date.now();
       const rows = await readLogs(since);
       if (g !== gen) return;
+      // Nothing yet: next time ask only from now on (minus a little for slow writes), not the whole day again.
+      if (!rows.length && !seen.size) firstSince = new Date(asked - LATE_MS).toISOString();
       mergeLogs(seen, rows, list);
       const cutoff = new Date(Date.now() - DAY_MS).toISOString();
       for (const [k, c] of seen) if (c.timestamp < cutoff) seen.delete(k);
@@ -236,7 +241,10 @@ const live = (() => {
   return {
     start(s) {
       if (secret === s && timer !== null) return;
-      if (secret !== s) seen = new Map();
+      if (secret !== s) {
+        seen = new Map();
+        firstSince = '-24h';
+      }
       secret = s;
       fails = 0;
       gen++;
