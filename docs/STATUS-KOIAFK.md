@@ -123,12 +123,40 @@
     NextDNS under "Use NextDNS instead" (default on Android). "Other devices": own profile = own list, hotspot
     devices without one are mixed in. Add (name) -> share sheet; Share link / View (switches the app to that
     device) / Remove. iPhone/iPad steps; Mac steps from Apple's Mac Help (General > Device Management), untested.
-  - Server: profile description says "this device" (not deployed yet).
+  - Server: profile description says "this device". Deployed (version 131e5a37; previous b254f2ba for rollback):
+    DNS GET/POST answered, in /logs, website 200, profile has the new text.
   - Tests: 5 devices tests (in-memory secure store + share stubs via register.mjs, real Worker code): created once,
     add/rename/remove, share text has the link and not the secret, lookups stay separate per device, max 10.
 
+- Run without a laptop (code done, not published): `expo-updates` ~58.0.23 installed (`npx expo install`).
+  app.json: name "Mycelium", slug "mycelium", `runtimeVersion: "exposdk:58.0.0"`. Expo's docs only say "run
+  eas update and then browse to the update in Expo Go"; the runtime value comes from community reports, so it is
+  unconfirmed until Luka opens the update. No updates.url / projectId yet (Luka's `eas init` adds them).
+  `npx expo start` still works (checked) and stays the fallback.
+- Setup screen cleanup: Soft cards and buttons (Luka's `ui/soft` parts, not edited), 16 pt margins, spacing
+  8/16/24/32. "This phone" card first: one primary button (Start monitoring / Open Live / View this phone when
+  another device is shown), three numbered steps + "Waiting for lookups" while waiting, "Install profile again"
+  and Reset as small links. Other devices lists only added devices (tap one: View / Share link / Remove).
+  "This phone" is the only name. Route `/setup` unchanged.
+
 ## In progress
-- Task 5: deploy the profile text (needs OK); test Start monitoring and Add a device on the iPhone; Mac untested.
+- Task 5: test Start monitoring and Add a device on the iPhone; Mac untested.
+- Luka publishes with EAS Update (steps below), then we test it on the iPhone without the laptop.
+
+## Luka: publish for Expo Go (your own Expo account; never paste tokens in chat)
+1. `git pull --rebase --autostash`, `cd mobile`, `npm install`.
+2. `npx eas-cli@latest login`
+3. `npx eas-cli@latest init` (creates the project "mycelium" under your account, adds `extra.eas.projectId`).
+4. `npx eas-cli@latest update:configure` (adds `updates.url`). Check app.json still says
+   `"runtimeVersion": "exposdk:58.0.0"`; if it changed it, set it back.
+5. `npx eas-cli@latest update --branch main --platform ios --environment production --message "Mycelium"`
+6. expo.dev > your project > Updates > open the update > scan its QR code with the iPhone camera -> Expo Go.
+   If Expo Go refuses, send the exact error text.
+7. Commit app.json, and eas.json too if one was created. Later versions: repeat step 5.
+- Saved setup: Expo Go keeps secure-store data per project, so the published app most likely starts empty
+  (no saved ID, design or demo choice). Renaming the slug from "mobile" to "mycelium" may also reset the saved
+  setup in `npx expo start`. Not tested yet. If it starts empty: Settings > General > VPN & Device Management,
+  remove the old "Mycelium DNS · xxxx", then Setup > Start monitoring.
 
 ## Blocked / needs Luka
 - Done by Luka: source-aware texts (`captureNotice`), Settings no longer reuses the Mycelium secret for NextDNS.
@@ -141,6 +169,10 @@
 - Live: setup opens `/live` when the first lookups arrive; it would be nicer if Live started on its own then
   (e.g. a `start=1` param). Setup screen title in `_layout.tsx`: maybe "Start monitoring".
 ## How to test
+- Setup screen (iPhone, `npx expo start`): no ID yet -> one Start monitoring button. After tapping: 3 numbered
+  steps and "Waiting for lookups"; Live opens when lookups arrive. Then Setup shows "On" + Open Live, with
+  Install profile again / Reset as links. Add a device, tap it > View -> Setup shows "View this phone"; tap it ->
+  back to this phone's lookups. Light + dark mode.
 - Server: `cd server; npm install; npm test; npm run check` (node:sqlite as D1; includes 10,000 rows paged).
 - Capture: `cd mobile; node --import ./src/capture/tests/register.mjs --test "src/capture/tests/*.test.ts"`
   (26 tests: app client against the real Worker code with 10,000 rows, website parity, devices).
