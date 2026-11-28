@@ -61,8 +61,12 @@ export function parseSince(v: string | null, nowSec: number): number | null {
   return Math.max(sec, floor);
 }
 
-export function store(db: D1, id: string, tsSec: number, domain: string): Promise<unknown> {
-  return db.prepare('INSERT OR IGNORE INTO lookups (id, ts, domain) VALUES (?1, ?2, ?3)').bind(id, tsSec, domain).run();
+/** One row per name per second (A/AAAA/HTTPS share it). A blocked lookup marks the row blocked; writes only if it changes. */
+export function store(db: D1, id: string, tsSec: number, domain: string, blocked = false): Promise<unknown> {
+  const sql = blocked
+    ? 'INSERT INTO lookups (id, ts, domain, blocked) VALUES (?1, ?2, ?3, 1) ON CONFLICT (id, ts, domain) DO UPDATE SET blocked = 1 WHERE blocked = 0'
+    : 'INSERT OR IGNORE INTO lookups (id, ts, domain) VALUES (?1, ?2, ?3)';
+  return db.prepare(sql).bind(id, tsSec, domain).run();
 }
 
 export function purge(db: D1, nowSec: number): Promise<unknown> {
@@ -70,14 +74,16 @@ export function purge(db: D1, nowSec: number): Promise<unknown> {
 }
 
 export interface LogsPage {
-  data: { timestamp: string; domain: string }[];
+  data: { timestamp: string; domain: string; status: 'default' | 'blocked' }[];
   meta: { cursor: string | null };
 }
+
+type Row = { ts: number; domain: string; blocked: number };
 
 /** Newest first. Cursor = "<ts>~<domain>" of the last row returned. */
 export async function readPage(db: D1, id: string, sinceSec: number, cursor: string | null, limit: number): Promise<LogsPage> {
   const n = Math.min(Math.max(Math.floor(limit) || PAGE_MAX, 1), PAGE_MAX);
-  let rows: { ts: number; domain: string }[];
+  let rows: Row[];
   if (cursor) {
     const cut = cursor.indexOf('~');
     const cTs = Number(cursor.slice(0, cut));
@@ -85,23 +91,23 @@ export async function readPage(db: D1, id: string, sinceSec: number, cursor: str
     if (cut < 1 || !Number.isInteger(cTs)) throw new RangeError('bad cursor');
     rows = (
       await db
-        .prepare('SELECT ts, domain FROM lookups WHERE id = ?1 AND ts >= ?2 AND (ts, domain) < (?3, ?4) ORDER BY ts DESC, domain DESC LIMIT ?5')
+        .prepare('SELECT ts, domain, blocked FROM lookups WHERE id = ?1 AND ts >= ?2 AND (ts, domain) < (?3, ?4) ORDER BY ts DESC, domain DESC LIMIT ?5')
         .bind(id, sinceSec, cTs, cDomain, n + 1)
-        .all<{ ts: number; domain: string }>()
+        .all<Row>()
     ).results;
   } else {
     rows = (
       await db
-        .prepare('SELECT ts, domain FROM lookups WHERE id = ?1 AND ts >= ?2 ORDER BY ts DESC, domain DESC LIMIT ?3')
+        .prepare('SELECT ts, domain, blocked FROM lookups WHERE id = ?1 AND ts >= ?2 ORDER BY ts DESC, domain DESC LIMIT ?3')
         .bind(id, sinceSec, n + 1)
-        .all<{ ts: number; domain: string }>()
+        .all<Row>()
     ).results;
   }
   const more = rows.length > n;
   const page = more ? rows.slice(0, n) : rows;
   const last = page[page.length - 1];
   return {
-    data: page.map((r) => ({ timestamp: new Date(r.ts * 1000).toISOString(), domain: r.domain })),
+    data: page.map((r) => ({ timestamp: new Date(r.ts * 1000).toISOString(), domain: r.domain, status: r.blocked ? 'blocked' : 'default' })),
     meta: { cursor: more && last ? `${last.ts}~${last.domain}` : null },
   };
 }

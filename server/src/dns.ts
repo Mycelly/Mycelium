@@ -10,8 +10,17 @@ export function b64urlDecode(s: string): Uint8Array | null {
   }
 }
 
-/** First question name, lowercase, no trailing dot. null if the message is not a plain DNS query. */
-export function questionName(msg: Uint8Array): string | null {
+export interface Question {
+  name: string;
+  /** -1 if the message ends before the type. */
+  type: number;
+  cls: number;
+  /** Offset just after the question section. */
+  end: number;
+}
+
+/** First question, name lowercase without trailing dot. null if the message is not a plain DNS query. */
+export function parseQuestion(msg: Uint8Array): Question | null {
   if (msg.length < 17) return null;
   if (((msg[4] << 8) | msg[5]) < 1) return null;
   const labels: string[] = [];
@@ -26,5 +35,31 @@ export function questionName(msg: Uint8Array): string | null {
   }
   const name = labels.join('.');
   if (!name || name.length > 253 || !/^[a-z0-9_.-]+$/.test(name)) return null;
-  return name;
+  const full = i + 4 <= msg.length;
+  return { name, type: full ? (msg[i] << 8) | msg[i + 1] : -1, cls: full ? (msg[i + 2] << 8) | msg[i + 3] : -1, end: full ? i + 4 : i };
+}
+
+export const questionName = (msg: Uint8Array): string | null => parseQuestion(msg)?.name ?? null;
+
+/** A standard query (QR=0, opcode 0) with one IN question we can answer ourselves. */
+export function canAnswer(msg: Uint8Array, q: Question): boolean {
+  return (msg[2] & 0xf8) === 0 && ((msg[4] << 8) | msg[5]) === 1 && q.cls === 1 && q.type > 0;
+}
+
+export const BLOCK_TTL = 60;
+const A = 1;
+const AAAA = 28;
+
+/**
+ * Blocked answer: A -> 0.0.0.0, AAAA -> ::, every other type (HTTPS, SVCB, ...) -> NOERROR with no records,
+ * so no IP hints leak through an HTTPS record. Keeps the query id, question and RD flag.
+ */
+export function blockedAnswer(msg: Uint8Array, q: Question): Uint8Array<ArrayBuffer> {
+  const size = q.type === A ? 4 : q.type === AAAA ? 16 : 0;
+  const hadOpt = ((msg[10] << 8) | msg[11]) > 0;
+  const header = [msg[0], msg[1], 0x80 | (msg[2] & 0x01), 0x80, 0, 1, 0, size ? 1 : 0, 0, 0, 0, hadOpt ? 1 : 0];
+  const ttl = [(BLOCK_TTL >>> 24) & 255, (BLOCK_TTL >>> 16) & 255, (BLOCK_TTL >>> 8) & 255, BLOCK_TTL & 255];
+  const answer = size ? [0xc0, 0x0c, q.type >> 8, q.type & 255, 0, 1, ...ttl, 0, size, ...new Array<number>(size).fill(0)] : [];
+  const opt = hadOpt ? [0, 0, 41, 0x10, 0x00, 0, 0, 0, 0, 0, 0] : [];
+  return new Uint8Array([...header, ...msg.subarray(12, q.end), ...answer, ...opt]);
 }

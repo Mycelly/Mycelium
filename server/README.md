@@ -7,7 +7,20 @@ Cloudflare Worker (free plan) + D1. DNS-over-HTTPS forwarder that keeps (id, sec
 | `GET/POST /dns-query/<id>` | RFC 8484. Forwards to `UPSTREAM` (cloudflare-dns.com). Stores the question name after answering; storage errors are ignored. |
 | `GET /profile/<id>` | iOS `.mobileconfig` (`com.apple.dnsSettings.managed`, DoH URL with the id only). |
 | `POST /new` | `{ secret, id }`. `id = base32(SHA-256(secret))[:24]`. Nothing is stored. |
-| `GET /logs?since=-24h\|ISO&cursor=&limit=1000` | `Authorization: Bearer <secret>`. `{ id, data: [{timestamp, domain}], meta: { cursor } }`, newest first, max 1000 per page. |
+| `GET /logs?since=-24h\|ISO&cursor=&limit=1000` | `Authorization: Bearer <secret>`. `{ id, data: [{timestamp, domain, status}], meta: { cursor } }`, newest first, max 1000 per page. `status` is `default` or `blocked`. |
+| `GET /blocks`, `POST /blocks {domain}`, `DELETE /blocks/<domain>` | `Authorization: Bearer <secret>`. Block list per id, max 500, kept until removed. A domain covers its subdomains. 400 bad domain, 409 own server / list full, 503 storage down. |
+
+## Blocking
+
+- Blocked answer: A `0.0.0.0`, AAAA `::`, every other type (HTTPS, SVCB, …) NOERROR with no records, TTL 60 s.
+- The block check runs alongside the upstream fetch. Each isolate keeps a copy of an id's list for 30 s
+  (1 D1 read of the list, then none). It waits at most 250 ms; on timeout or any D1 error the query is answered
+  normally (failed reads retried after 10 s). Added delay: ~0 on a cached list, else hidden behind the upstream.
+- Never blocked: this server's own host and its subdomains (adding the host or a parent like `workers.dev` is 409).
+- Applies: a change is live at once in the isolate that took it, in others within 30 s. The phone may keep an
+  earlier real answer until its TTL runs out, and open connections keep working. Unblock: same 30 s + up to 60 s
+  for the cached blocked answer.
+- Not covered: a CNAME from an unblocked name to a blocked one (the answer is passed on as is).
 
 `/` is the website (`public/`, Workers static assets: free, not counted in the request limit). Design A.
 Create ID (secret in Safari `localStorage`, only ever sent in the `Authorization` header), install the profile,
@@ -40,3 +53,14 @@ npx wrangler deploy                      # prints https://mycelium-dns.<subdomai
 ```
 
 Then set `MYCELIUM_SERVER` in `mobile/src/capture/server.ts` to that URL.
+
+## Update an existing database (blocking)
+
+Run once, before deploying the blocking Worker (the old Worker keeps working with the new column):
+
+```
+npx wrangler d1 execute mycelium-dns --remote --file=migrations/0001_blocking.sql
+npx wrangler deploy
+```
+
+Rollback: `npx wrangler rollback <previous version id>`. The column and the `blocks` table can stay.
