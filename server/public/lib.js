@@ -530,11 +530,15 @@ export function batchSummary(verb, r) {
   return parts.join(' ');
 }
 
-/** Adds new log rows to `seen` (key time|domain); a row seen again as blocked becomes blocked. Returns how many were new. */
-export function mergeLogs(seen, rows, list) {
+/**
+ * Adds new log rows to `seen` (key time|domain); a row seen again as blocked becomes blocked. Returns how many were new.
+ * Names under `host` (the app's profile checks, p-<random>.<this server>) are skipped.
+ */
+export function mergeLogs(seen, rows, list, host = '') {
   let added = 0;
   for (const r of rows) {
     if (!r || typeof r.domain !== 'string' || typeof r.timestamp !== 'string') continue;
+    if (host && r.domain.toLowerCase().endsWith(`.${host}`)) continue;
     const key = `${r.timestamp}|${r.domain}`;
     const old = seen.get(key);
     if (old) {

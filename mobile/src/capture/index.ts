@@ -7,7 +7,10 @@ import { blockMyceliumDomain, fetchMyceliumBlocked, fetchMyceliumContacts, isMyc
 import { normalizeDomain } from './trackers';
 
 export { summarize } from './summarize';
-export { createMyceliumSecret, INSTALL_STEPS, isMyceliumConfig, MYCELIUM_SERVER, myceliumInstallUrl, myceliumProfileUrl } from './server';
+export {
+  allowDomain, checkMyceliumProfile, createMyceliumSecret, fetchShield, INSTALL_STEPS, isMyceliumConfig, MYCELIUM_SERVER, myceliumInstallUrl, myceliumProfileUrl,
+  parseRecoveryKey, type ProfileCheck, setShield, type Shield, unallowDomain,
+} from './server';
 
 export type CaptureSource = 'demo' | 'mycelium' | 'nextdns';
 
@@ -36,6 +39,9 @@ export async function fetchContacts(config: CaptureConfig, since?: string): Prom
 
 /** Live sources can block. Demo cannot (never fake a block). */
 export const canBlock = (source: CaptureSource | null): boolean => source === 'mycelium' || source === 'nextdns';
+
+/** Block known trackers (Shield) and Allow exceptions exist only on the Mycelium server. */
+export const canShield = (source: CaptureSource | null): boolean => source === 'mycelium';
 
 const DOMAIN_RE = /^(?=.{1,253}$)[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?(?:\.[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?)+$/;
 

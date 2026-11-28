@@ -758,7 +758,7 @@ const live = (() => {
       if (g !== gen) return;
       // Nothing yet: next time ask only from now on (minus a little for slow writes), not the whole day again.
       if (!rows.length && !seen.size) firstSince = new Date(asked - LATE_MS).toISOString();
-      mergeLogs(seen, rows, list);
+      mergeLogs(seen, rows, list, location.hostname);
       const cutoff = since24h();
       for (const [k, c] of seen) if (c.timestamp < cutoff) seen.delete(k);
       fails = 0;

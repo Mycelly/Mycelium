@@ -2,8 +2,8 @@ import { router } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { captureNotice, fetchContacts, INSTALL_STEPS, isMyceliumConfig, MYCELIUM_SERVER, myceliumInstallUrl } from '../capture';
-import { addDevice, type Device, deviceConfig, ensureThisDevice, listDevices, onDevicesChanged, removeDevice, resetThisDevice, shareDeviceProfile, THIS_PHONE } from '../capture/devices';
+import { captureNotice, checkMyceliumProfile, fetchContacts, INSTALL_STEPS, isMyceliumConfig, MYCELIUM_SERVER, myceliumInstallUrl, type ProfileCheck } from '../capture';
+import { addDevice, adoptRecoveryKey, type Device, deviceConfig, ensureThisDevice, listDevices, onDevicesChanged, removeDevice, resetThisDevice, shareDeviceProfile, THIS_PHONE } from '../capture/devices';
 import { useTheme } from '../theme';
 import { softTokens } from '../theme/soft';
 import type { CaptureConfig } from '../types';
@@ -62,7 +62,14 @@ export function SetupScreen() {
   );
 }
 
-/** One button: create ID if needed, open the profile, wait for lookups, open Live. */
+/** Not in use: a plain fix for the wrong (or no) DNS profile. */
+const wrongProfile = (id: string, fromWebsite?: boolean) =>
+  `This iPhone is not sending its lookups to ${profileLabel(id)}${fromWebsite ? ' (the profile from the website)' : ''}. Open Settings > General > VPN & Device Management > DNS and choose ${profileLabel(id)}. If it is not listed, tap Install profile.`;
+
+/**
+ * One button: create ID if needed, open the profile, wait for lookups, open Live. Or use the website's recovery key:
+ * same ID, profile, Shield and block list, no second profile.
+ */
 function ThisPhone() {
   const t = useTheme();
   const c = t.colors;
@@ -73,7 +80,11 @@ function ThisPhone() {
   const [activeSince, setActiveSince] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [me, setMe] = useState<Device | null>(null);
+  const [inUse, setInUse] = useState<ProfileCheck | 'checking' | null>(null);
+  const [keyOpen, setKeyOpen] = useState(false);
+  const [keyText, setKeyText] = useState('');
   const checking = useRef(false);
+  const lastCheck = useRef(0);
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
 
@@ -87,11 +98,42 @@ function ThisPhone() {
   const monitoring = !!me && cfg?.profileId === me.id;
   const viewingOther = !!me && !!cfg && isMyceliumConfig(cfg) && cfg.profileId !== me.id;
 
-  async function start() {
+  /** Which DNS profile iOS really uses (only one counts). */
+  const checkInUse = useCallback(async (config: CaptureConfig): Promise<ProfileCheck> => {
+    lastCheck.current = Date.now();
+    setInUse('checking');
+    const r = await checkMyceliumProfile(config);
+    setInUse(r);
+    return r;
+  }, []);
+
+  // Showing this phone: check on open and when back from Settings (at most every 20 s).
+  useEffect(() => {
+    if (!monitoring || wait || !cfg) return;
+    if (Date.now() - lastCheck.current > 20_000) void checkInUse(cfg);
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active' && Date.now() - lastCheck.current > 20_000) void checkInUse(cfg);
+    });
+    return () => sub.remove();
+  }, [monitoring, wait, cfg, checkInUse]);
+
+  async function show(config: CaptureConfig) {
+    await prefs.saveConfig(config);
+    prefs.setDemo(false);
+  }
+
+  /** `reinstall`: always open the install page. Otherwise a saved ID whose profile already works goes straight to Live. */
+  async function start(reinstall = false) {
     setBusy(true);
     setError(undefined);
     try {
+      const had = !!me;
       const { device, config } = await ensureThisDevice();
+      if (had && !reinstall && (await checkInUse(config)) === 'active') {
+        await show(config);
+        router.replace('/live');
+        return;
+      }
       setWait({ since: Date.now() - 5_000, config, deviceId: device.id });
       setActiveSince(Date.now());
       await Linking.openURL(myceliumInstallUrl(device.id));
@@ -102,12 +144,42 @@ function ThisPhone() {
     }
   }
 
+  async function applyKey() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const got = await adoptRecoveryKey(keyText);
+      setKeyText('');
+      setKeyOpen(false);
+      setWait(null);
+      await show(got.config);
+      if (!got.cleared) setError(NOT_CLEARED);
+      await checkInUse(got.config);
+    } catch (e) {
+      setError(errText(e, 'Could not use this key. Try again.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function submitKey() {
+    if (busy) return;
+    if (!me || me.fromWebsite) return void applyKey();
+    Alert.alert(
+      "Use the website's key?",
+      `This phone's own ID (${short(me.id)}…) is replaced. Its block list is removed from the server. Afterwards remove the profile "${profileLabel(me.id)}" in Settings > General > VPN & Device Management.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Use key', onPress: () => void applyKey() },
+      ],
+    );
+  }
+
   async function viewThisPhone() {
     if (!me) return;
     const config = await deviceConfig(me.id);
     if (!config) return;
-    await prefs.saveConfig(config);
-    prefs.setDemo(false);
+    await show(config);
     router.dismissTo('/');
   }
 
@@ -153,18 +225,22 @@ function ThisPhone() {
   }, [wait]);
 
   function reset() {
+    const web = !!me?.fromWebsite;
     Alert.alert(
-      "Reset this phone's ID?",
-      "The secret is deleted from this phone and the block list is removed from the server. Lookups saved under the old ID can no longer be read; the server deletes them after 24 hours. Remove the old profile in Settings > General > VPN & Device Management, then tap Start monitoring again.",
+      web ? 'Remove the website key from this phone?' : "Reset this phone's ID?",
+      web
+        ? 'The recovery key is deleted from this phone. The website keeps its lookups, Block known trackers and block list, and its profile keeps working. Copy the key on the website to use it here again.'
+        : "The secret is deleted from this phone and Block known trackers and the block list are removed from the server. Lookups saved under the old ID can no longer be read; the server deletes them after 24 hours. Remove the old profile in Settings > General > VPN & Device Management, then tap Start monitoring again.",
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Reset',
+          text: web ? 'Remove' : 'Reset',
           style: 'destructive',
           onPress: () =>
             void (async () => {
               setWait(null);
               setError(undefined);
+              setInUse(null);
               const showingMe = !!me && prefs.config?.profileId === me.id;
               const cleared = await resetThisDevice();
               if (showingMe) await prefs.clearConfig();
@@ -176,7 +252,14 @@ function ThisPhone() {
   }
 
   const showHint = !!wait && now - activeSince >= HINT_AFTER_MS;
-  const pill = wait ? <Pill label="Waiting" tone="neutral" /> : monitoring ? <Pill label="On" tone="good" /> : viewingOther ? <Pill label="Not shown" tone="neutral" /> : null;
+  const pill = wait ? (
+    <Pill label="Waiting" tone="neutral" />
+  ) : monitoring ? (
+    inUse === 'inactive' ? <Pill label="Not in use" tone="danger" /> : inUse === 'active' ? <Pill label="On" tone="good" /> : <Pill label={inUse === 'checking' ? 'Checking…' : 'On'} tone="neutral" />
+  ) : viewingOther ? (
+    <Pill label="Not shown" tone="neutral" />
+  ) : null;
+  const input = [styles.input, { color: c.text, backgroundColor: c.bg, borderColor: c.separator, fontFamily: t.fonts.mono }];
 
   return (
     <Card padded={false} style={styles.card}>
@@ -199,7 +282,7 @@ function ThisPhone() {
           </View>
           {showHint && (
             <Text style={[styles.body, { color: c.text }]}>
-              {`Nothing yet. Open Settings > General > VPN & Device Management. If it shows a downloaded profile, tap it and tap Install. Under DNS, ${profileLabel(wait.deviceId)} must be selected.\n\nIf another DNS profile is installed (like NextDNS), open Settings > General > VPN & Device Management > DNS and choose ${profileLabel(wait.deviceId)}. Then use any app for a moment.\n\nA downloaded profile that is not installed within 8 minutes is deleted. Then tap Open install page again.`}
+              {`Nothing yet. Open Settings > General > VPN & Device Management. If it shows a downloaded profile, tap it and tap Install. Under DNS, ${profileLabel(wait.deviceId)} must be selected.\n\nIf another DNS profile is installed (like NextDNS or one from the Mycelium website), open Settings > General > VPN & Device Management > DNS and choose ${profileLabel(wait.deviceId)}. Then use any app for a moment.\n\nA downloaded profile that is not installed within 8 minutes is deleted. Then tap Open install page again.`}
             </Text>
           )}
           <SoftButton label="Open install page again" onPress={() => open(myceliumInstallUrl(wait.deviceId))} />
@@ -207,8 +290,18 @@ function ThisPhone() {
         </>
       ) : monitoring ? (
         <>
-          <Text style={[styles.body, { color: c.muted }]}>{`Monitoring is on. Profile: ${profileLabel(me!.id)}.`}</Text>
-          <SoftButton label="Open Live" primary onPress={() => router.replace('/live')} />
+          <Text style={[styles.body, { color: inUse === 'inactive' ? c.text : c.muted }]}>
+            {inUse === 'inactive'
+              ? wrongProfile(me!.id, me!.fromWebsite)
+              : `Monitoring is on. ${inUse === 'active' ? 'This iPhone uses' : 'Profile:'} ${profileLabel(me!.id)}.${me!.fromWebsite ? ' Shared with the website: same Block known trackers and block list.' : ''}`}
+          </Text>
+          {inUse === 'unknown' && <Text style={[styles.body, { color: c.muted }]}>Could not check which DNS profile is in use. No connection?</Text>}
+          {inUse === 'inactive' ? (
+            <SoftButton label={busy ? 'Opening…' : 'Install profile'} primary onPress={() => !busy && void start(true)} />
+          ) : (
+            <SoftButton label="Open Live" primary onPress={() => router.replace('/live')} />
+          )}
+          {inUse !== 'checking' && <TextLink label="Check again" onPress={() => cfg && void checkInUse(cfg)} />}
         </>
       ) : viewingOther ? (
         <>
@@ -222,12 +315,39 @@ function ThisPhone() {
         </>
       )}
 
+      {!wait && (
+        <>
+          <TextLink label={keyOpen ? 'Hide recovery key' : me?.fromWebsite ? 'Use another recovery key' : 'Already use the Mycelium website? Use its recovery key'} onPress={() => setKeyOpen((v) => !v)} />
+          {keyOpen && (
+            <View style={styles.section}>
+              <Text style={[styles.body, { color: c.muted }]}>
+                On the website, open Privacy and settings and tap Copy recovery key. Paste it here. This phone then uses the website's ID, DNS profile, Block known trackers and block list. No second profile.
+              </Text>
+              <TextInput
+                value={keyText}
+                onChangeText={setKeyText}
+                placeholder="Paste recovery key"
+                placeholderTextColor={c.faint}
+                autoCapitalize="none"
+                autoCorrect={false}
+                secureTextEntry
+                textContentType="none"
+                style={input}
+                accessibilityLabel="Recovery key from the website"
+              />
+              <SoftButton label={busy ? 'Checking…' : 'Use this key'} primary onPress={submitKey} />
+              <Text style={[styles.small, { color: c.muted }]}>The key stays on this phone, in the secure store. It is sent only to the Mycelium server, to read your lookups and change your lists.</Text>
+            </View>
+          )}
+        </>
+      )}
+
       {error && <Text style={[styles.body, { color: c.danger }]}>{error}</Text>}
 
       {me && !wait && (
         <View style={[styles.links, { borderTopColor: c.separator }]}>
-          <TextLink label="Install profile again" onPress={() => !busy && void start()} />
-          <TextLink label={`Reset ID (${short(me.id)}…)`} danger onPress={reset} />
+          <TextLink label="Install profile again" onPress={() => !busy && void start(true)} />
+          <TextLink label={me.fromWebsite ? 'Remove key' : `Reset ID (${short(me.id)}…)`} danger onPress={reset} />
         </View>
       )}
     </Card>

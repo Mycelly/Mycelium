@@ -306,6 +306,23 @@
   saved before the profile download), "Shield on, N lookups refused", master switch + Undo, Allow / Undo per domain
   (cards and Apps view), Forget clears Shield first. Tests: server 69/69 (11 new), app capture 34/34.
 
+- One iPhone product, CP1 (Nov 28, app + website code, NOT deployed, not tested on an iPhone yet):
+  - App accepts the website's recovery key (Setup > "Already use the Mycelium website? Use its recovery key"):
+    `adoptRecoveryKey` in capture/devices.ts. The server gives the ID for the key (GET /logs), so no crypto package.
+    Key only in secure-store (`myceliumSecret`, flag `myceliumFromWebsite`). Same ID, profile, Shield and block list
+    as the website, no install page. Replacing an own ID first clears its Shield + block list (asks first).
+  - Which DNS profile iOS uses: `checkMyceliumProfile` (capture/server.ts) looks up a random `p-<x>.<server host>`
+    and checks whether it reached this ID's log: active / inactive / unknown. Setup shows "On" / "Not in use" with
+    the exact fix (choose Mycelium DNS · xxxx under DNS) on open and on return from Settings. Start monitoring
+    with a saved ID whose profile already works goes straight to Live. Probe names are hidden in app + website.
+  - Shield API for the app: fetchShield, setShield, clearShield, allowDomain, unallowDomain, canShield.
+  - Reset: own ID also turns Shield off; website key = "Remove key" (only this phone, the website keeps its lists).
+  - Local wrangler dev timing (api.mixpanel.com): Shield on / Allow / Undo / Block / Unblock all apply to the very
+    next lookup (6-116 ms), TTL 10 + max-age=10. Production adds at most 5 s (per-isolate cache). Longer delays on the
+    iPhone = no new lookup (open connection), not the server.
+  - Tests: server 70/70, app 52/52 (Shield via the real Worker, key -> ID, profile check active/other/none/offline,
+    adopt + reset keep the website's lists). tsc: only the known Windows Scene/scene error. expo export ios OK.
+
 ## In progress
 - Not verified yet: the new website on an iPhone (Start downloads the profile in one tap? results open alone?
   Add to Home Screen + paste key), not deployed. Faster blocking and the install page on the iPhone (server deployed, app not republished);
@@ -330,6 +347,9 @@
   remove the old "Mycelium DNS · xxxx", then Setup > Start monitoring.
 
 ## Blocked / needs Luka
+- CP2 (asked in chat first): blockingView/blocking.tsx know Shield (Blocked by Shield + Allow, Allowed + Undo,
+  "Waiting for next lookup" / "Confirmed: N refused"), block list re-read on reload, honest reconnect note,
+  Shield switch. Until then the app shows Shield-refused trackers as "Needs blocking".
 - `npx tsc --noEmit` fails on Windows (3 errors, TS1149/TS2305 in `ui/pixel/Home.tsx`): it imports `./Scene` and
   `./scene`; on a case-insensitive disk `./Scene` resolves to `scene.ts`. Works on Ubuntu; expo export is fine.
   Suggest renaming `ui/pixel/Scene.tsx` (e.g. `SceneView.tsx`).

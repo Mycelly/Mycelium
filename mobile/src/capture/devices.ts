@@ -9,7 +9,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Share } from 'react-native';
 
 import type { CaptureConfig } from '../types';
-import { createMyceliumSecret, fetchMyceliumBlocked, myceliumInstallUrl, unblockMyceliumDomain } from './server';
+import { clearShield, createMyceliumSecret, fetchMyceliumBlocked, idForRecoveryKey, myceliumInstallUrl, parseRecoveryKey, unblockMyceliumDomain } from './server';
 
 export interface Device {
   id: string;
@@ -17,13 +17,15 @@ export interface Device {
   /** true for the phone running the app. */
   self: boolean;
   createdAt: string;
+  /** This phone uses the website's recovery key: same ID, profile, Shield and block list as the website. */
+  fromWebsite?: boolean;
 }
 
 export const MAX_DEVICES = 10;
 export const THIS_PHONE = 'This phone';
 
 // Self keeps the keys used since task 3, so saved setups survive.
-const K = { selfId: 'myceliumId', selfSecret: 'myceliumSecret', selfCreated: 'myceliumCreated', list: 'myceliumDevices' };
+const K = { selfId: 'myceliumId', selfSecret: 'myceliumSecret', selfCreated: 'myceliumCreated', selfWebsite: 'myceliumFromWebsite', list: 'myceliumDevices' };
 const secretKey = (id: string) => `myceliumSecret.${id}`;
 
 type Stored = { id: string; name: string; createdAt: string };
@@ -55,7 +57,8 @@ async function self(): Promise<Device | null> {
   const id = await SecureStore.getItemAsync(K.selfId);
   const secret = await SecureStore.getItemAsync(K.selfSecret);
   if (!id || !secret) return null;
-  return { id, name: THIS_PHONE, self: true, createdAt: (await SecureStore.getItemAsync(K.selfCreated)) ?? '' };
+  const fromWebsite = (await SecureStore.getItemAsync(K.selfWebsite)) === '1';
+  return { id, name: THIS_PHONE, self: true, createdAt: (await SecureStore.getItemAsync(K.selfCreated)) ?? '', ...(fromWebsite ? { fromWebsite } : {}) };
 }
 
 export async function listDevices(): Promise<Device[]> {
@@ -78,12 +81,16 @@ export async function ensureThisDevice(): Promise<{ device: Device; config: Capt
 }
 
 /**
- * Best effort: empties a device's block list on the server before its secret is deleted, so no list is left that
- * nobody can change. false if that failed (e.g. offline); the caller still goes on.
+ * Best effort: turns Block known trackers off and empties a device's block list on the server before its secret is
+ * deleted, so nothing is left that nobody can change. false if that failed (e.g. offline); the caller still goes on.
  */
 async function clearBlockList(config: CaptureConfig | null): Promise<boolean> {
   if (!config) return true;
   try {
+    await clearShield(config).catch((e: unknown) => {
+      // An older server without Shield has nothing to clear.
+      if (!(e instanceof Error && /does not offer/.test(e.message))) throw e;
+    });
     const list = await fetchMyceliumBlocked(config);
     for (let i = 0; i < list.length; i += 10) await Promise.all(list.slice(i, i + 10).map((d) => unblockMyceliumDomain(config, d)));
     return true;
@@ -92,18 +99,43 @@ async function clearBlockList(config: CaptureConfig | null): Promise<boolean> {
   }
 }
 
+async function forgetSelf() {
+  for (const k of [K.selfSecret, K.selfId, K.selfCreated, K.selfWebsite]) await SecureStore.deleteItemAsync(k);
+}
+
 /**
- * Empties this phone's block list on the server, then deletes its secret. Its old lookups can no longer be read and
- * are deleted by the server after 24 hours. Returns false if the block list could not be emptied.
+ * Own ID: turns Shield off, empties the block list on the server, then deletes the secret. Website key: only deletes
+ * it from this phone, the website keeps its Shield and list. Old lookups can no longer be read here and are deleted
+ * by the server after 24 hours. Returns false if the server could not be cleared.
  */
 export async function resetThisDevice(): Promise<boolean> {
   const me = await self();
-  const cleared = await clearBlockList(me ? await deviceConfig(me.id) : null);
-  await SecureStore.deleteItemAsync(K.selfSecret);
-  await SecureStore.deleteItemAsync(K.selfId);
-  await SecureStore.deleteItemAsync(K.selfCreated);
+  const cleared = me && !me.fromWebsite ? await clearBlockList(await deviceConfig(me.id)) : true;
+  await forgetSelf();
   changed();
   return cleared;
+}
+
+/**
+ * Uses the website's recovery key on this phone: one ID, profile, Shield and block list for both. The key is kept
+ * only in the secure store. An own ID that this replaces is cleared on the server first (best effort, see
+ * `cleared`). Throws a plain error (never the key) if the key is not valid.
+ */
+export async function adoptRecoveryKey(text: string): Promise<{ device: Device; config: CaptureConfig; replaced: string | null; cleared: boolean }> {
+  const secret = parseRecoveryKey(text);
+  if (!secret) throw new Error('That is not a Mycelium recovery key. It has 43 letters, digits, - and _. Copy it again on the website.');
+  const id = await idForRecoveryKey(secret);
+  const old = await self();
+  const replaced = old && old.id !== id ? old.id : null;
+  const cleared = old && replaced && !old.fromWebsite ? await clearBlockList(await deviceConfig(old.id)) : true;
+  const createdAt = old?.id === id ? old.createdAt : new Date().toISOString();
+  await forgetSelf();
+  await SecureStore.setItemAsync(K.selfSecret, secret);
+  await SecureStore.setItemAsync(K.selfId, id);
+  await SecureStore.setItemAsync(K.selfCreated, createdAt);
+  await SecureStore.setItemAsync(K.selfWebsite, '1');
+  changed();
+  return { device: { id, name: THIS_PHONE, self: true, createdAt, fromWebsite: true }, config: { profileId: id, apiKey: secret }, replaced, cleared };
 }
 
 /** New ID + secret for another device. Then share its profile link with `shareDeviceProfile`. */

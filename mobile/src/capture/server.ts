@@ -7,6 +7,7 @@ import { toContact } from './nextdns';
 export const MYCELIUM_SERVER = 'https://mycelium-dns.mycelium-server.workers.dev';
 
 const ID_RE = /^[a-z2-7]{24}$/;
+const SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 20;
 const TIMEOUT_MS = 15_000;
@@ -27,10 +28,25 @@ export const INSTALL_STEPS = [
   'Return to Mycelium.',
 ];
 
-type LogsResponse = { id?: string; data?: { timestamp: string; domain: string; status?: string }[]; meta?: { cursor?: string | null }; error?: string };
-type BlocksResponse = { id?: string; data?: string[]; error?: string };
+type LogEntry = { timestamp: string; domain: string; status?: string };
+type LogsResponse = { id?: string; data?: LogEntry[]; meta?: { cursor?: string | null }; error?: string };
+type AuthResponse = { id?: string; data?: string[]; on?: unknown; allow?: unknown; error?: string; limit?: number };
+
+/** Block known trackers: tracker domains on our list are refused from their first lookup; `allow` = exceptions. */
+export interface Shield {
+  on: boolean;
+  allow: string[];
+}
 
 type Opts = { fetchImpl?: typeof fetch; base?: string };
+
+function serverHost(base: string): string {
+  try {
+    return new URL(base).hostname;
+  } catch {
+    return '';
+  }
+}
 
 async function call(path: string, init: RequestInit, { fetchImpl = fetch, base = MYCELIUM_SERVER }: Opts): Promise<Response> {
   if (!base) throw new Error('The Mycelium server is not set up in this version of the app. Use NextDNS for now.');
@@ -53,56 +69,148 @@ export async function createMyceliumSecret(opts: Opts = {}): Promise<{ id: strin
   return { id: body.id, secret: body.secret };
 }
 
-/** Newest first. `since`: ISO date or relative like "-24h" (default). Same shape as NextDNS contacts. */
-export async function fetchMyceliumContacts(config: CaptureConfig, since = '-24h', opts: Opts = {}): Promise<Contact[]> {
+/** Raw log pages for this ID, newest first. */
+async function readLogs(config: CaptureConfig, since: string, opts: Opts, maxPages = MAX_PAGES): Promise<LogEntry[]> {
   const id = config.profileId.trim();
   const secret = config.apiKey.trim();
   if (!id || !secret) throw new Error('Create your Mycelium ID in Setup first.');
-  const out: Contact[] = [];
+  const out: LogEntry[] = [];
   let cursor: string | null | undefined;
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (let page = 0; page < maxPages; page++) {
     const q = new URLSearchParams({ since, limit: String(PAGE_SIZE), ...(cursor ? { cursor } : {}) });
     const res = await call(`/logs?${q}`, { headers: { Authorization: `Bearer ${secret}` } }, opts);
     if (res.status === 401) throw new Error('The Mycelium server rejected the saved secret. Open Setup and reset.');
     const body = (await res.json().catch(() => ({}))) as LogsResponse;
     if (!res.ok) throw new Error(res.status === 503 ? 'The Mycelium server cannot read its storage right now. Try again later.' : `Mycelium server error ${res.status}.`);
     if (body.id !== id) throw new Error('The saved secret does not match the saved ID. Open Setup and reset.');
-    for (const e of body.data ?? []) if (e?.domain && e.timestamp) out.push(toContact(e));
+    for (const e of body.data ?? []) if (e?.domain && e.timestamp) out.push(e);
     cursor = body.meta?.cursor;
     if (!cursor) break;
   }
   return out;
 }
 
-/** Block list call with the secret. Plain errors, never the secret. */
-async function blocksCall(config: CaptureConfig, method: 'GET' | 'POST' | 'DELETE', path: string, opts: Opts, body?: unknown): Promise<BlocksResponse> {
+/**
+ * Newest first. `since`: ISO date or relative like "-24h" (default). Same shape as NextDNS contacts. Profile checks
+ * (names under the server's own host) are left out.
+ */
+export async function fetchMyceliumContacts(config: CaptureConfig, since = '-24h', opts: Opts = {}): Promise<Contact[]> {
+  const probe = `.${serverHost(opts.base ?? MYCELIUM_SERVER)}`;
+  return (await readLogs(config, since, opts)).filter((e) => !e.domain.toLowerCase().endsWith(probe)).map(toContact);
+}
+
+/** Call with the secret (block list, Shield). Plain errors, never the secret. */
+async function authCall(config: CaptureConfig, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, opts: Opts, body?: unknown): Promise<AuthResponse> {
   const secret = config.apiKey.trim();
   if (!config.profileId.trim() || !secret) throw new Error('Create your Mycelium ID in Setup first.');
   const headers: Record<string, string> = { Authorization: `Bearer ${secret}` };
   if (body !== undefined) headers['content-type'] = 'application/json';
   const res = await call(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }, opts);
   if (res.status === 401) throw new Error('The Mycelium server rejected the saved secret. Open Setup and reset.');
-  const out = (await res.json().catch(() => ({}))) as BlocksResponse & { limit?: number };
+  const out = (await res.json().catch(() => ({}))) as AuthResponse;
   if (res.ok) {
     if (out.id !== config.profileId.trim()) throw new Error('The saved secret does not match the saved ID. Open Setup and reset.');
     return out;
   }
   if (out.error === 'own server') throw new Error('This domain runs the Mycelium server, so it cannot be blocked.');
   if (out.error === 'list full') throw new Error(`Your block list is full (${out.limit ?? 500} domains). Unblock some first.`);
+  if (out.error === 'allow list full') throw new Error(`You allow the most domains possible (${out.limit ?? 500}). Remove some first.`);
   if (out.error === 'bad domain') throw new Error('This is not a domain that can be blocked.');
   if (res.status === 503) throw new Error('The Mycelium server cannot read its storage right now. Try again later.');
+  if (res.status === 404) throw new Error('This Mycelium server does not offer Block known trackers yet.');
   throw new Error(`Mycelium server error ${res.status}.`);
 }
 
 /** Domains on this ID's block list. Each covers its subdomains. */
 export async function fetchMyceliumBlocked(config: CaptureConfig, opts: Opts = {}): Promise<string[]> {
-  return (await blocksCall(config, 'GET', '/blocks', opts)).data ?? [];
+  return (await authCall(config, 'GET', '/blocks', opts)).data ?? [];
 }
 
 export async function blockMyceliumDomain(config: CaptureConfig, domain: string, opts: Opts = {}): Promise<void> {
-  await blocksCall(config, 'POST', '/blocks', opts, { domain });
+  await authCall(config, 'POST', '/blocks', opts, { domain });
 }
 
 export async function unblockMyceliumDomain(config: CaptureConfig, domain: string, opts: Opts = {}): Promise<void> {
-  await blocksCall(config, 'DELETE', `/blocks/${encodeURIComponent(domain)}`, opts);
+  await authCall(config, 'DELETE', `/blocks/${encodeURIComponent(domain)}`, opts);
+}
+
+const toShield = (b: AuthResponse): Shield => ({
+  on: b.on === true,
+  allow: Array.isArray(b.allow) ? b.allow.filter((d): d is string => typeof d === 'string') : [],
+});
+
+/** Block known trackers for this ID. Shared with the website when both use the same recovery key. */
+export async function fetchShield(config: CaptureConfig, opts: Opts = {}): Promise<Shield> {
+  return toShield(await authCall(config, 'GET', '/shield', opts));
+}
+
+export async function setShield(config: CaptureConfig, on: boolean, opts: Opts = {}): Promise<void> {
+  await authCall(config, 'PUT', '/shield', opts, { on });
+}
+
+/** Shield off and every Allow exception removed. The block list is not touched. */
+export async function clearShield(config: CaptureConfig, opts: Opts = {}): Promise<void> {
+  await authCall(config, 'DELETE', '/shield', opts);
+}
+
+/** Allow exception: Shield lets `domain` and its subdomains through. */
+export async function allowDomain(config: CaptureConfig, domain: string, opts: Opts = {}): Promise<void> {
+  await authCall(config, 'POST', '/shield/allow', opts, { domain });
+}
+
+export async function unallowDomain(config: CaptureConfig, domain: string, opts: Opts = {}): Promise<void> {
+  await authCall(config, 'DELETE', `/shield/allow/${encodeURIComponent(domain)}`, opts);
+}
+
+/** A pasted website recovery key without spaces or line breaks, or null. Same rule as the website. */
+export function parseRecoveryKey(text: string): string | null {
+  const key = String(text ?? '').replace(/\s+/g, '');
+  return SECRET_RE.test(key) ? key : null;
+}
+
+/** The ID a recovery key belongs to. The server derives it from the key. Plain errors, never the key. */
+export async function idForRecoveryKey(secret: string, opts: Opts = {}): Promise<string> {
+  const res = await call('/logs?since=-1s&limit=1', { headers: { Authorization: `Bearer ${secret}` } }, opts);
+  if (res.status === 401) throw new Error('The Mycelium server did not accept this recovery key. Copy it again on the website.');
+  const body = (await res.json().catch(() => ({}))) as LogsResponse;
+  if (!res.ok || !body.id || !ID_RE.test(body.id)) throw new Error(`The Mycelium server could not check the key (error ${res.status}).`);
+  return body.id;
+}
+
+/** 'active': this device sends its lookups to this ID. 'inactive': it uses another DNS profile or none. 'unknown': no answer. */
+export type ProfileCheck = 'active' | 'inactive' | 'unknown';
+
+const PROBE_TRIES = 4;
+const PROBE_GAP_MS = 1_500;
+const PROBE_MS = 5_000;
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * Which DNS profile this device uses: looks up a new random name under the server's host (it does not exist, so the
+ * request fails on purpose) and checks whether that lookup reached this ID's log. Takes up to about 10 s.
+ */
+export async function checkMyceliumProfile(config: CaptureConfig, opts: Opts & { gapMs?: number } = {}): Promise<ProfileCheck> {
+  const { fetchImpl = fetch, base = MYCELIUM_SERVER, gapMs = PROBE_GAP_MS } = opts;
+  const host = serverHost(base);
+  if (!host) return 'unknown';
+  const name = `p-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.${host}`;
+  const since = new Date(Date.now() - 5_000).toISOString();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), PROBE_MS);
+  try {
+    await fetchImpl(`https://${name}/`, { method: 'HEAD', signal: ctrl.signal });
+  } catch {
+    // expected: the name does not exist; only its lookup counts
+  } finally {
+    clearTimeout(timer);
+  }
+  for (let i = 0; i < PROBE_TRIES; i++) {
+    try {
+      if ((await readLogs(config, since, { fetchImpl, base }, 2)).some((e) => e.domain.toLowerCase() === name)) return 'active';
+    } catch {
+      return 'unknown';
+    }
+    if (i < PROBE_TRIES - 1) await sleep(gapMs);
+  }
+  return 'inactive';
 }

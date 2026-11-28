@@ -6,7 +6,10 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { captureSource } from '../index';
 import { mockConfig } from '../../mocks';
-import { blockMyceliumDomain, createMyceliumSecret, fetchMyceliumBlocked, fetchMyceliumContacts, INSTALL_STEPS, isMyceliumConfig, MYCELIUM_SERVER, myceliumInstallUrl, unblockMyceliumDomain } from '../server';
+import {
+  allowDomain, blockMyceliumDomain, checkMyceliumProfile, clearShield, createMyceliumSecret, fetchMyceliumBlocked, fetchMyceliumContacts, fetchShield, idForRecoveryKey, INSTALL_STEPS,
+  isMyceliumConfig, MYCELIUM_SERVER, myceliumInstallUrl, parseRecoveryKey, setShield, unallowDomain, unblockMyceliumDomain,
+} from '../server';
 
 // Loaded by URL so the app's tsc does not type-check server/ (it has its own tsconfig).
 const { default: worker } = await import(new URL('../../../../server/src/index.ts', import.meta.url).href);
@@ -92,4 +95,72 @@ test('wrong secret or mismatched id gives a plain error without the secret', asy
   await assert.rejects(fetchMyceliumContacts({ profileId: a.id, apiKey: b.secret }, '-1h', opts), (e) => /does not match/.test(e.message) && !e.message.includes(b.secret));
   await assert.rejects(fetchMyceliumContacts({ profileId: a.id, apiKey: 'short' }, '-1h', opts), /rejected the saved secret/);
   await assert.rejects(fetchMyceliumContacts({ profileId: a.id, apiKey: a.secret }, '-1h', { ...opts, base: '' }), /not set up/);
+});
+
+const dnsQuery = (name) => {
+  const parts = name.split('.').flatMap((l) => [l.length, ...[...l].map((c) => c.charCodeAt(0))]);
+  return Buffer.from([0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, ...parts, 0, 0, 1, 0, 1]).toString('base64url');
+};
+
+/** fetch as an iPhone whose selected DNS profile is `activeId` (null: no Mycelium profile): every new host is looked up there first. */
+function phone(opts, activeId) {
+  return async (url, init) => {
+    const host = new URL(url).hostname;
+    if (host !== 'srv.test') {
+      if (activeId) await opts.fetchImpl(`https://srv.test/dns-query/${activeId}?dns=${dnsQuery(host)}`);
+      throw new TypeError('A server with the specified hostname could not be found.');
+    }
+    return opts.fetchImpl(url, init);
+  };
+}
+
+test('Shield through the real Worker: read, switch, allow, clear; the website and the app share it', async () => {
+  const { opts } = setup();
+  const { id, secret } = await createMyceliumSecret(opts);
+  const config = { profileId: id, apiKey: secret };
+  assert.deepEqual(await fetchShield(config, opts), { on: false, allow: [] });
+  await setShield(config, true, opts);
+  await allowDomain(config, 'mixpanel.com', opts);
+  assert.deepEqual(await fetchShield(config, opts), { on: true, allow: ['mixpanel.com'] });
+
+  globalThis.fetch = async () => new Response(new Uint8Array([1, 2, 3]));
+  await opts.fetchImpl(`https://srv.test/dns-query/${id}?dns=${dnsQuery('ad.doubleclick.net')}`);
+  await opts.fetchImpl(`https://srv.test/dns-query/${id}?dns=${dnsQuery('api.mixpanel.com')}`);
+  const status = Object.fromEntries((await fetchMyceliumContacts(config, '-1h', opts)).map((c) => [c.domain, c.status]));
+  assert.deepEqual(status, { 'ad.doubleclick.net': 'blocked', 'api.mixpanel.com': 'default' });
+  assert.deepEqual(await fetchMyceliumBlocked(config, opts), []); // Shield is not on the block list
+
+  await unallowDomain(config, 'mixpanel.com', opts);
+  await clearShield(config, opts);
+  assert.deepEqual(await fetchShield(config, opts), { on: false, allow: [] });
+  const other = (await createMyceliumSecret(opts)).secret;
+  await assert.rejects(setShield({ profileId: id, apiKey: other }, true, opts), (e) => /does not match/.test(e.message) && !e.message.includes(other));
+});
+
+test('recovery key: pasted with spaces, ID from the server, wrong key refused without echoing it', async () => {
+  const { opts } = setup();
+  const { id, secret } = await createMyceliumSecret(opts);
+  assert.equal(parseRecoveryKey(` ${secret.slice(0, 20)}\n${secret.slice(20)} `), secret);
+  assert.equal(parseRecoveryKey('abc'), null);
+  assert.equal(await idForRecoveryKey(secret, opts), id);
+  const fake = 'A'.repeat(43);
+  const { deriveId } = (await import(new URL('../../../../server/src/logs.ts', import.meta.url).href));
+  assert.equal(await idForRecoveryKey(fake, opts), await deriveId(fake)); // any well-formed key has an ID; it is empty
+  await assert.rejects(idForRecoveryKey('short', opts), (e) => /did not accept/.test(e.message) && !e.message.includes('short'));
+});
+
+test('profile check: active only when this ID gets the lookups; probes never show as lookups', async () => {
+  const { opts } = setup();
+  const mine = await createMyceliumSecret(opts);
+  const website = await createMyceliumSecret(opts);
+  const config = { profileId: mine.id, apiKey: mine.secret };
+  globalThis.fetch = async () => new Response(new Uint8Array([1, 2, 3]));
+  const fast = { base: 'https://srv.test', gapMs: 1 };
+  assert.equal(await checkMyceliumProfile(config, { ...fast, fetchImpl: phone(opts, mine.id) }), 'active');
+  assert.equal(await checkMyceliumProfile(config, { ...fast, fetchImpl: phone(opts, website.id) }), 'inactive');
+  assert.equal(await checkMyceliumProfile(config, { ...fast, fetchImpl: phone(opts, null) }), 'inactive');
+  const offline = async () => { throw new TypeError('Network request failed'); };
+  assert.equal(await checkMyceliumProfile(config, { ...fast, fetchImpl: offline }), 'unknown');
+  assert.deepEqual(await fetchMyceliumContacts(config, '-1h', opts), []);
+  assert.deepEqual(await fetchMyceliumContacts({ profileId: website.id, apiKey: website.secret }, '-1h', opts), []);
 });

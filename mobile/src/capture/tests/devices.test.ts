@@ -8,7 +8,7 @@ import { store } from './stubs/expo-secure-store.mjs';
 import { shared } from './stubs/react-native.mjs';
 import * as devices from '../devices';
 import { fetchContacts } from '../index';
-import { blockMyceliumDomain, MYCELIUM_SERVER } from '../server';
+import { blockMyceliumDomain, createMyceliumSecret, fetchShield, MYCELIUM_SERVER, setShield } from '../server';
 
 const { default: worker } = await import(new URL('../../../../server/src/index.ts', import.meta.url).href);
 const sql = new DatabaseSync(':memory:');
@@ -118,4 +118,44 @@ test('max devices', async () => {
   store.clear();
   for (let i = 0; i < devices.MAX_DEVICES; i++) await devices.addDevice(`D${i}`);
   await assert.rejects(devices.addDevice('one more'), /up to 10 devices/);
+});
+
+test("website recovery key: same ID and lists as the website; reset leaves the website's Shield and list alone", async () => {
+  store.clear();
+  const blocked = (id) => sql.prepare('SELECT domain FROM blocks WHERE id = ?').all(id).map((r) => r.domain).sort();
+  const own = await devices.ensureThisDevice();
+  await setShield(own.config, true);
+  await blockMyceliumDomain(own.config, 'facebook.net');
+
+  const web = await createMyceliumSecret();
+  const webCfg = { profileId: web.id, apiKey: web.secret };
+  await setShield(webCfg, true);
+  await blockMyceliumDomain(webCfg, 'doubleclick.net');
+
+  await assert.rejects(devices.adoptRecoveryKey('not a key'), /not a Mycelium recovery key/);
+  const got = await devices.adoptRecoveryKey(`  ${web.secret}\n`);
+  assert.equal(got.device.id, web.id);
+  assert.equal(got.device.fromWebsite, true);
+  assert.deepEqual(got.config, webCfg);
+  assert.equal(got.replaced, own.device.id);
+  assert.equal(got.cleared, true);
+  assert.deepEqual(blocked(own.device.id), []); // the replaced own ID: Shield off, list empty
+  const me = (await devices.listDevices())[0];
+  assert.deepEqual([me.id, me.self, me.fromWebsite], [web.id, true, true]);
+  assert.equal(store.get('myceliumSecret'), web.secret);
+  assert.deepEqual((await devices.ensureThisDevice()).config, webCfg); // never replaced by a new ID
+
+  assert.equal(await devices.resetThisDevice(), true);
+  assert.equal(store.has('myceliumSecret'), false);
+  assert.equal(store.has('myceliumFromWebsite'), false);
+  assert.deepEqual(blocked(web.id), ['doubleclick.net', '~shield']); // the website keeps working
+  assert.deepEqual(await fetchShield(webCfg), { on: true, allow: [] });
+});
+
+test('reset of an own ID also turns Shield off', async () => {
+  store.clear();
+  const me = await devices.ensureThisDevice();
+  await setShield(me.config, true);
+  assert.equal(await devices.resetThisDevice(), true);
+  assert.deepEqual(sql.prepare('SELECT domain FROM blocks WHERE id = ?').all(me.device.id), []);
 });

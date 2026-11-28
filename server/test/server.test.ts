@@ -1183,6 +1183,17 @@ test('server marks blocked lookups in /logs, so the website can confirm the bloc
   assert.equal(d.refused, 1);
 });
 
+test("website skips the app's profile checks (names under its own host)", () => {
+  const seen = new Map();
+  const rows = [
+    { timestamp: '2026-11-28T10:00:00.000Z', domain: 'p-abc123.mycelium.test', status: 'default' },
+    { timestamp: '2026-11-28T10:00:00.000Z', domain: 'mycelium.test', status: 'default' },
+    { timestamp: '2026-11-28T10:00:01.000Z', domain: 'example.test', status: 'default' },
+  ];
+  assert.equal(web.mergeLogs(seen, rows, new Map(), 'mycelium.test'), 2);
+  assert.deepEqual([...seen.values()].map((c) => c.domain).sort(), ['example.test', 'mycelium.test']);
+});
+
 test('tracker list has app-analytics-services.com as Google analytics', () => {
   const list = JSON.parse(readFileSync(new URL('../public/trackers.json', import.meta.url), 'utf8'));
   assert.deepEqual(list['app-analytics-services.com'], { company: 'Google', category: 'analytics' });
