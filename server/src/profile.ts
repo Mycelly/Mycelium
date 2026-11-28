@@ -10,6 +10,9 @@ async function uuid(seed: string): Promise<string> {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
+/** Short id in the name, so the app's and the website's profiles can be told apart in Settings. */
+export const profileName = (id: string) => `Mycelium DNS · ${id.slice(0, 4)}`;
+
 export async function mobileconfig(origin: string, id: string): Promise<string> {
   const url = `${origin}/dns-query/${id}`;
   const [outer, inner] = await Promise.all([uuid(`profile:${id}`), uuid(`dns:${id}`)]);
@@ -28,7 +31,7 @@ export async function mobileconfig(origin: string, id: string): Promise<string> 
         <string>${url}</string>
       </dict>
       <key>PayloadDisplayName</key>
-      <string>Mycelium DNS</string>
+      <string>${profileName(id)}</string>
       <key>PayloadIdentifier</key>
       <string>dev.mycelium.dns.${id}.settings</string>
       <key>PayloadType</key>
@@ -42,7 +45,7 @@ export async function mobileconfig(origin: string, id: string): Promise<string> 
   <key>PayloadDescription</key>
   <string>Sends this iPhone's DNS lookups, encrypted, to the Mycelium server on Cloudflare. The server and Cloudflare see every domain looked up. The server keeps the time and domain for 24 hours, without your IP address. Remove this profile to stop.</string>
   <key>PayloadDisplayName</key>
-  <string>Mycelium DNS</string>
+  <string>${profileName(id)}</string>
   <key>PayloadIdentifier</key>
   <string>dev.mycelium.dns.${id}</string>
   <key>PayloadRemovalDisallowed</key>

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <title>Mycelium</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+<main>
+  <h1>Mycelium</h1>
+  <p class="lead">See which trackers your iPhone contacts. No app and no account.</p>
+
+  <!-- 1. Before install -->
+  <section id="intro" hidden>
+    <h2>Before you start</h2>
+    <div class="group">
+      <div class="row">
+        <p>You install a DNS profile on your iPhone. From then on, every domain your iPhone looks up (like <code>instagram.com</code> or <code>doubleclick.net</code>) is sent, encrypted, to the Mycelium server.</p>
+      </div>
+      <div class="row">
+        <p><b>Our server and Cloudflare see every domain your iPhone looks up.</b> The server runs on Cloudflare, which also sees your IP address when the phone connects.</p>
+        <p>The server keeps only the time and the domain, for 24 hours, then deletes them. It does not store your IP address and does not know which app made a lookup.</p>
+      </div>
+      <div class="row">
+        <p>Only this Safari can read your lookups. It keeps a secret that never leaves this phone except to read them.</p>
+      </div>
+    </div>
+
+    <h2>How to stop</h2>
+    <div class="group">
+      <div class="row">
+        <p>Settings &gt; General &gt; VPN &amp; Device Management &gt; <b>Mycelium DNS</b> &gt; Remove Profile. Your iPhone goes back to its normal DNS at once.</p>
+      </div>
+    </div>
+
+    <div id="not-iphone" class="callout" hidden>This page is made for iPhone and iPad in Safari. The profile does not work on Android.</div>
+
+    <div class="btns">
+      <button id="create" class="primary">I understand, create my ID</button>
+    </div>
+    <p id="create-error" class="error" hidden></p>
+
+    <h2>Already have a secret?</h2>
+    <div class="group">
+      <div class="row">
+        <p class="small">If you saved your secret before, paste it to see your lookups again in this browser.</p>
+        <input id="restore-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Secret (43 characters)">
+        <div class="btns"><button id="restore">Restore</button></div>
+        <p id="restore-error" class="error" hidden></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Install the profile -->
+  <section id="install" hidden>
+    <h2>Install the profile</h2>
+    <div class="group">
+      <div class="row">
+        <ol>
+          <li>Tap <b>Download profile</b>, then <b>Allow</b>.</li>
+          <li>Within 8 minutes, open <b>Settings</b>, tap <b>Profile Downloaded</b>, then <b>Install</b>.</li>
+          <li>Come back here and tap <b>Show my lookups</b>.</li>
+        </ol>
+        <div class="btns">
+          <a id="profile-link" class="button primary" href="#">Download profile</a>
+          <button id="to-dash">Show my lookups</button>
+        </div>
+      </div>
+      <div class="row">
+        <p class="small">The profile is named <b id="profile-name">Mycelium DNS</b>. It contains only your ID, not your secret.</p>
+      </div>
+      <div class="row">
+        <p class="small"><b>Another DNS profile installed</b> (NextDNS, or Mycelium from the app)? Your iPhone uses one at a time. Choose it in Settings &gt; General &gt; VPN &amp; Device Management &gt; DNS. To go back, choose the other one there.</p>
+      </div>
+      <div class="row">
+        <p class="small">If the install is blocked away from home, Stolen Device Protection may be on. Try again at a familiar location.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Results -->
+  <section id="dash" hidden>
+    <p class="status"><span id="live-dot" class="dot"></span><span id="status">Loading…</span></p>
+    <p id="dash-error" class="error" hidden></p>
+
+    <div id="empty" class="group" hidden>
+      <div class="row">
+        <p><b>No lookups yet.</b></p>
+        <p class="small">Check that the profile is installed and chosen in Settings &gt; General &gt; VPN &amp; Device Management &gt; DNS. Then open a website or an app for a minute. This page checks again every 10 seconds.</p>
+        <div class="btns"><button id="show-install">Install steps</button></div>
+      </div>
+    </div>
+
+    <div id="results" hidden>
+      <h2>Last 24 hours</h2>
+      <div class="group">
+        <div class="row">
+          <p class="big" id="headline"></p>
+          <p class="sub" id="subline"></p>
+          <div class="bar"><span id="bar"></span></div>
+        </div>
+      </div>
+
+      <h2>Companies</h2>
+      <div class="group" id="companies"></div>
+      <p class="note">Tap a company to see its domains. Live lookups have no app names.</p>
+
+      <h2>Latest lookups</h2>
+      <div class="group" id="lookups"></div>
+    </div>
+
+    <h2>Privacy</h2>
+    <div class="group">
+      <div class="row">
+        <p class="small">Your lookups go to the Mycelium server on Cloudflare. <b>Both see every domain your iPhone looks up</b>, and Cloudflare sees your IP address when the phone connects. The server keeps time and domain for 24 hours, without your IP address.</p>
+      </div>
+      <div class="row">
+        <p class="small">To stop: Settings &gt; General &gt; VPN &amp; Device Management &gt; <b id="remove-name">Mycelium DNS</b> &gt; Remove Profile.</p>
+      </div>
+    </div>
+
+    <h2>This browser</h2>
+    <div class="group">
+      <div class="row">
+        <p class="small">Your ID: <span class="mono" id="my-id"></span></p>
+        <p class="small">Save your secret somewhere private if you want to read your lookups after clearing Safari's data.</p>
+        <div class="btns">
+          <button id="copy-secret">Copy secret</button>
+          <button id="forget" class="danger">Forget on this browser</button>
+        </div>
+        <p id="copy-note" class="small" hidden></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- App Privacy Report: read in this browser, never uploaded. Works without the profile. -->
+  <section id="report">
+    <h2>Per app: App Privacy Report</h2>
+    <div class="group">
+      <div class="row">
+        <p class="small">Live lookups cannot show which app made them. Your iPhone's own App Privacy Report can.</p>
+        <ol class="small">
+          <li>Settings &gt; Privacy &amp; Security &gt; App Privacy Report. Turn it on if it is off and use your phone for a while.</li>
+          <li>At the bottom, tap <b>Save App Activity</b> and save it to Files.</li>
+          <li>Choose that file here.</li>
+        </ol>
+        <div class="btns">
+          <label class="button" for="report-file">Choose file</label>
+          <input id="report-file" type="file" accept=".ndjson,.json,.txt,application/x-ndjson,application/json,text/plain" hidden>
+          <button id="report-clear" hidden>Clear</button>
+        </div>
+        <p class="small">The file is read on this phone only. It is never uploaded.</p>
+        <p id="report-error" class="error" hidden></p>
+      </div>
+    </div>
+    <div id="report-results" hidden>
+      <h2>Report summary</h2>
+      <div class="group">
+        <div class="row">
+          <p class="big" id="report-headline"></p>
+          <p class="sub" id="report-subline"></p>
+        </div>
+      </div>
+      <h2>Apps that contacted trackers</h2>
+      <div class="group" id="report-apps"></div>
+      <h2>Companies in the report</h2>
+      <div class="group" id="report-companies"></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

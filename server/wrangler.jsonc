@@ -4,6 +4,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
+  // Website (public/). Files are served without running the Worker (free, not counted); other paths go to src/.
+  "assets": { "directory": "./public" },
   // No Workers Logs: nothing about requests is kept in the Cloudflare dashboard.
   "observability": { "enabled": false },
   // Hourly: delete lookups older than 24 h.

@@ -49,6 +49,10 @@ Mycelium shows which domains and trackers your phone contacts. No account and no
   is read on the phone and not sent anywhere.
 - Stop: remove the profile in Settings > General > VPN & Device Management.
 
+**Website (`server/public/`, served by the same Worker):** the same Mycelium server capture as above, from
+Safari without the app. The secret is kept in Safari's storage on the phone and only sent to read your lookups.
+An App Privacy Report chosen on the page is read in the browser and never uploaded.
+
 ## Build
 
 Requirements: JDK 17, Android SDK (platform 36), `python3` (Pillow optional, for the sprite checks).

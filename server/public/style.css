@@ -1,0 +1,72 @@
+/* Design A (Native): iOS grouped lists. Tokens copied from mobile/src/theme (native). */
+:root {
+  --bg: #f2f2f7; --surface: #ffffff; --text: #000000; --muted: #6b6b70; --faint: #c7c7cc;
+  --separator: #e5e5ea; --accent: #007aff; --on-accent: #ffffff; --tracker: #007aff; --track: #e5e5ea;
+  --danger: #ff3b30; --note-bg: #fff4d6; --note-text: #8a5a00;
+  --radius: 12px; --mono: ui-monospace, Menlo, monospace;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000; --surface: #1c1c1e; --text: #ffffff; --muted: #8e8e93; --faint: #48484a;
+    --separator: #38383a; --accent: #0a84ff; --tracker: #0a84ff; --track: #2c2c2e;
+    --danger: #ff453a; --note-bg: #3a2e10; --note-text: #ffd60a;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 17px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+}
+main { max-width: 640px; margin: 0 auto; padding: 16px 16px 48px; }
+h1 { font-size: 34px; line-height: 1.15; margin: 20px 0 4px; font-weight: 700; letter-spacing: -0.02em; }
+.lead { color: var(--muted); margin: 0 0 8px; }
+h2 { font-size: 13px; font-weight: 400; text-transform: uppercase; letter-spacing: 0.02em; color: var(--muted); margin: 28px 16px 6px; }
+.group { background: var(--surface); border-radius: var(--radius); overflow: hidden; }
+.row { padding: 12px 16px; border-top: 0.5px solid var(--separator); }
+.row:first-child { border-top: 0; }
+.row p { margin: 0; }
+.row p + p, .row ol, .row ul { margin-top: 6px; }
+.note { color: var(--muted); font-size: 13px; margin: 6px 16px 0; }
+.small { font-size: 15px; color: var(--muted); }
+ol, ul { padding-left: 20px; margin: 0; }
+li + li { margin-top: 4px; }
+b { font-weight: 600; }
+code, .mono { font-family: var(--mono); font-size: 15px; word-break: break-all; }
+.btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+button, .button {
+  appearance: none; border: 0; border-radius: 10px; padding: 11px 16px; font: inherit; font-weight: 600;
+  background: var(--track); color: var(--accent); cursor: pointer; text-decoration: none; display: inline-block;
+}
+button.primary, .button.primary { background: var(--accent); color: var(--on-accent); }
+button.link { background: none; padding: 0; font-weight: 400; }
+button.danger { color: var(--danger); }
+button:disabled { opacity: 0.5; }
+input[type="text"], input[type="password"] {
+  width: 100%; font: inherit; font-family: var(--mono); padding: 10px 12px; margin-top: 8px;
+  border: 0.5px solid var(--separator); border-radius: 10px; background: var(--bg); color: var(--text);
+}
+.callout { background: var(--note-bg); color: var(--note-text); border-radius: var(--radius); padding: 12px 16px; margin-top: 12px; }
+.error { color: var(--danger); }
+.status { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #34c759; margin-right: 6px; vertical-align: 1px; }
+.dot.off { background: var(--faint); }
+.big { font-size: 28px; font-weight: 700; line-height: 1.2; margin: 0; }
+.bar { height: 6px; border-radius: 3px; background: var(--track); margin-top: 10px; overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--tracker); }
+.company { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.company .count { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+details summary { list-style: none; cursor: pointer; }
+details summary::-webkit-details-marker { display: none; }
+details[open] .company .count::after { content: " ▾"; }
+details:not([open]) .company .count::after { content: " ▸"; }
+.sub { color: var(--muted); font-size: 15px; }
+.domains { margin-top: 6px; font-family: var(--mono); font-size: 13px; color: var(--muted); word-break: break-all; }
+.lookup { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; padding: 8px 16px; border-top: 0.5px solid var(--separator); }
+.lookup:first-child { border-top: 0; }
+.lookup .d { font-family: var(--mono); font-size: 13px; word-break: break-all; }
+.lookup.t { box-shadow: inset 3px 0 0 var(--tracker); }
+.lookup .who { color: var(--muted); white-space: nowrap; font-size: 13px; }
+.tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 9px; background: var(--note-bg); color: var(--note-text); margin-left: 6px; vertical-align: 2px; }
+[hidden] { display: none !important; }

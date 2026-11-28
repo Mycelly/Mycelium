@@ -74,8 +74,24 @@
   - Passed on a real iPhone (Luka's, tested together with Luka), Sat 28 Nov: setup test saw 58 lookups in the last
     10 minutes; Overview showed 8 tracker lookups of 162 and 3 companies.
 
+- Task 1: distribution research in docs/distribution.md. koiafk picked option A (website).
+- Task 4 (built and tested locally, NOT deployed): website in `server/public/`, served by the Worker as static
+  assets (free, not counted). Design A (light + dark).
+  - Before install: our server and Cloudflare see every domain looked up; how to remove the profile.
+  - Create ID (`POST /new`, never replaces a saved secret), Download profile (`/profile/<id>`, id only),
+    dashboard: "X of Y lookups went to trackers", companies (tap for domains), latest 30 lookups, live every
+    10 s (incremental, paused in background, backoff on errors). Copy secret / Restore with secret / Forget.
+  - App Privacy Report import: parsed in the browser, never uploaded; apps that contacted trackers + companies.
+  - Profile name now "Mycelium DNS · <first 4 of id>" (app and website profiles can be told apart).
+    `/dns-query` unchanged.
+  - Tests: parity of `public/lib.js` with the app's capture code (matching on every list entry, report summary,
+    id derivation), trackers.json sync. Headless Edge at iPhone size against `wrangler dev`: intro text, create,
+    create-again keeps secret, empty state, 6 real DNS queries answered, live refresh showed "4 of 6 lookups went
+    to trackers", Google 2 / Meta 2; secret never in a URL; report import: bad file error, fixture
+    "2 of 2 apps", only request GET /trackers.json; no console errors.
+
 ## In progress
-- Task 1: distribution research written to docs/distribution.md (options, needs, costs). Waiting for koiafk to pick one; nothing built.
+- Task 4: deploy (needs OK), then test on a real iPhone in Safari.
 
 ## Blocked / needs Luka
 - Text that assumes NextDNS (live data can now come from the Mycelium server). Use
@@ -103,6 +119,14 @@
   Settings > Profile Downloaded > Install (if NextDNS is installed too, pick Mycelium DNS under General > VPN &
   Device Management > DNS). Open Safari, back to the app > Save and test -> "Connected… saw N lookups". Then Live.
   Create ID again does nothing while one is saved; Reset asks first.
+- Website: open https://mycelium-dns.mycelium-server.workers.dev in Safari > I understand, create my ID >
+  Download profile > Allow > Settings > Profile Downloaded > Install > back > Show my lookups. Open a few sites:
+  counts grow within 10 s. Choose file with an App Privacy Report: apps + companies, nothing uploaded.
+  Same iPhone as the app: both profiles show in Settings > General > VPN & Device Management > DNS as
+  "Mycelium DNS · xxxx"; only the chosen one is active. Pick the app's one again (its 4 letters are the start of
+  the ID in the app's Guided setup) to switch back; removing the website's profile also switches back.
+- Local website: `cd server; npx wrangler d1 execute mycelium-dns --local --file=schema.sql; npx wrangler dev`,
+  open http://127.0.0.1:8787 (PowerShell 5: use 127.0.0.1, not localhost).
 - Windows PowerShell 5.1 talking to the server: set TLS 1.2 first
   (`[Net.ServicePointManager]::SecurityProtocol = 'Tls12'`), or use curl.exe.
 - `cd mobile; npm install; npx expo start`, scan the QR code in Expo Go.

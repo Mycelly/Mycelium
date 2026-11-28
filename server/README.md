@@ -9,6 +9,12 @@ Cloudflare Worker (free plan) + D1. DNS-over-HTTPS forwarder that keeps (id, sec
 | `POST /new` | `{ secret, id }`. `id = base32(SHA-256(secret))[:24]`. Nothing is stored. |
 | `GET /logs?since=-24h\|ISO&cursor=&limit=1000` | `Authorization: Bearer <secret>`. `{ id, data: [{timestamp, domain}], meta: { cursor } }`, newest first, max 1000 per page. |
 
+`/` is the website (`public/`, Workers static assets: free, not counted in the request limit). Design A.
+Create ID (secret in Safari `localStorage`, only ever sent in the `Authorization` header), install the profile,
+live dashboard (10 s, paused in background), App Privacy Report import read in the browser. `public/lib.js`
+must match `mobile/src/capture` (parity tests in `mobile/src/capture/tests/web.test.ts`).
+`public/trackers.json` is a copy of the engine list (test fails if it drifts).
+
 Hourly cron deletes rows older than 24 h. `observability` is off. No IPs are read.
 
 Free plan limits: 100k Worker requests/day (one per DNS lookup), D1 100k rows written/day
