@@ -5,208 +5,191 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="See which trackers your iPhone looks up. One DNS profile, no app, no account.">
+  <meta name="theme-color" content="#f4f3ef" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Mycelium">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>Mycelium</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
 <main>
-  <h1>Mycelium</h1>
-  <p class="lead">See which trackers your iPhone contacts. No app and no account.</p>
+  <header class="top">
+    <span class="brand"><img src="/icon.svg" alt="" width="28" height="28">Mycelium</span>
+    <span id="status" class="status" role="status" hidden><span id="status-dot" class="dot" aria-hidden="true"></span><span id="status-text"></span></span>
+  </header>
 
-  <!-- 1. Before install -->
+  <!-- 1. Start -->
   <section id="intro" hidden>
-    <p class="lead">Three steps, about two minutes: create an ID, install a DNS profile, watch your lookups. Read this first, then tap the blue button below.</p>
-    <h2>Before you start</h2>
-    <div class="group">
-      <div class="row">
-        <p>You install a DNS profile on your iPhone. From then on, every domain your iPhone looks up (like <code>instagram.com</code> or <code>doubleclick.net</code>) is sent, encrypted, to the Mycelium server.</p>
+    <h1>See which trackers your iPhone talks to</h1>
+    <p class="lead">One DNS profile. No app, no account, about two minutes.</p>
+    <ul class="card points">
+      <li><b>Our server and Cloudflare see every domain</b> your iPhone looks up while the profile is on.</li>
+      <li><b>Deleted after 24 hours.</b> We keep the time and the domain, never your IP address.</li>
+      <li><b>Remove the profile any time</b> in Settings to stop.</li>
+    </ul>
+    <details class="plain">
+      <summary>Details</summary>
+      <!-- Shared text: shown here on the start screen and under Privacy and settings in the results. -->
+      <div id="details-body" class="plain-body">
+      <div id="privacy-text" class="prose">
+        <p>The profile sends every domain your iPhone looks up (like <code>instagram.com</code> or <code>doubleclick.net</code>), encrypted, to the Mycelium server on Cloudflare. <b>Our server and Cloudflare see every domain.</b> Cloudflare also sees your IP address when the phone connects.</p>
+        <p>The server keeps the time, the domain and whether it was blocked, and deletes them after 24 hours. It does not store your IP address and cannot tell which app made a lookup.</p>
+        <p>If you block domains, the server keeps your block list (only the domains) until you unblock them or tap Forget on this browser.</p>
+        <p>While the profile is on, lookups from devices using your iPhone's Personal Hotspot can be included, and we can't tell which device made them.</p>
+        <p>Your recovery key stays in this browser. It is sent only to read your lookups and change your block list, never in a link.</p>
+        <p>To stop: Settings &gt; General &gt; VPN &amp; Device Management &gt; <b class="profile-name">Mycelium DNS</b> &gt; Remove Profile. Your iPhone goes back to its normal DNS and nothing is blocked any more.</p>
       </div>
-      <div class="row">
-        <p><b>Our server and Cloudflare see every domain your iPhone looks up.</b> The server runs on Cloudflare, which also sees your IP address when the phone connects.</p>
-        <p>The server keeps only the time, the domain and whether it was blocked, and deletes them after 24 hours. It does not store your IP address and does not know which app made a lookup.</p>
-        <p>If you block domains, the server also keeps your block list (only the domains) until you unblock them or tap <b>Forget on this browser</b>.</p>
-        <p><b>While this profile is on, lookups from devices using your iPhone's Personal Hotspot (like a laptop) can be included too, and we can't tell which device made them.</b></p>
       </div>
-      <div class="row">
-        <p>Only this Safari can read your lookups. It keeps a secret that never leaves this phone except to read them.</p>
-      </div>
-    </div>
-
-    <h2>How to stop</h2>
-    <div class="group">
-      <div class="row">
-        <p>Settings &gt; General &gt; VPN &amp; Device Management &gt; <b>Mycelium DNS</b> &gt; Remove Profile. Your iPhone goes back to its normal DNS, and nothing is blocked any more.</p>
-      </div>
-    </div>
-
-    <div id="not-iphone" class="callout" hidden>This page is made for iPhone and iPad in Safari. The profile does not work on Android.</div>
-
-    <div class="btns">
-      <button id="create" class="primary">I understand, create my ID</button>
-    </div>
+    </details>
+    <p id="not-iphone" class="callout" hidden>Made for iPhone and iPad in Safari. The profile does not work on Android.</p>
+    <button id="create" class="primary wide" type="button">Start</button>
+    <p class="fine">Creates your private ID and downloads the profile.</p>
     <p id="create-error" class="error" role="alert" hidden></p>
 
-    <h2>Already have a secret?</h2>
-    <div class="group">
-      <div class="row">
-        <p class="small">If you saved your secret before, paste it to see your lookups again in this browser.</p>
-        <input id="restore-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Secret (43 characters)" aria-label="Secret">
-        <div class="btns"><button id="restore">Restore</button></div>
+    <details id="restore-box" class="fold">
+      <summary>Have a recovery key?</summary>
+      <div class="fold-body">
+        <p id="home-note" class="small" hidden>This Home Screen app keeps its own storage, separate from Safari. Paste the recovery key you copied in Safari under Privacy and settings.</p>
+        <p id="restore-hint" class="small">Paste your recovery key to see your lookups in this browser.</p>
+        <div class="field">
+          <input id="restore-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Recovery key" aria-label="Recovery key">
+          <button id="paste" type="button" class="secondary" hidden>Paste</button>
+        </div>
+        <button id="restore" type="button" class="primary wide">Open my lookups</button>
         <p id="restore-error" class="error" role="alert" hidden></p>
       </div>
+    </details>
+    <!-- App Privacy Report: read in this browser, never uploaded. Works without the profile. Moves to the results. -->
+    <div id="report-slot-intro">
+    <details id="report" class="fold">
+      <summary>App Privacy Report</summary>
+      <div class="fold-body">
+        <p class="small">Live lookups can't show which app made them. Your iPhone's own App Privacy Report can.</p>
+        <ol class="small numbered">
+          <li>Settings &gt; Privacy &amp; Security &gt; App Privacy Report. Turn it on if it is off and use your phone for a while.</li>
+          <li>At the bottom, tap <b>Save App Activity</b> and save it to Files.</li>
+          <li>Choose that file here.</li>
+        </ol>
+        <div class="row-btns">
+          <button id="report-pick" type="button" class="secondary">Choose file</button>
+          <input id="report-file" type="file" accept=".ndjson,.json,.txt,application/x-ndjson,application/json,text/plain" hidden>
+          <button id="report-clear" type="button" class="link" hidden>Clear</button>
+        </div>
+        <p class="fine">The file is read on this phone only. It is never uploaded.</p>
+        <p id="report-error" class="error" role="alert" hidden></p>
+        <div id="report-results" hidden>
+          <p id="report-headline" class="head"></p>
+          <p id="report-subline" class="sub"></p>
+          <h3>Apps that contacted trackers</h3>
+          <div id="report-apps" class="list"></div>
+          <h3>Companies in the report</h3>
+          <div id="report-companies" class="list"></div>
+        </div>
+      </div>
+    </details>
     </div>
   </section>
 
   <!-- 2. Install the profile -->
   <section id="install" hidden>
-    <h2>Install the profile</h2>
-    <div class="group">
-      <div class="row">
-        <ol>
-          <li>Tap <b>Download profile</b>, then <b>Allow</b>.</li>
-          <li>Within 8 minutes, open <b>Settings</b>, tap <b>Profile Downloaded</b>, then <b>Install</b>.</li>
-          <li>Come back here and tap <b>Show my lookups</b>.</li>
-        </ol>
-        <div class="btns">
-          <a id="profile-link" class="button primary" href="#">Download profile</a>
-          <button id="to-dash">Show my lookups</button>
-        </div>
+    <h1>Install the profile</h1>
+    <p class="lead">Safari asks to allow the download. Nothing showed up? Tap Download profile.</p>
+    <a id="profile-link" class="button secondary wide" href="#">Download profile</a>
+    <ol id="steps" class="card steps">
+      <li>Tap <b>Download profile</b>, then <b>Allow</b>.</li>
+      <li>Tap <b>Close</b>.</li>
+      <li>Open the <b>Settings</b> app.</li>
+      <li>Tap <b>Profile Downloaded</b>, near the top.</li>
+      <li>Tap <b>Install</b>, enter your passcode, then tap <b>Install</b> again. <span class="red">"Not Signed"</span> in red is expected: this profile is not signed.</li>
+      <li>Return to Mycelium.</li>
+    </ol>
+    <p class="fine">Your results open here by themselves after the first lookup arrives.</p>
+    <details class="fold">
+      <summary>Trouble installing?</summary>
+      <div class="fold-body">
+        <p class="small">Install within 8 minutes, or the iPhone deletes the downloaded profile. Then tap Download profile again.</p>
+        <p class="small">No Profile Downloaded in Settings? Open Settings &gt; General &gt; VPN &amp; Device Management, tap the downloaded profile and tap Install.</p>
+        <p class="small">Another DNS profile installed (like NextDNS, or Mycelium from the app)? Your iPhone uses one at a time. Choose <b class="profile-name">Mycelium DNS</b> under Settings &gt; General &gt; VPN &amp; Device Management &gt; DNS.</p>
+        <p class="small">Install blocked away from home? Stolen Device Protection may be on. Try again at a familiar location.</p>
       </div>
-      <div class="row">
-        <p class="small">The profile is named <b id="profile-name">Mycelium DNS</b>. It contains only your ID, not your secret.</p>
-      </div>
-      <div class="row">
-        <p class="small"><b>Another DNS profile installed</b> (NextDNS, or Mycelium from the app)? Your iPhone uses one at a time. Choose it in Settings &gt; General &gt; VPN &amp; Device Management &gt; DNS. To go back, choose the other one there.</p>
-      </div>
-      <div class="row">
-        <p class="small">If the install is blocked away from home, Stolen Device Protection may be on. Try again at a familiar location.</p>
-      </div>
-    </div>
+    </details>
+    <p class="skip"><button id="skip" type="button" class="link">Skip</button></p>
   </section>
 
   <!-- 3. Results -->
   <section id="dash" hidden>
-    <p class="status"><span id="live-dot" class="dot" aria-hidden="true"></span><span id="status">Loading…</span></p>
-    <p id="dash-error" class="error" role="alert" hidden></p>
-
-    <div id="empty" class="group" hidden>
-      <div class="row">
-        <p><b>No lookups yet.</b></p>
-        <p class="small">Check that the profile is installed and chosen in Settings &gt; General &gt; VPN &amp; Device Management &gt; DNS. Then open a website or an app for a minute. This page checks again every 10 seconds.</p>
-        <div class="btns"><button id="show-install">Install steps</button></div>
-      </div>
+    <div id="empty" class="card pad" hidden>
+      <p class="head">No lookups yet</p>
+      <p class="small">Is the profile installed and chosen under Settings &gt; General &gt; VPN &amp; Device Management &gt; DNS? Open a website, then come back. This page checks every 10 seconds.</p>
+      <button id="show-install" type="button" class="secondary">Install steps</button>
     </div>
 
     <div id="results" hidden>
-      <h2>Last 24 hours</h2>
-      <div class="group">
-        <div class="row">
-          <p class="big" id="headline"></p>
-          <p class="sub" id="subline"></p>
-          <div class="bar" aria-hidden="true"><span id="bar"></span></div>
-        </div>
+      <div class="card hero">
+        <p class="label">Tracker lookups · last 24 hours</p>
+        <p class="hero-num"><span id="headline"></span><span id="blocked-count" class="pill ok" hidden></span></p>
+        <p id="subline" class="sub"></p>
+        <div id="chart" class="chart" aria-hidden="true"></div>
+        <div class="axis" aria-hidden="true"><span>24 h ago</span><span>now</span></div>
       </div>
 
-      <h2>Blocking</h2>
-      <div class="group">
-        <div class="row">
-          <div class="company"><p class="head" id="block-head"></p><span id="block-pill"></span></div>
-          <p class="sub" id="block-sub"></p>
-          <div class="btns">
-            <button id="block-all" type="button" class="danger-fill" hidden>Block all trackers</button>
-            <button id="unblock-all" type="button" hidden>Unblock all</button>
-            <button id="block-retry" type="button" hidden>Try again</button>
-          </div>
-          <p id="block-progress" class="small" role="status" hidden></p>
-          <p id="block-note" role="status" hidden></p>
-        </div>
-        <div class="row">
-          <p class="small">Blocking applies to new connections in about 30 seconds, not at once. If a page still loads, turn mobile data or Airplane Mode off and on. Blocked domains may break parts of apps and sites.</p>
-        </div>
+      <div class="card pad blocking">
+        <div class="between"><p id="block-head" class="head"></p><span id="block-pill"></span></div>
+        <p id="block-sub" class="sub"></p>
+        <button id="block-all" type="button" class="primary wide" hidden>Block all trackers</button>
+        <button id="block-retry" type="button" class="secondary" hidden>Try again</button>
+        <p id="block-progress" class="small" role="status" hidden></p>
+        <p id="block-note" role="status" hidden></p>
+        <p id="unblock-line" class="small" hidden>Something broke? <button id="unblock-all" type="button" class="link">Unblock all</button></p>
       </div>
 
       <h2>Companies</h2>
-      <div class="group" id="companies"></div>
-      <p class="note">Tap a company to see its domains and block them. Live lookups have no app names.</p>
-
-      <h2>Latest lookups</h2>
-      <div class="group" id="lookups"></div>
+      <div id="companies" class="stack"></div>
+      <p class="note">Domains and times only. Live lookups can't show which app made them.</p>
     </div>
 
-    <h2>Privacy</h2>
-    <div class="group">
-      <div class="row">
-        <p class="small">Your lookups go to the Mycelium server on Cloudflare. <b>Both see every domain your iPhone looks up</b>, and Cloudflare sees your IP address when the phone connects. The server keeps the time, the domain and whether it was blocked, deletes them after 24 hours, and never stores your IP address.</p>
-        <p class="small">Your block list (only the domains you block) is kept on the server until you unblock them or tap Forget on this browser.</p>
-        <p class="small">Lookups from devices on your iPhone's Personal Hotspot can be included, and we can't tell which device made them.</p>
-      </div>
-      <div class="row">
-        <p class="small">To stop: Settings &gt; General &gt; VPN &amp; Device Management &gt; <b id="remove-name">Mycelium DNS</b> &gt; Remove Profile.</p>
-      </div>
-    </div>
-
-    <h2>This browser</h2>
-    <div class="group">
-      <div class="row">
-        <p class="small">Your ID: <span class="mono" id="my-id"></span></p>
-        <p class="small">Save your secret somewhere private if you want to read your lookups after clearing Safari's data.</p>
-        <div class="btns">
-          <button id="copy-secret" type="button">Copy secret</button>
-          <button id="forget" type="button" class="danger">Forget on this browser</button>
+    <div class="stack folds">
+      <details id="fold-lookups" class="fold">
+        <summary>Latest lookups</summary>
+        <div id="lookups" class="list"></div>
+      </details>
+      <div id="report-slot-dash"></div>
+      <details id="fold-privacy" class="fold">
+        <summary>Privacy and settings</summary>
+        <div class="fold-body">
+          <div id="privacy-slot"></div>
+          <h3>Recovery key</h3>
+          <p class="small">Your recovery key reads these lookups and changes your block list. It stays in this browser. Keep a copy somewhere private to see your lookups after clearing Safari's data.</p>
+          <p id="home-tip" class="small">Add to Home Screen: tap Share, then Add to Home Screen. The Home Screen app has its own storage, separate from Safari, so copy your recovery key first and paste it there.</p>
+          <button id="copy-secret" type="button" class="secondary">Copy recovery key</button>
+          <p id="copy-note" class="small" role="status" hidden></p>
+          <p class="small">ID: <span id="my-id" class="mono"></span></p>
+          <h3>This browser</h3>
+          <p class="small">Forget removes your block list from the server, then the ID and recovery key from this browser.</p>
+          <button id="forget" type="button" class="link danger">Forget on this browser</button>
+          <p id="forget-error" class="error" role="alert" hidden></p>
+          <button id="forget-anyway" type="button" class="link danger" hidden>Forget anyway</button>
         </div>
-        <p id="copy-note" class="small" role="status" hidden></p>
-        <p id="forget-error" class="error" role="alert" hidden></p>
-        <div class="btns"><button id="forget-anyway" type="button" class="danger" hidden>Forget anyway</button></div>
-      </div>
+      </details>
     </div>
   </section>
 
-  <!-- App Privacy Report: read in this browser, never uploaded. Works without the profile. -->
-  <section id="report">
-    <h2>Per app: App Privacy Report</h2>
-    <div class="group">
-      <div class="row">
-        <p class="small">Live lookups cannot show which app made them. Your iPhone's own App Privacy Report can.</p>
-        <ol class="small">
-          <li>Settings &gt; Privacy &amp; Security &gt; App Privacy Report. Turn it on if it is off and use your phone for a while.</li>
-          <li>At the bottom, tap <b>Save App Activity</b> and save it to Files.</li>
-          <li>Choose that file here.</li>
-        </ol>
-        <div class="btns">
-          <button id="report-pick">Choose file</button>
-          <input id="report-file" type="file" accept=".ndjson,.json,.txt,application/x-ndjson,application/json,text/plain" hidden>
-          <button id="report-clear" hidden>Clear</button>
-        </div>
-        <p class="small">The file is read on this phone only. It is never uploaded.</p>
-        <p id="report-error" class="error" role="alert" hidden></p>
-      </div>
-    </div>
-    <div id="report-results" hidden>
-      <h2>Report summary</h2>
-      <div class="group">
-        <div class="row">
-          <p class="big" id="report-headline"></p>
-          <p class="sub" id="report-subline"></p>
-        </div>
-      </div>
-      <h2>Apps that contacted trackers</h2>
-      <div class="group" id="report-apps"></div>
-      <h2>Companies in the report</h2>
-      <div class="group" id="report-companies"></div>
-    </div>
-  </section>
 </main>
 
 <dialog id="sheet" aria-labelledby="sheet-title" aria-describedby="sheet-text">
   <h2 id="sheet-title" class="sheet-title"></h2>
   <p id="sheet-text"></p>
   <div class="sheet-btns">
-    <button id="sheet-ok" type="button" class="danger-fill"></button>
-    <button id="sheet-cancel" type="button">Cancel</button>
+    <button id="sheet-ok" type="button" class="primary"></button>
+    <button id="sheet-cancel" type="button" class="secondary">Cancel</button>
   </div>
 </dialog>
 </body>

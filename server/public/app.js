@@ -1,15 +1,18 @@
-// Mycelium website. The secret stays in this browser's localStorage and is only sent in the Authorization header.
+// Mycelium website. The recovery key (stored as mycelium.secret) stays in this browser's localStorage and is sent only
+// in the Authorization header, never in a URL. Home Screen apps on iOS have their own storage: the key is pasted there.
 import {
-  appsWithTrackers, batchSummary, BLOCK_MAX, blockAllPlan, blocksApi, deriveId, mergeLogs, parsePrivacyReport, parseTrackers,
-  runBatch, SECRET_RE, summarize, trackerDomains,
+  appsWithTrackers, batchSummary, BLOCK_MAX, blockAllPlan, blocksApi, companyCards, deriveId, hasLookups, hourlySeries,
+  mergeLogs, parsePrivacyReport, parseRecoveryKey, parseTrackers, runBatch, SECRET_RE, summarize, trackerDomains,
 } from './lib.js';
 
 const KEY = { secret: 'mycelium.secret', id: 'mycelium.id', stage: 'mycelium.stage' };
 const EVERY_MS = 10_000;
+const WAIT_MS = 5_000;
 const MAX_DELAY_MS = 60_000;
 const LATE_MS = 5_000;
 const DAY_MS = 24 * 3600_000;
 const MAX_PAGES = 20;
+const DOMAINS_SHOWN = 4;
 const BLOCK_NOTE = 'Applies to new connections in about 30 seconds. If a page still loads, turn mobile data or Airplane Mode off and on.';
 const UNBLOCK_NOTE = 'Applies to new connections in about 30 seconds. If something still does not load, turn mobile data or Airplane Mode off and on.';
 const STOP_PATH = 'Settings > General > VPN & Device Management';
@@ -22,8 +25,9 @@ const store = {
 };
 const CATEGORY = { ads: 'Advertising', analytics: 'Analytics', fingerprinting: 'Fingerprinting', social: 'Social' };
 export const profileName = (id) => `Mycelium DNS · ${id.slice(0, 4)}`;
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = (n, one, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 const since24h = () => new Date(Date.now() - DAY_MS).toISOString();
+const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -37,6 +41,14 @@ function show(id, text) {
   e.hidden = false;
 }
 const hide = (id) => ($(id).hidden = true);
+
+/** The one status indicator (top right). kind: 'live' | 'wait' | 'error' | 'idle'; null hides it. */
+function setStatus(kind, text) {
+  $('status').hidden = !kind;
+  if (!kind) return;
+  $('status-dot').className = `dot ${kind}`;
+  if ($('status-text').textContent !== text) $('status-text').textContent = text;
+}
 
 let trackers = null;
 async function loadTrackers() {
@@ -72,26 +84,36 @@ function ask({ title, text, ok }) {
   });
 }
 
-// ---- Screens ----
+// ---- Screens: intro (Start) -> install (waits for the first lookup) -> dash (results) ----
 
 function render() {
   const id = store.get(KEY.id);
   const secret = store.get(KEY.secret);
   const ok = id && secret && SECRET_RE.test(secret);
-  const stage = ok ? store.get(KEY.stage) || 'install' : 'intro';
+  const stage = ok ? (store.get(KEY.stage) === 'dash' ? 'dash' : 'install') : 'intro';
   for (const s of ['intro', 'install', 'dash']) $(s).hidden = s !== stage;
+  // One copy of the privacy text and of the report import, moved to the screen that shows them.
+  $(stage === 'dash' ? 'privacy-slot' : 'details-body').append($('privacy-text'));
+  $(stage === 'dash' ? 'report-slot-dash' : 'report-slot-intro').append($('report'));
+  if (id) for (const e of document.querySelectorAll('.profile-name')) e.textContent = profileName(id);
   if (stage !== 'dash') live.stop();
+  if (stage !== 'install') waiter.stop();
   if (stage === 'intro') {
     const ios = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document;
     $('not-iphone').hidden = ios;
+    $('home-note').hidden = !standalone();
+    $('restore-hint').hidden = standalone();
+    if (standalone()) $('restore-box').open = true;
+    $('paste').hidden = typeof navigator.clipboard?.readText !== 'function';
+    setStatus(null);
   }
   if (stage === 'install') {
     $('profile-link').href = `/profile/${id}`;
-    $('profile-name').textContent = profileName(id);
+    waiter.start(secret);
   }
   if (stage === 'dash') {
     $('my-id').textContent = id;
-    $('remove-name').textContent = profileName(id);
+    $('home-tip').hidden = standalone();
     blocks.start(secret);
     live.start(secret);
   }
@@ -107,31 +129,47 @@ async function save(secret, id) {
   if (!store.set(KEY.secret, secret) || !store.set(KEY.id, id)) throw new Error('Safari did not let this page save data. Private Browsing is not supported.');
 }
 
+// Start: create the ID, show the install steps, then start the profile download. WebKit lets a tap's navigation
+// follow a fetch (up to 10 s); if Safari shows nothing anyway, the Download profile button is the fallback.
 $('create').addEventListener('click', async () => {
   const btn = $('create');
   hide('create-error');
-  if (store.get(KEY.secret)) return render(); // never replace a saved secret
-  const label = btn.textContent;
+  if (store.get(KEY.secret)) return render(); // never replace a saved key
   btn.disabled = true;
-  btn.textContent = 'Creating your ID…';
+  btn.textContent = 'Starting…';
   try {
-    const res = await fetch('/new', { method: 'POST' });
-    const body = await res.json();
+    let res;
+    try {
+      res = await fetch('/new', { method: 'POST' });
+    } catch {
+      throw new Error('Could not reach the Mycelium server. Check the internet connection.');
+    }
+    const body = await res.json().catch(() => ({}));
     if (!res.ok || !SECRET_RE.test(body.secret) || (await deriveId(body.secret)) !== body.id) throw new Error('The server could not create an ID. Try again.');
     await save(body.secret, body.id);
     go('install');
+    location.assign(`/profile/${body.id}`);
   } catch (e) {
-    show('create-error', e instanceof TypeError ? 'Could not reach the Mycelium server. Check the internet connection.' : e.message);
+    show('create-error', e.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = label;
+    btn.textContent = 'Start';
+  }
+});
+
+$('paste').addEventListener('click', async () => {
+  hide('restore-error');
+  try {
+    $('restore-input').value = (await navigator.clipboard.readText()).trim();
+  } catch {
+    show('restore-error', 'Pasting was blocked. Touch and hold the field, then tap Paste.');
   }
 });
 
 $('restore').addEventListener('click', async () => {
   hide('restore-error');
-  const secret = $('restore-input').value.trim();
-  if (!SECRET_RE.test(secret)) return show('restore-error', 'That is not a Mycelium secret. It has 43 letters, digits, - and _.');
+  const secret = parseRecoveryKey($('restore-input').value);
+  if (!secret) return show('restore-error', 'That is not a Mycelium recovery key. It has 43 letters, digits, - and _.');
   try {
     await save(secret, await deriveId(secret));
     $('restore-input').value = '';
@@ -141,7 +179,7 @@ $('restore').addEventListener('click', async () => {
   }
 });
 
-$('to-dash').addEventListener('click', () => go('dash'));
+$('skip').addEventListener('click', () => go('dash'));
 $('show-install').addEventListener('click', () => go('install'));
 
 $('copy-secret').addEventListener('click', async () => {
@@ -159,7 +197,7 @@ $('forget').addEventListener('click', async () => {
   hide('forget-anyway');
   const ok = await ask({
     title: 'Forget on this browser?',
-    text: `First your block list is removed from the server, so the profile stops blocking. Then your ID and secret are deleted from this browser. Without the secret you cannot read these lookups again; the server deletes them after 24 hours. The profile keeps sending lookups until you remove it in ${STOP_PATH}.`,
+    text: `First your block list is removed from the server, so the profile stops blocking. Then your ID and recovery key are deleted from this browser. Without the key you cannot read these lookups again; the server deletes them after 24 hours. The profile keeps sending lookups until you remove it in ${STOP_PATH}.`,
     ok: 'Remove block list and forget',
   });
   if (!ok) return;
@@ -192,7 +230,7 @@ function forgetFailed(why) {
 $('forget-anyway').addEventListener('click', async () => {
   const ok = await ask({
     title: 'Forget anyway?',
-    text: `Your block list stays on the server and the profile keeps blocking it until you remove the profile in ${STOP_PATH}. Without the secret nobody can change the list.`,
+    text: `Your block list stays on the server and the profile keeps blocking it until you remove the profile in ${STOP_PATH}. Without the recovery key nobody can change the list.`,
     ok: 'Forget anyway',
   });
   if (ok) forgetNow();
@@ -202,9 +240,65 @@ function forgetNow() {
   for (const k of Object.values(KEY)) store.del(k);
   hide('forget-error');
   hide('forget-anyway');
+  hide('copy-note');
+  $('fold-privacy').open = false;
   blocks.stop();
   render();
+  window.scrollTo(0, 0);
 }
+
+// ---- Install: check for the first lookup every 5 s and on return to the page ----
+
+const waiter = (() => {
+  let secret = null;
+  let timer = null;
+  let gen = 0;
+  let fails = 0;
+
+  async function tick(g) {
+    if (g !== gen) return;
+    clearTimeout(timer);
+    let delay = WAIT_MS;
+    try {
+      const found = await hasLookups(secret);
+      if (g !== gen) return;
+      fails = 0;
+      if (found) return go('dash');
+      setStatus('wait', 'Waiting for the first lookup');
+    } catch (e) {
+      if (g !== gen) return;
+      // One miss is quiet (the profile download or the switch to Settings can drop a request).
+      fails++;
+      if (fails > 1) {
+        delay = Math.min(WAIT_MS * 2 ** (fails - 1), MAX_DELAY_MS);
+        setStatus('error', `${e.message} Trying again in ${delay / 1000} s.`);
+      }
+    }
+    if (g === gen && document.visibilityState === 'visible') timer = setTimeout(() => tick(g), delay);
+  }
+
+  return {
+    start(s) {
+      if (secret === s) return;
+      secret = s;
+      fails = 0;
+      gen++;
+      setStatus('wait', 'Waiting for the first lookup');
+      tick(gen);
+    },
+    stop() {
+      gen++;
+      clearTimeout(timer);
+      secret = null;
+    },
+    wake() {
+      if (secret && !$('install').hidden) {
+        gen++;
+        tick(gen);
+      }
+    },
+  };
+})();
 
 // ---- Block list (Mycelium server: only your own list counts as blocked) ----
 
@@ -307,7 +401,7 @@ async function batch(kind) {
           plan.left ? `Your block list has room for only ${n} more (limit ${BLOCK_MAX}), so the ${plan.left} seen least often stay unblocked.` : '',
           'Apps and sites that need them may stop working, for example logins, payments, maps or videos.',
           BLOCK_NOTE,
-          'You can undo it per domain or with Unblock all.',
+          'If something breaks, tap Unblock all.',
         ].filter(Boolean).join(' '),
         ok: `Block ${n}`,
       });
@@ -352,7 +446,7 @@ $('block-all').addEventListener('click', () => batch('block'));
 $('unblock-all').addEventListener('click', () => batch('unblock'));
 $('block-retry').addEventListener('click', () => blocks.load());
 
-// ---- Drawing ----
+// ---- Drawing the results ----
 
 let companiesSig = '';
 
@@ -363,15 +457,28 @@ function draw() {
   $('results').hidden = contacts.length === 0;
   if (!contacts.length) return;
   const s = summarize(contacts);
-  const pct = Math.round((100 * s.trackerHits) / s.total);
-  const blockedLookups = contacts.filter((c) => c.blocked).length;
-  $('headline').textContent = `${s.trackerHits} of ${s.total} lookups went to trackers`;
-  $('subline').textContent = `${pct}% · ${plural(s.companies.length, 'company', 'companies')}${blockedLookups ? ` · ${blockedLookups} blocked` : ''}`;
-  $('bar').style.width = `${pct}%`;
   const domains = trackerDomains(contacts, blocks.list, since24h());
+  const cards = companyCards(domains);
+  const blockedLookups = contacts.filter((c) => c.blocked).length;
+  $('headline').textContent = s.trackerHits.toLocaleString();
+  $('blocked-count').hidden = !blockedLookups;
+  $('blocked-count').textContent = `${blockedLookups.toLocaleString()} blocked`;
+  $('subline').textContent = `of ${plural(s.total, 'lookup')} · ${plural(cards.length, 'company', 'companies')}`;
+  drawChart(hourlySeries(contacts, Date.now()));
   drawBlocking(domains);
-  drawCompanies(s, domains);
+  drawCompanies(cards);
   drawLookups(contacts);
+}
+
+function drawChart(series) {
+  const box = $('chart');
+  const max = Math.max(1, ...series);
+  if (box.children.length !== series.length) box.replaceChildren(...series.map(() => el('span')));
+  series.forEach((v, i) => {
+    const bar = box.children[i];
+    bar.style.height = `${Math.max(3, Math.round((v / max) * 56))}px`;
+    bar.className = i === series.length - 1 ? 'hi' : '';
+  });
 }
 
 function pill(cls, text) {
@@ -383,56 +490,68 @@ function drawBlocking(domains) {
   const needs = domains.filter((d) => !d.blockedBy).length;
   $('block-head').textContent = !b.ready
     ? b.error ? `Could not read your block list. ${b.error}` : 'Reading your block list…'
-    : !domains.length ? 'No tracker domains in the last 24 hours.'
+    : !domains.length ? 'No tracker domains in the last 24 hours'
     : needs ? `${plural(needs, 'tracker domain')} not blocked` : 'All tracker domains blocked';
   $('block-sub').textContent = b.ready ? `Seen in the last 24 hours · ${plural(b.list.size, 'domain')} on your block list` : '';
   $('block-pill').replaceChildren(b.ready && domains.length ? (needs ? pill('bad', 'Needs blocking') : pill('ok', 'Blocked')) : '');
   $('block-retry').hidden = b.ready || !b.error;
-  $('block-all').hidden = !b.ready;
-  $('block-all').disabled = b.busy || needs === 0;
-  $('unblock-all').hidden = !b.ready || b.list.size === 0;
+  $('block-all').hidden = !b.ready || needs === 0;
+  $('block-all').disabled = b.busy;
+  $('unblock-line').hidden = !b.ready || b.list.size === 0;
   $('unblock-all').disabled = b.busy;
   const n = b.note?.where === 'all' ? b.note : null;
   $('block-note').hidden = !n;
   if (n) {
     $('block-note').textContent = n.text;
-    $('block-note').className = n.error ? 'error' : 'small';
+    $('block-note').className = n.error ? 'error' : '';
   }
 }
 
-function drawCompanies(s, domains) {
+const clock = (iso) => {
+  const d = new Date(iso);
+  const t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? t : `yesterday ${t}`;
+};
+const span = (first, last) => (clock(first) === clock(last) ? `At ${clock(last)}` : `First ${clock(first)} · Last ${clock(last)}`);
+
+function drawCompanies(cards) {
   const b = blocks;
-  const sig = JSON.stringify([b.ready, b.busy, [...b.pending], b.note, s.companies.map((c) => [c.company, c.hits, c.category]), domains.map((d) => [d.domain, d.hits, d.blockedBy])]);
+  const sig = JSON.stringify([b.ready, b.busy, [...b.pending], b.note, new Date().toDateString(),
+    cards.map((c) => [c.company, c.hits, c.firstSeen.slice(0, 16), c.lastSeen.slice(0, 16), c.domains.map((d) => [d.domain, d.hits, d.blockedBy])])]);
   if (sig === companiesSig) return;
   companiesSig = sig;
   const box = $('companies');
   const focusKey = box.contains(document.activeElement) ? document.activeElement.dataset.key : undefined;
   const open = new Set([...box.querySelectorAll('details[open]')].map((d) => d.dataset.company));
-  const byCompany = new Map();
-  for (const d of domains) {
-    if (!byCompany.has(d.company)) byCompany.set(d.company, []);
-    byCompany.get(d.company).push(d);
-  }
   box.replaceChildren();
-  if (!s.companies.length) box.append(rowText('No trackers from our list so far.'));
-  for (const c of s.companies) {
-    const ds = byCompany.get(c.company) ?? [];
-    const needs = ds.filter((d) => !d.blockedBy).length;
-    const det = el('details', 'row company-row');
-    det.dataset.company = c.company;
-    det.open = open.has(c.company);
-    const sum = el('summary');
-    sum.dataset.key = `c:${c.company}`;
-    const line = el('div', 'company');
-    line.append(el('span', 'name', c.company), el('span', 'count', String(c.hits)));
-    const sub = el('div', 'sub', `${CATEGORY[c.category] ?? c.category} · ${plural(ds.length, 'domain')}`);
-    if (b.ready && ds.length) sub.append(needs ? pill('bad', `${needs} not blocked`) : pill('ok', 'Blocked'));
-    sum.append(line, sub);
+  for (const c of cards) {
+    const card = el('article', 'card company');
+    const top = el('div', 'c-top');
+    const name = el('div', 'c-name');
+    name.append(el('h3', '', c.company), el('p', 'sub', `${CATEGORY[c.category] ?? c.category} · ${plural(c.domains.length, 'domain')}`));
+    const count = el('div', 'c-count');
+    count.append(el('span', 'num', c.hits.toLocaleString()), el('span', 'sub', c.hits === 1 ? 'lookup' : 'lookups'));
+    top.append(name, count);
+    const meta = el('div', 'c-meta');
+    meta.append(el('span', 'sub', span(c.firstSeen, c.lastSeen)));
+    if (b.ready) meta.append(c.needs ? pill('bad', c.needs === c.domains.length ? 'Needs blocking' : `${c.needs} need blocking`) : pill('ok', 'Blocked'));
     const list = el('ul', 'domains');
-    for (const d of ds) list.append(domainRow(d, c.company));
-    det.append(sum, list);
-    if (b.note && b.note.where === c.company) det.append(el('p', b.note.error ? 'error' : 'small', b.note.text));
-    box.append(det);
+    for (const d of c.domains.slice(0, DOMAINS_SHOWN)) list.append(domainRow(d, c.company));
+    card.append(top, meta, list);
+    const rest = c.domains.slice(DOMAINS_SHOWN);
+    if (rest.length) {
+      const more = el('details', 'more');
+      more.dataset.company = c.company;
+      more.open = open.has(c.company);
+      const sum = el('summary', '', `${plural(rest.length, 'more domain')}`);
+      sum.dataset.key = `m:${c.company}`;
+      const ul = el('ul', 'domains');
+      for (const d of rest) ul.append(domainRow(d, c.company));
+      more.append(sum, ul);
+      card.append(more);
+    }
+    if (b.note && b.note.where === c.company) card.append(el('p', b.note.error ? 'error' : 'small', b.note.text));
+    box.append(card);
   }
   if (focusKey) box.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus();
 }
@@ -441,14 +560,14 @@ function domainRow(d, company) {
   const b = blocks;
   const li = el('li', 'domain');
   const info = el('div', 'dinfo');
-  info.append(el('span', 'mono', d.domain), el('span', 'sub', `${plural(d.hits, 'lookup')}${d.blockedBy && d.blockedBy !== d.domain ? ` · blocked with ${d.blockedBy}` : ''}`));
+  info.append(el('span', 'mono', d.domain), el('span', 'sub', `${plural(d.hits, 'lookup')} · last ${clock(d.lastSeen)}${d.blockedBy && d.blockedBy !== d.domain ? ` · blocked with ${d.blockedBy}` : ''}`));
   li.append(info);
   if (!b.ready) return li;
   const act = el('div', 'dact');
-  const button = (act2, text, label, cls) => {
+  const button = (kind, text, label, cls) => {
     const btn = el('button', cls, text);
     btn.type = 'button';
-    Object.assign(btn.dataset, { act: act2, domain: act2 === 'undo' ? d.blockedBy : d.domain, company, key: `a:${d.domain}` });
+    Object.assign(btn.dataset, { act: kind, domain: kind === 'undo' ? d.blockedBy : d.domain, company, key: `a:${d.domain}` });
     btn.setAttribute('aria-label', label);
     btn.disabled = b.busy;
     return btn;
@@ -456,9 +575,9 @@ function domainRow(d, company) {
   if (b.pending.has(d.domain) || (d.blockedBy && b.pending.has(d.blockedBy))) {
     act.append(el('span', 'small', 'Updating…'));
   } else if (d.blockedBy) {
-    act.append(pill('ok', 'Blocked'), button('undo', 'Undo', `Unblock ${d.blockedBy}`, 'small-btn'));
+    act.append(pill('ok', 'Blocked'), button('undo', 'Undo', `Unblock ${d.blockedBy}`, 'link small-btn'));
   } else {
-    act.append(button('block', 'Block', `Block ${d.domain}`, 'small-btn danger'));
+    act.append(button('block', 'Block', `Block ${d.domain}`, 'secondary small-btn'));
   }
   li.append(act);
   return li;
@@ -468,7 +587,7 @@ function drawLookups(contacts) {
   const box = $('lookups');
   box.replaceChildren();
   for (const c of contacts.slice(0, 30)) {
-    const r = el('div', c.company ? 'lookup t' : 'lookup');
+    const r = el('div', c.company ? 'item t' : 'item');
     const d = el('span', 'd', c.domain);
     if (c.blocked) d.append(pill('ok', 'Blocked'));
     r.append(d, el('span', 'who', c.company ? `${c.company} · ${time(c.timestamp)}` : time(c.timestamp)));
@@ -476,9 +595,9 @@ function drawLookups(contacts) {
   }
 }
 
-const rowText = (t) => {
-  const r = el('div', 'row');
-  r.append(el('p', 'small', t));
+const itemText = (t) => {
+  const r = el('div', 'item');
+  r.append(el('span', 'small', t));
   return r;
 };
 const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -506,7 +625,7 @@ const live = (() => {
       } catch {
         throw new Error('Could not reach the Mycelium server.');
       }
-      if (res.status === 401) throw new Error('The server did not accept the saved secret. Use Forget, then create a new ID.');
+      if (res.status === 401) throw new Error('The server did not accept the saved recovery key. Use Forget, then start again.');
       if (!res.ok) throw new Error(res.status === 503 ? 'The server cannot read its storage right now.' : `Server error ${res.status}.`);
       const body = await res.json();
       rows.push(...(body.data ?? []));
@@ -536,24 +655,22 @@ const live = (() => {
       for (const [k, c] of seen) if (c.timestamp < cutoff) seen.delete(k);
       fails = 0;
       checkedAt = Date.now();
-      hide('dash-error');
       status();
       draw();
     } catch (e) {
       if (g !== gen) return;
       fails++;
       delay = Math.min(EVERY_MS * 2 ** fails, MAX_DELAY_MS);
-      show('dash-error', `${e.message} Trying again in ${delay / 1000} s.`);
+      setStatus('error', `${e.message} Trying again in ${delay / 1000} s.`);
     }
     if (g === gen && document.visibilityState === 'visible') timer = setTimeout(() => tick(g), delay);
   }
 
   function status() {
-    const running = timer !== null && document.visibilityState === 'visible';
-    $('live-dot').className = running ? 'dot' : 'dot off';
-    if (!checkedAt) return ($('status').textContent = 'Loading…');
+    if (fails) return;
+    if (!checkedAt) return setStatus('idle', 'Loading…');
     const ago = Math.max(0, Math.round((Date.now() - checkedAt) / 1000));
-    $('status').textContent = `Live · checks every 10 s · updated ${ago < 5 ? 'just now' : `${ago} s ago`}`;
+    setStatus('live', `Live · updated ${ago < 5 ? 'just now' : ago < 120 ? `${ago} s ago` : `${Math.round(ago / 60)} min ago`}`);
   }
   setInterval(() => !$('dash').hidden && status(), 1000);
 
@@ -572,6 +689,7 @@ const live = (() => {
       fails = 0;
       gen++;
       timer = 0;
+      status();
       tick(gen);
     },
     stop() {
@@ -620,35 +738,35 @@ function drawReport(contacts) {
   const apps = appsWithTrackers(contacts);
   const allApps = new Set(contacts.filter((c) => c.app).map((c) => c.app));
   $('report-headline').textContent = `${apps.length} of ${allApps.size} apps contacted trackers`;
-  $('report-subline').textContent = `${s.trackerHits} of ${s.total} connections · ${plural(s.companies.length, 'company', 'companies')}`;
+  $('report-subline').textContent = `${s.trackerHits.toLocaleString()} of ${plural(s.total, 'connection')} · ${plural(s.companies.length, 'company', 'companies')}`;
 
   const appsEl = $('report-apps');
   appsEl.replaceChildren();
-  if (!apps.length) appsEl.append(rowText('No app in this report contacted a tracker from our list.'));
+  if (!apps.length) appsEl.append(itemText('No app in this report contacted a tracker from our list.'));
   for (const a of apps) {
-    const r = el('div', 'row');
-    const line = el('div', 'company');
-    line.append(el('span', 'mono', a.app), el('span', 'count', String(a.trackerHits)));
-    r.append(line, el('div', 'sub', a.companies.join(', ')));
+    const r = el('div', 'item');
+    r.append(el('span', 'd', a.app), el('span', 'who', `${a.trackerHits.toLocaleString()} · ${a.companies.join(', ')}`));
     appsEl.append(r);
   }
 
   const compEl = $('report-companies');
   compEl.replaceChildren();
   for (const c of s.companies) {
-    const r = el('div', 'row');
-    const line = el('div', 'company');
-    line.append(el('span', '', c.company), el('span', 'count', String(c.hits)));
-    r.append(line, el('div', 'sub', `${CATEGORY[c.category] ?? c.category} · ${plural(c.apps.length, 'app')}`));
+    const r = el('div', 'item');
+    r.append(el('span', '', c.company), el('span', 'who', `${c.hits.toLocaleString()} · ${CATEGORY[c.category] ?? c.category} · ${plural(c.apps.length, 'app')}`));
     compEl.append(r);
   }
   $('report-results').hidden = false;
   $('report-clear').hidden = false;
 }
 
-// Paused while Safari is in the background; catches up on return.
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') live.wake();
-});
+// Paused while Safari is in the background (or the Settings app is open); checks at once on return.
+function wake() {
+  if (document.visibilityState !== 'visible') return;
+  waiter.wake();
+  live.wake();
+}
+document.addEventListener('visibilitychange', wake);
+window.addEventListener('pageshow', (e) => e.persisted && wake());
 
 render();

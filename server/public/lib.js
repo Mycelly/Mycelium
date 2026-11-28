@@ -136,22 +136,76 @@ export const onList = (domain, list) => coveredBy(domain, list) !== null;
 
 /**
  * Tracker domains seen at or after `sinceIso`, most lookups first:
- * [{ domain, company, category, hits, lastSeen, blockedBy }]. `blockedBy` = the list entry covering it, or null.
+ * [{ domain, company, category, hits, firstSeen, lastSeen, blockedBy }]. `blockedBy` = the list entry covering it, or null.
  */
 export function trackerDomains(contacts, list, sinceIso = '') {
   const by = new Map();
   for (const c of contacts) {
     if (!c.company || c.timestamp < sinceIso) continue;
     const d = by.get(c.domain);
-    if (!d) by.set(c.domain, { domain: c.domain, company: c.company, category: c.category, hits: c.hits, lastSeen: c.timestamp });
+    if (!d) by.set(c.domain, { domain: c.domain, company: c.company, category: c.category, hits: c.hits, firstSeen: c.timestamp, lastSeen: c.timestamp });
     else {
       d.hits += c.hits;
       if (c.timestamp > d.lastSeen) d.lastSeen = c.timestamp;
+      if (c.timestamp < d.firstSeen) d.firstSeen = c.timestamp;
     }
   }
   return [...by.values()]
     .map((d) => ({ ...d, blockedBy: coveredBy(d.domain, list) }))
     .sort((a, b) => b.hits - a.hits || a.domain.localeCompare(b.domain));
+}
+
+/**
+ * Company cards from `trackerDomains`: [{ company, category, hits, firstSeen, lastSeen, needs, domains }], most lookups
+ * first. Category = the one with most lookups. `needs` = domains not blocked.
+ */
+export function companyCards(domains) {
+  const by = new Map();
+  for (const d of domains) {
+    const c = by.get(d.company) ?? { company: d.company, cats: new Map(), hits: 0, firstSeen: d.firstSeen, lastSeen: d.lastSeen, needs: 0, domains: [] };
+    c.hits += d.hits;
+    c.cats.set(d.category, (c.cats.get(d.category) ?? 0) + d.hits);
+    if (d.firstSeen < c.firstSeen) c.firstSeen = d.firstSeen;
+    if (d.lastSeen > c.lastSeen) c.lastSeen = d.lastSeen;
+    if (!d.blockedBy) c.needs++;
+    c.domains.push(d);
+    by.set(d.company, c);
+  }
+  return [...by.values()]
+    .map(({ cats, ...c }) => ({ ...c, category: [...cats].reduce((best, cur) => (cur[1] > best[1] ? cur : best))[0] }))
+    .sort((a, b) => b.hits - a.hits || a.company.localeCompare(b.company));
+}
+
+/** Tracker lookups per hour for the last `hours` hours, oldest first; the last slot is the current hour. */
+export function hourlySeries(contacts, nowMs, hours = 24) {
+  const out = new Array(hours).fill(0);
+  const end = Math.floor(nowMs / 3600_000);
+  for (const c of contacts) {
+    if (!c.company) continue;
+    const slot = hours - 1 - (end - Math.floor(Date.parse(c.timestamp) / 3600_000));
+    if (slot >= 0 && slot < hours) out[slot] += c.hits;
+  }
+  return out;
+}
+
+/** A pasted recovery key without spaces or line breaks, or null if it is not one. */
+export function parseRecoveryKey(text) {
+  const key = String(text ?? '').replace(/\s+/g, '');
+  return SECRET_RE.test(key) ? key : null;
+}
+
+/** True once the server has any lookup for this key's ID in the last 24 h. The key goes only in the header. */
+export async function hasLookups(secret, fetchImpl = (...a) => fetch(...a)) {
+  let res;
+  try {
+    res = await fetchImpl('/logs?since=-24h&limit=1', { headers: { Authorization: `Bearer ${secret}` }, cache: 'no-store' });
+  } catch {
+    throw new Error('Could not reach the Mycelium server.');
+  }
+  if (res.status === 401) throw new Error('The server did not accept this recovery key.');
+  if (!res.ok) throw new Error(res.status === 503 ? 'The server cannot read its storage right now.' : `Server error ${res.status}.`);
+  const body = await res.json().catch(() => ({}));
+  return Array.isArray(body.data) && body.data.length > 0;
 }
 
 /** "Block all trackers": domains not blocked yet, most lookups first, cut to the room left on the list. */
@@ -176,7 +230,7 @@ export function blocksApi(secret, fetchImpl = (...a) => fetch(...a)) {
     }
     const out = await res.json().catch(() => ({}));
     if (res.ok) return out;
-    if (res.status === 401) throw blockError('unauthorized', 'The server did not accept the saved secret.');
+    if (res.status === 401) throw blockError('unauthorized', 'The server did not accept the saved recovery key.');
     if (out.error === 'list full') throw blockError('full', `Your block list is full (${out.limit ?? BLOCK_MAX} domains). Unblock some first.`);
     if (out.error === 'own server') throw blockError('own', 'This domain runs the Mycelium server, so it cannot be blocked.');
     if (out.error === 'bad domain') throw blockError('bad', 'This is not a domain that can be blocked.');

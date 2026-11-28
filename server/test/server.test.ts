@@ -968,3 +968,78 @@ test('website: block list errors are plain text with a code, never the secret', 
   assert.equal(r.failed.length, 1);
   assert.deepEqual(r.notSent, ['b.test', 'c.test']);
 });
+
+// ---- Website: install screen, results helpers, recovery key ----
+
+test('website: the install screen sees the first lookup; the key goes only in the Authorization header', async () => {
+  const db = fakeD1();
+  const h = harness(db);
+  const { secret, id } = await newId(h);
+  const calls: { url: string; init?: RequestInit }[] = [];
+  assert.equal(await web.hasLookups(secret, viaWorker(h, calls)), false);
+  await h.call(`/dns-query/${id}?dns=${b64url(query('example.test'))}`);
+  assert.equal(await web.hasLookups(secret, viaWorker(h, calls)), true);
+  // Another ID's lookups never count.
+  const other = await newId(h);
+  assert.equal(await web.hasLookups(other.secret, viaWorker(h, calls)), false);
+  const keys = [secret, secret, other.secret];
+  assert.equal(calls.length, keys.length);
+  calls.forEach((c, i) => {
+    assert.ok(!c.url.includes(secret) && !c.url.includes(other.secret));
+    assert.equal(new Headers(c.init?.headers).get('authorization'), `Bearer ${keys[i]}`);
+  });
+  await assert.rejects(web.hasLookups('x'.repeat(10), viaWorker(h)), /did not accept this recovery key/);
+  await assert.rejects(web.hasLookups(secret, async () => { throw new TypeError('offline'); }), /Could not reach/);
+  await assert.rejects(web.hasLookups(secret, viaWorker(harness(brokenD1))), /cannot read its storage/);
+});
+
+test('website: company cards with first and last time, needs count and the top category', () => {
+  const list = new Set(['b.ads.test']);
+  const contacts = [
+    { ...contact('a.ads.test', 'Ads Co', '2026-11-28T09:00:00.000Z', 2), category: 'analytics' },
+    contact('b.ads.test', 'Ads Co', '2026-11-28T11:30:00.000Z', 3),
+    contact('b.ads.test', 'Ads Co', '2026-11-28T08:15:00.000Z'),
+    contact('x.track.test', 'Track Co', '2026-11-28T10:00:00.000Z', 9),
+    contact('clean.test', null, '2026-11-28T07:00:00.000Z', 50),
+  ];
+  const ds = web.trackerDomains(contacts, list, '');
+  const b = ds.find((d: { domain: string }) => d.domain === 'b.ads.test');
+  assert.deepEqual([b.firstSeen, b.lastSeen, b.hits], ['2026-11-28T08:15:00.000Z', '2026-11-28T11:30:00.000Z', 4]);
+  const cards = web.companyCards(ds);
+  assert.deepEqual(
+    cards.map((c: { company: string; hits: number; firstSeen: string; lastSeen: string; needs: number; category: string; domains: unknown[] }) => [
+      c.company, c.hits, c.firstSeen, c.lastSeen, c.needs, c.category, c.domains.length,
+    ]),
+    [
+      ['Track Co', 9, '2026-11-28T10:00:00.000Z', '2026-11-28T10:00:00.000Z', 1, 'ads', 1],
+      ['Ads Co', 6, '2026-11-28T08:15:00.000Z', '2026-11-28T11:30:00.000Z', 1, 'ads', 2],
+    ],
+  );
+  assert.deepEqual(web.companyCards([]), []);
+});
+
+test('website: hourly chart counts tracker lookups per hour, the last slot is the current hour', () => {
+  const now = Date.parse('2026-11-28T12:30:00.000Z');
+  const contacts = [
+    contact('a.ads.test', 'Ads Co', '2026-11-28T12:05:00.000Z', 2),
+    contact('a.ads.test', 'Ads Co', '2026-11-28T11:59:59.000Z'),
+    contact('a.ads.test', 'Ads Co', '2026-11-27T13:00:00.000Z'),
+    contact('a.ads.test', 'Ads Co', '2026-11-27T12:59:59.000Z'),
+    contact('clean.test', null, '2026-11-28T12:10:00.000Z', 7),
+  ];
+  const s = web.hourlySeries(contacts, now);
+  assert.equal(s.length, 24);
+  assert.equal(s[23], 2);
+  assert.equal(s[22], 1);
+  assert.equal(s[0], 1);
+  assert.equal(s.reduce((a: number, b: number) => a + b, 0), 4);
+});
+
+test('website: a pasted recovery key may have spaces or line breaks; anything else is refused', async () => {
+  const { secret } = await newId(harness(fakeD1()));
+  assert.equal(web.parseRecoveryKey(`  ${secret}\n`), secret);
+  assert.equal(web.parseRecoveryKey(`${secret.slice(0, 20)}\n${secret.slice(20)}`), secret);
+  for (const bad of ['', null, undefined, secret.slice(1), `${secret}x`, `${secret.slice(1)}!`, `https://x.test/#${secret}`]) {
+    assert.equal(web.parseRecoveryKey(bad), null, String(bad));
+  }
+});
