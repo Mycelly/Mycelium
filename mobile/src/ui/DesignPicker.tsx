@@ -25,8 +25,8 @@ function Mini({ id, dark }: { id: DesignId; dark: boolean }) {
   const k = softTokens(dark);
   return (
     <View style={[styles.mini, { backgroundColor: c.bg }]}>
-      <View style={[styles.softHero, { backgroundColor: k.hero }]}>
-        {[5, 9, 4, 12, 7, 10].map((h, i) => <View key={i} style={{ width: 2, height: h, backgroundColor: i === 5 ? c.accent : k.heroLine }} />)}
+      <View style={[styles.softHero, { backgroundColor: k.heroCard.bg }, k.shadow]}>
+        {[5, 9, 4, 12, 7, 10].map((h, i) => <View key={i} style={{ width: 2, height: h, backgroundColor: i === 5 ? k.heroCard.barHi : k.heroCard.bar }} />)}
       </View>
       <View style={[styles.softCard, { backgroundColor: c.surface }]} />
       <View style={[styles.softCard, { backgroundColor: c.surface, height: 14 }]} />

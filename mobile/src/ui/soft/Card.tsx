@@ -13,20 +13,20 @@ interface Props {
   onPress?: () => void;
   accessibilityLabel?: string;
   padded?: boolean;
-  /** Dark hero background instead of the surface colour. */
-  dark?: boolean;
+  /** Hero card background (white in light mode, dark in dark mode). */
+  hero?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
 /** Large rounded card with a very soft shadow (light) or hairline border (dark). */
-export function Card({ children, index, onPress, accessibilityLabel, padded = true, dark, style }: Props) {
+export function Card({ children, index, onPress, accessibilityLabel, padded = true, hero, style }: Props) {
   const t = useTheme();
   const k = softTokens(t.dark);
   const press = usePressScale();
   const look: StyleProp<ViewStyle> = [
-    { backgroundColor: dark ? k.hero : t.colors.surface, borderRadius: k.radius.card, borderCurve: 'continuous', padding: padded ? 16 : 0 },
+    { backgroundColor: hero ? k.heroCard.bg : t.colors.surface, borderRadius: k.radius.card, borderCurve: 'continuous', padding: padded ? 16 : 0 },
     k.shadow,
-    k.border && !dark ? { borderWidth: StyleSheet.hairlineWidth, borderColor: k.border } : null,
+    k.border && !hero ? { borderWidth: StyleSheet.hairlineWidth, borderColor: k.border } : null,
     style,
   ];
   const entering = index === undefined ? undefined : enter(index);

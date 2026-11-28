@@ -25,7 +25,7 @@ interface Props {
 
 const CHART_H = 64;
 
-/** One dark card per screen: key number, caption and a thin vertical-line chart. */
+/** One hero card per screen (white in light mode, dark in dark mode): key number, caption and a thin bar chart. */
 export function HeroCard({ label, value, suffix, caption, series = [], highlight = [], alert = [], right, index, onPress }: Props) {
   const t = useTheme();
   const k = softTokens(t.dark);
@@ -35,15 +35,15 @@ export function HeroCard({ label, value, suffix, caption, series = [], highlight
   const hasChart = series.some((v) => v > 0);
 
   return (
-    <Card dark index={index} onPress={onPress} style={styles.hero} accessibilityLabel={`${label}: ${value.toLocaleString()}${suffix ?? ''}${caption ? `, ${caption}` : ''}`}>
+    <Card hero index={index} onPress={onPress} style={styles.hero} accessibilityLabel={`${label}: ${value.toLocaleString()}${suffix ?? ''}${caption ? `, ${caption}` : ''}`}>
       <View style={styles.top}>
-        <Text style={[styles.label, { color: k.heroMuted }]}>{label}</Text>
+        <Text style={[styles.label, { color: k.heroCard.muted }]}>{label}</Text>
         {right}
       </View>
-      <Text style={[styles.value, { color: k.heroText }]} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>
+      <Text style={[styles.value, { color: k.heroCard.text }]} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>
         {`${value.toLocaleString()}${suffix ?? ''}`}
       </Text>
-      {caption ? <Text style={[styles.caption, { color: k.heroMuted }]}>{caption}</Text> : null}
+      {caption ? <Text style={[styles.caption, { color: k.heroCard.muted }]}>{caption}</Text> : null}
 
       {hasChart ? <Animated.View style={[styles.chart, { transformOrigin: 'bottom' }, chartStyle]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {series.map((v, i) => (
@@ -53,7 +53,7 @@ export function HeroCard({ label, value, suffix, caption, series = [], highlight
               styles.line,
               {
                 height: Math.max(3, (v / max) * CHART_H),
-                backgroundColor: alert.includes(i) ? t.colors.danger : highlight.includes(i) ? t.colors.accent : k.heroLine,
+                backgroundColor: alert.includes(i) ? t.colors.danger : highlight.includes(i) ? k.heroCard.barHi : k.heroCard.bar,
               },
             ]}
           />

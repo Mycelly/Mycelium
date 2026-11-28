@@ -153,6 +153,9 @@
   chevron.forward. Tab bar: floating capsule, Liquid Glass on iOS 26 (expo-glass-effect, already installed; solid
   surface + hairline otherwise), 22 pt symbol over 10 pt label, accent when chosen. CLAUDE.md UI rule updated.
 
+- S4 Soft hero card: white with dark text, soft shadow and accent bars (current hour = full accent, others accent
+  32%) in light mode; dark card only in dark mode (`heroCard` tokens in theme/soft.ts). Buttons keep the dark ink.
+
 ## NextDNS API findings
 - Log entry fields: timestamp, domain, root, encrypted, protocol, clientIp, client, device{id,name,model},
   status, reasons[], tracker. No query type in default mode.

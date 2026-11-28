@@ -19,6 +19,8 @@ export interface SoftTokens {
   heroText: string;
   heroMuted: string;
   heroLine: string;
+  /** The hero card: white with dark text and accent bars in light mode, dark only in dark mode. */
+  heroCard: { bg: string; text: string; muted: string; bar: string; barHi: string };
   dangerBg: string;
   goodBg: string;
   neutralBg: string;
@@ -34,6 +36,9 @@ export const softTokens = (dark: boolean): SoftTokens => ({
   heroText: '#f5f5f7',
   heroMuted: '#9a9aa2',
   heroLine: dark ? '#3a3a42' : '#3b3b42',
+  heroCard: dark
+    ? { bg: '#1f1f24', text: '#f5f5f7', muted: '#9a9aa2', bar: '#3a3a42', barHi: '#8b8afc' }
+    : { bg: '#ffffff', text: '#17171a', muted: '#6c6c72', bar: 'rgba(91,91,214,0.32)', barHi: '#5b5bd6' },
   dangerBg: dark ? 'rgba(255,107,111,0.16)' : 'rgba(229,72,77,0.10)',
   goodBg: dark ? 'rgba(61,214,140,0.16)' : 'rgba(47,158,91,0.10)',
   neutralBg: dark ? '#26262b' : '#efeee9',
