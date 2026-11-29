@@ -80,34 +80,36 @@ export function AppearanceSettings() {
   return (
     <>
       <Preview />
-      {label('Theme')}
-      <ListCard>
-        {THEME_CHOICES.map((x) => {
-          const shown = x.id === 'system' ? resolveTheme('system', t.dark) : x.id;
-          return (
-            <ListRow
-              key={x.id}
-              title={x.name}
-              subtitle={x.id === 'system' ? 'Graphite when dark, Paper when light' : undefined}
-              right={<View style={styles.right}><Swatches id={shown} />{prefs.theme === x.id ? check : <View style={styles.checkSpace} />}</View>}
-              selected={prefs.theme === x.id}
-              onPress={() => prefs.setTheme(x.id)}
-            />
-          );
-        })}
-      </ListCard>
-      {label('Font')}
-      <Segmented value={prefs.font} onChange={prefs.setFont} options={FONT_CHOICES.map((f) => ({ id: f.id, label: f.name }))} />
-      <Text style={[TYPE.footnote, { color: c.muted }]}>{FONT_CHOICES.find((f) => f.id === prefs.font)?.hint}</Text>
-      <View style={styles.pair}>
-        <View style={styles.flex}>
-          {label('Density')}
-          <Segmented value={prefs.density} onChange={prefs.setDensity} options={[{ id: 'comfortable', label: 'Comfortable' }, { id: 'compact', label: 'Compact' }]} />
-        </View>
-        <View style={styles.flex}>
-          {label('Corners')}
-          <Segmented value={prefs.corners} onChange={prefs.setCorners} options={[{ id: 'soft', label: 'Soft' }, { id: 'sharp', label: 'Sharp' }]} />
-        </View>
+      <View style={styles.group}>
+        {label('Theme')}
+        <ListCard>
+          {THEME_CHOICES.map((x) => {
+            const shown = x.id === 'system' ? resolveTheme('system', t.dark) : x.id;
+            return (
+              <ListRow
+                key={x.id}
+                title={x.name}
+                subtitle={x.id === 'system' ? 'Graphite when dark, Paper when light' : undefined}
+                right={<View style={styles.right}><Swatches id={shown} />{prefs.theme === x.id ? check : <View style={styles.checkSpace} />}</View>}
+                selected={prefs.theme === x.id}
+                onPress={() => prefs.setTheme(x.id)}
+              />
+            );
+          })}
+        </ListCard>
+      </View>
+      <View style={styles.group}>
+        {label('Font')}
+        <Segmented value={prefs.font} onChange={prefs.setFont} options={FONT_CHOICES.map((f) => ({ id: f.id, label: f.name }))} />
+        <Text style={[TYPE.footnote, { color: c.muted }]}>{FONT_CHOICES.find((f) => f.id === prefs.font)?.hint}</Text>
+      </View>
+      <View style={styles.group}>
+        {label('Density')}
+        <Segmented value={prefs.density} onChange={prefs.setDensity} options={[{ id: 'comfortable', label: 'Comfortable' }, { id: 'compact', label: 'Compact' }]} />
+      </View>
+      <View style={styles.group}>
+        {label('Corners')}
+        <Segmented value={prefs.corners} onChange={prefs.setCorners} options={[{ id: 'soft', label: 'Soft' }, { id: 'sharp', label: 'Sharp' }]} />
       </View>
       <Pressable accessibilityRole="button" disabled={!changed} onPress={prefs.resetLook} hitSlop={8} style={({ pressed }) => [styles.reset, { opacity: !changed ? 0.4 : pressed ? 0.6 : 1 }]}>
         <Text style={[TYPE.callout, { color: c.accent, fontWeight: '600' }]}>Reset appearance</Text>
@@ -117,8 +119,8 @@ export function AppearanceSettings() {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  label: { fontWeight: '600', marginBottom: -6, marginTop: 2 },
+  group: { gap: 6 },
+  label: { fontWeight: '600', paddingHorizontal: 4 },
   right: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   checkSpace: { width: 16 },
   swatches: { flexDirection: 'row', gap: 2, padding: 2, borderWidth: StyleSheet.hairlineWidth },
@@ -130,6 +132,5 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 4 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  pair: { flexDirection: 'row', gap: SPACE.s + 4 },
   reset: { alignSelf: 'flex-start', minHeight: 36, justifyContent: 'center' },
 });

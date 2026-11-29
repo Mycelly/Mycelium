@@ -1,6 +1,11 @@
 # Status — koiafk (Sun Nov 29)
 
 ## Now
+- UI polish (Nov 29 ~10:10, NOT tested on a phone yet; redesign stash rejected, not restored): Appearance labels
+  grouped with their controls (no negative margin), Density and Corners stacked full width so "Comfortable" fits.
+  Tapping the active tab scrolls to top (`useTabScrollRef` in soft/Screen.tsx, also Pro Overview); pushed pages
+  cover the tab bar, so they return by swipe-back. Header title shrinks before truncating next to a long device
+  name; compact view-card hints get 3 lines; hour-chart labels fixed line height. Tests 77/77, tsc, export ios.
 - UI Step 1 (Nov 29 ~08:40, NOT tested on a phone yet): design system + screenshot fixes. Settings > Appearance:
   theme (Match system = Graphite dark / Paper light, Graphite, Paper, Midnight, Terminal; palettes in
   `theme/palettes.ts`, no green, refused neutral), font (Plex default, Editorial, System; `theme/Text.tsx` maps

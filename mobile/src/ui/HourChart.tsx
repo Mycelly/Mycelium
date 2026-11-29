@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
   marks: { flexDirection: 'row', height: 6, alignItems: 'center' },
   mark: { height: 2, marginHorizontal: 1 },
   labels: { flexDirection: 'row', height: 14 },
-  label: { position: 'absolute', left: 0, width: 44, fontSize: 11 },
+  label: { position: 'absolute', left: 0, width: 44, fontSize: 11, lineHeight: 14 },
   labelEnd: { left: undefined, right: 0, textAlign: 'right' },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },

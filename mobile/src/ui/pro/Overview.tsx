@@ -19,7 +19,7 @@ import { domainTable, hourLabel, hourRanges, hourSlots, insights, num, protectio
 import { DeviceLine, HomeNotReady, openCompany, useHomeStatus } from '../soft/Home';
 import { useToast } from '../soft/kit';
 import { SoftButton } from '../soft/parts';
-import { useTabBarSpace } from '../soft/Screen';
+import { useTabBarSpace, useTabScrollRef } from '../soft/Screen';
 import { Copied, DomainLine } from './parts';
 import { InfoNote } from '../soft/InfoNote';
 
@@ -29,9 +29,10 @@ export function ProOverview() {
   const bottom = useTabBarSpace();
   const { state, status, showStart } = useHomeStatus();
   const [copied, setCopied] = useToast();
+  const ref = useTabScrollRef<typeof ScrollView>();
   return (
     <View style={{ flex: 1, backgroundColor: t.colors.bg }}>
-      <ScrollView contentContainerStyle={[styles.page, { paddingTop: insets.top + 12, paddingBottom: bottom }]} refreshControl={<Refresh />}>
+      <ScrollView ref={ref} contentContainerStyle={[styles.page, { paddingTop: insets.top + 12, paddingBottom: bottom }]} refreshControl={<Refresh />}>
         <Text style={[styles.title, { color: t.colors.text }]} accessibilityRole="header" maxFontSizeMultiplier={1.4}>Overview</Text>
         <DeviceLine status={status[0]} tone={status[1]} />
         {showStart ? <SoftButton label="Start monitoring" icon="play.fill" primary onPress={() => router.push('/setup')} /> : null}

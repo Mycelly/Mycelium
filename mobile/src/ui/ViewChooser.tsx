@@ -86,8 +86,8 @@ export function ViewCards({ value, onChange, compact }: { value: ViewId; onChang
               <Mini id={v.id} />
               {compact ? (
                 <View style={styles.smallText}>
-                  <Text style={[TYPE.headline, { color: c.text }]} numberOfLines={1}>{v.name}</Text>
-                  <Text style={[TYPE.footnote, { color: c.muted, textAlign: 'center' }]} numberOfLines={2}>{v.hint}</Text>
+                  <Text style={[TYPE.headline, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{v.name}</Text>
+                  <Text style={[TYPE.footnote, { color: c.muted, textAlign: 'center' }]} numberOfLines={3}>{v.hint}</Text>
                 </View>
               ) : (
                 <View style={styles.cardText}>

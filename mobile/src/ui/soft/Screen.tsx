@@ -1,5 +1,6 @@
-import { createContext, type ReactElement, type ReactNode, useContext } from 'react';
-import { type ListRenderItem, type RefreshControlProps, StyleSheet, View } from 'react-native';
+import { useScrollToTop } from 'expo-router';
+import { createContext, type ComponentRef, type ReactElement, type ReactNode, useContext, useRef } from 'react';
+import { type FlatList, type ListRenderItem, type RefreshControlProps, type ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -19,6 +20,13 @@ export const tabBarBottom = (safeBottom: number) => Math.max(safeBottom, 8);
  */
 export const TabBarSpaceContext = createContext(TAB_BAR_HEIGHT + 34 + 32);
 export const useTabBarSpace = () => useContext(TabBarSpaceContext);
+
+/** Ref for a tab screen's scroller: tapping the active tab scrolls it back to the top. */
+export function useTabScrollRef<T extends typeof ScrollView | typeof FlatList>() {
+  const ref = useRef<ComponentRef<T>>(null);
+  useScrollToTop(ref as unknown as Parameters<typeof useScrollToTop>[0]);
+  return ref;
+}
 
 /** Height of the solid bar under the status bar. */
 const BAR = 44;
@@ -55,7 +63,7 @@ function useHeader(title: string, subtitle?: ReactNode) {
   );
   const head = (
     <Animated.View style={[styles.titleRow, big]}>
-      <Text style={[styles.title, { color: t.colors.text }]} accessibilityRole="header" maxFontSizeMultiplier={1.4} numberOfLines={1}>{title}</Text>
+      <Text style={[styles.title, { color: t.colors.text }]} accessibilityRole="header" maxFontSizeMultiplier={1.4} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{title}</Text>
       {subtitle ? <View style={styles.titleRight}>{subtitle}</View> : null}
     </Animated.View>
   );
@@ -68,10 +76,12 @@ export function SoftScreen({ title, subtitle, children, refreshControl, tab = tr
   const k = softTokens(t);
   const bottom = useTabBarSpace();
   const h = useHeader(title, subtitle);
+  const ref = useTabScrollRef<typeof ScrollView>();
   return (
     <View style={[styles.flex, { backgroundColor: t.colors.bg }]}>
       {h.bar}
       <Animated.ScrollView
+        ref={ref}
         style={styles.flex}
         contentContainerStyle={[styles.content, { gap: k.gap, paddingTop: h.top, paddingBottom: tab ? bottom : 48 }]}
         refreshControl={refreshControl}
@@ -106,10 +116,12 @@ export function SoftListScreen<T>({ title, subtitle, header, data, renderItem, k
   const k = softTokens(t);
   const bottom = useTabBarSpace();
   const h = useHeader(title, subtitle);
+  const ref = useTabScrollRef<typeof FlatList>();
   return (
     <View style={[styles.flex, { backgroundColor: t.colors.bg }]}>
       {h.bar}
       <Animated.FlatList
+        ref={ref as never}
         style={styles.flex}
         contentContainerStyle={{ paddingTop: h.top, paddingBottom: bottom, paddingHorizontal: 16 }}
         data={data}
@@ -152,12 +164,12 @@ const styles = StyleSheet.create({
   pushed: { paddingTop: 8, paddingBottom: 48 },
   bar: { zIndex: 1 },
   barInner: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-  barRight: { position: 'absolute', right: 16 },
-  smallTitle: { fontSize: 17, fontWeight: '600', maxWidth: '55%' },
+  barRight: { position: 'absolute', right: 16, maxWidth: '24%' },
+  smallTitle: { fontSize: 17, fontWeight: '600', maxWidth: '50%' },
   hairline: { height: StyleSheet.hairlineWidth },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 36 },
   title: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.4, flexShrink: 1 },
-  titleRight: { flexShrink: 0, maxWidth: '50%' },
+  titleRight: { flexShrink: 0, maxWidth: '42%' },
   listHead: { marginBottom: 12 },
   listFoot: { gap: 12, marginTop: 16 },
 });
