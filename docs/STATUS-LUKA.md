@@ -66,7 +66,11 @@
   rejects the AI fix; an invented path still does). Block step text now "Check your apps still work afterwards…".
   Tests 41/41. Laptop qwen3:1.7b, 3 demo runs: summary accepted 6 of 6 (so AI_SUMMARY stays on) but it just
   repeats the rule's first sentence; analyze 1.7-4.2 s, why 0.8 s, fix 3.1 s, cached 2-10 ms.
-  Not checked yet: Jetson qwen2.5:3b (if 0 of 3 there, start with AI_SUMMARY=off).
+  Jetson qwen2.5:3b, 4 demo runs: summary accepted 4 of 4 (was 0 before B3f), AI_SUMMARY stays on:
+  "Flashlight app may have used location and microphone, and contacted trackers." analyze 0.95-2.1 s, why 0.95 s,
+  fix 2.4 s (all paths and both safety notes kept, no notes needed), cached 9-14 ms.
+  Weak spots: summary says "Flashlight app" (not the id com.example.flashlight) and hedges a seen fact with "may";
+  why text is vague ("might be at risk of accessing harmful content").
 - W1 web test mode (Nov 29): `cd mobile; npx expo start --web` works, demo mode on all screens of Simple, Detailed
   and Pro (checked in headless Chrome). Web-only files (`*.web.ts`, never in the phone bundle):
   `src/secureStore.web.ts` (localStorage, NOT secure: demo or throwaway keys only), `capture/appCheckFile.web.ts`
