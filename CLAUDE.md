@@ -109,3 +109,8 @@ Designs: Soft (default) and Pixel only.
 - Work areas: tools/brain/ (Jetson), web test mode, permission data. Plan: docs/brain-plan.md.
 - Each step: do only that step, grep before reading, no re-reads, short replies.
 - End of step: files changed; tests run; how to test (laptop/web or Jetson); git commands for me; wait for "pushed".
+- NEVER run Ollama or any AI model on this laptop (it freezes). All brain tests run on the Jetson:
+  `ssh jetson 'cd ~/Mycelium-test && git pull --rebase --autostash'`, restart the brain there, then test from
+  the laptop with `curl http://192.168.55.1:8787/health` and `node tools/brain/demo.mjs http://192.168.55.1:8787 …`.
+  Unit tests (node --test with the fake Ollama) may run on the laptop. You may run those ssh commands;
+  still never commit/push yourself.
