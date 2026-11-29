@@ -1,11 +1,12 @@
-// Jetson brain HTTP server (B2: rule findings, no LLM yet). Node 20+, no deps.
+// Jetson brain HTTP server (B2 rules + B3 local LLM rewrite, env LLM=off for rules only). Node 20+, no deps.
 //   node tools/brain/server.mjs   (PORT env, default 8787)
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { analyze, loadBadlists, loadState, loadTrackers, saveState, STATE_FILE } from './rules.mjs';
+import { MODEL, RULES_ONLY, rewrite } from './llm.mjs';
 
 export const MAX_BODY = 1024 * 1024;
-export const MODEL = process.env.MODEL ?? 'qwen2.5:3b';
+export { MODEL };
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -44,7 +45,7 @@ export function validate(b) {
   return null;
 }
 
-/** Rules only for now; the LLM rewrite comes in a later step. Stores only the last snapshot's domains. */
+/** Rule findings (no LLM). Stores only the last snapshot's domains. */
 export function ruleReply(body, { stateFile = STATE_FILE, trackers = loadTrackers(), badlists = loadBadlists() } = {}) {
   const prev = loadState(stateFile);
   const { summary, findings, state } = analyze(body, { trackers, badlists, prev });
@@ -53,7 +54,7 @@ export function ruleReply(body, { stateFile = STATE_FILE, trackers = loadTracker
   } catch (e) {
     console.error('state not saved:', e.message);
   }
-  return { summary, findings, model: 'none (rules only)', generatedAt: new Date().toISOString() };
+  return { summary, findings, model: RULES_ONLY, generatedAt: new Date().toISOString() };
 }
 
 function send(res, status, body) {
@@ -85,6 +86,8 @@ function readBody(req) {
 export function createServer(opts = {}) {
   const trackers = opts.trackers ?? loadTrackers();
   const badlists = opts.badlists ?? loadBadlists();
+  // opts.llm: false = rules only; object = rewrite() options (url, model, timeoutMs, fetch).
+  const llm = opts.llm ?? (process.env.LLM === 'off' ? false : {});
   return http.createServer(async (req, res) => {
     const path = new URL(req.url ?? '/', 'http://x').pathname;
     if (req.method === 'OPTIONS') {
@@ -112,7 +115,9 @@ export function createServer(opts = {}) {
       }
       const err = validate(body);
       if (err) return send(res, 400, { error: err });
-      return send(res, 200, ruleReply(body, { stateFile: opts.stateFile, trackers, badlists }));
+      const reply = ruleReply(body, { stateFile: opts.stateFile, trackers, badlists });
+      if (llm === false) return send(res, 200, reply);
+      return send(res, 200, { ...reply, ...(await rewrite(reply, llm)), generatedAt: reply.generatedAt });
     }
     return send(res, 404, { error: 'not found' });
   });

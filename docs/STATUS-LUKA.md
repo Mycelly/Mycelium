@@ -12,6 +12,13 @@
   domains not already blocked. Lookups without company are classified with engine trackers.json (suffix walk).
   Night = the brain machine's local time. Summary never says "clean". Fixtures `tools/brain/fixtures/*.json`.
   Tests 17/17 (`node --test tools/brain/`), also with TZ=America/Los_Angeles. No LLM yet.
+- B3 brain LLM (Nov 29): `tools/brain/llm.mjs`, wired into POST /analyze. Ollama `/api/chat` (env OLLAMA_URL,
+  default 127.0.0.1:11434; env MODEL, default qwen2.5:3b), `format: json`, temperature 0. Sends only id/severity/
+  title/detail; merges title/detail/summary back by id (unknown ids dropped, never adds or removes; evidence, fix,
+  action untouched). LLM orders within a severity, high always first. Text that is empty, too long or says
+  clean/safe/"no known signs" is rejected per field. Down, >20 s, bad JSON -> rule texts, `model: "none (rules only)"`.
+  `LLM=off` = rules only. Tests 28/28 with a fake Ollama. Real run on laptop (qwen2.5-coder:7b): cold >20 s ->
+  fallback; at 90 s it gave plain titles, and its "No known signs found" summary (wrong, 1 high) is now rejected.
 - W1 web test mode (Nov 29): `cd mobile; npx expo start --web` works, demo mode on all screens of Simple, Detailed
   and Pro (checked in headless Chrome). Web-only files (`*.web.ts`, never in the phone bundle):
   `src/secureStore.web.ts` (localStorage, NOT secure: demo or throwaway keys only), `capture/appCheckFile.web.ts`

@@ -11,7 +11,7 @@ const stateFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'brain-srv-'))
 let server;
 let base;
 before(async () => {
-  server = createServer({ stateFile });
+  server = createServer({ stateFile, llm: false });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
