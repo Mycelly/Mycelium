@@ -61,9 +61,10 @@ const SYSTEM = {
     `Output ONLY JSON {"answer":"<plain words, at most ${LIMITS_ASK.words} words>"}.`,
     'Use ONLY the facts. No general knowledge, no advice that is not in the facts, no guesses about what is not there.',
     `If the facts do not answer the question, answer exactly "${ASK_NOT_IN_DATA}"`,
-    `Give no clock times or dates; say "${ASK_PERIOD}". Say "at night" only if the facts say "at night".`,
+    `Give no clock times, dates or times of day; say "${ASK_PERIOD}".`,
     `Example (other data, do not copy): "Most tracker lookups (12) went to Google; Weather used location ${ASK_PERIOD}."`,
-    `Never use these words: ${PROMPT_BANNED.join(', ')}. Never say clean, safe or nothing found.`, HONEST,
+    `Never use these words: ${PROMPT_BANNED.join(', ')}. Never say clean, safe or nothing found.`,
+    'State what was seen plainly; use may or might only for guesses (for example about what an app needs). Never accuse anyone.',
   ].join(' '),
 };
 
