@@ -1,7 +1,7 @@
 // Brain LLM step (B3g). /analyze: the local Ollama model writes only the summary (1 sentence). /explain: it
 // writes "why" or "fix" for ONE finding on demand. Findings, evidence and actions always come from the rules.
 // Any failure or > 6 s -> rule text with ai:false; the server log says why and shows the rejected text. Node 20+.
-import { appLabel, localClock, matchSuffix, mustKeepOf, norm, rawPaths, toMs } from './rules.mjs';
+import { appLabel, matchSuffix, mustKeepOf, norm, rawPaths } from './rules.mjs';
 
 export { rawPaths };
 export const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://127.0.0.1:11434';
@@ -24,6 +24,7 @@ const SEV = { high: 0, medium: 1, low: 2 };
 export const LIMITS_ASK = { words: 60, question: 300, timeoutMs: 8_000, domains: 30, access: 30 };
 export const ASK_NOT_IN_DATA = "I can't see that in your data.";
 export const ASK_BUSY = 'The Jetson is busy, try again.';
+export const ASK_PERIOD = 'in the last 24 hours';
 // Honest wording: never claim clean/safe (there are findings), never accuse.
 const BANNED = /\b(clean|safe|no threats?|nothing (to worry|wrong|found)|no (known )?(signs|issues|problems)|spy(ing|ware)?|steal(s|ing)?|hack(ed|er|ing)?|malware|virus|stalk(s|ing|er)?|unauthori[sz]ed|illegal(ly)?|illicit|malicious|suspicious|without (your |the user'?s? )?(permission|consent|knowledge)|secretly|harmful( content)?|(at|a|any|serious|potential|security|privacy) risks?|dangerous|compromised|misuse[ds]?|threats?|(privacy|security) (concerns?|issues?))\b/i;
 // A seen fact must not be hedged ("may have used").
@@ -60,7 +61,8 @@ const SYSTEM = {
     `Output ONLY JSON {"answer":"<plain words, at most ${LIMITS_ASK.words} words>"}.`,
     'Use ONLY the facts. No general knowledge, no advice that is not in the facts, no guesses about what is not there.',
     `If the facts do not answer the question, answer exactly "${ASK_NOT_IN_DATA}"`,
-    'Example (other data, do not copy): "Most tracker lookups (12) went to Google; Weather used location at 02:40."',
+    `Give no clock times or dates; say "${ASK_PERIOD}". Say "at night" only if the facts say "at night".`,
+    `Example (other data, do not copy): "Most tracker lookups (12) went to Google; Weather used location ${ASK_PERIOD}."`,
     `Never use these words: ${PROMPT_BANNED.join(', ')}. Never say clean, safe or nothing found.`, HONEST,
   ].join(' '),
 };
@@ -285,33 +287,34 @@ const count = (xs, key) => {
   return [...m.values()].sort((a, b) => b.n - a.n);
 };
 
-/** Small facts object from a /analyze snapshot (+ optional rule findings): only what the answer may use. */
-export function askFacts(snap, { trackers = {}, findings = [], clockOf = localClock } = {}) {
+// Times are left out of /ask: answers say "in the last 24 hours", never a clock time.
+const noTimes = (t) => String(t).replace(/\s*between 00:00 and 06:00/g, ' at night')
+  .replace(/\bat \d{1,2}:\d{2}\b/g, ASK_PERIOD).replace(/\d{4}-\d{2}-\d{2}\s*/g, '');
+const CLOCK = /\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b/;
+
+/** Small facts object from a /analyze snapshot (+ optional rule findings): only what the answer may use, no times. */
+export function askFacts(snap, { trackers = {}, findings = [] } = {}) {
   const blockedSet = new Set((snap.blocked ?? []).map(norm));
   const ls = (snap.lookups ?? []).map((l) => {
     const domain = norm(l.domain);
     const hit = l.company ? null : matchSuffix(domain, trackers);
-    const ms = toMs(l.timestamp);
     return { domain, company: l.company ?? hit?.value.company ?? null, category: l.category ?? hit?.value.category ?? null,
-      blocked: l.status === 'blocked' || blockedSet.has(domain), time: ms === null ? null : clockOf(ms) };
+      blocked: l.status === 'blocked' || blockedSet.has(domain) };
   });
   const tr = ls.filter((l) => l.company);
   return {
     device: snap.device ?? null,
-    window: snap.window ?? null,
+    period: ASK_PERIOD,
     lookups: ls.length,
     trackerLookups: tr.length,
     companies: count(tr, (l) => l.company).map(({ n, x }) => ({ company: x.company, category: x.category, lookups: n })),
     domains: count(ls, (l) => l.domain).slice(0, LIMITS_ASK.domains).map(({ n, x }) => ({
-      domain: x.domain, company: x.company, lookups: n, blocked: x.blocked,
-      times: ls.filter((l) => l.domain === x.domain && l.time).map((l) => l.time).slice(0, 3) })),
+      domain: x.domain, company: x.company, lookups: n, blocked: x.blocked })),
     apps: (snap.apps ?? []).map((a) => ({ app: appLabel(a.app), hits: a.hits ?? null, domains: a.domains ?? [] })),
-    access: (snap.access ?? []).slice(0, LIMITS_ASK.access).map((a) => {
-      const ms = toMs(a.timestamp);
-      return { app: appLabel(a.app), permission: a.permission, time: ms === null ? null : clockOf(ms) };
-    }),
+    access: count((snap.access ?? []).map((a) => ({ app: appLabel(a.app), permission: a.permission })), (a) => `${a.app}|${a.permission}`)
+      .slice(0, LIMITS_ASK.access).map(({ n, x }) => ({ ...x, times: n })),
     blocked: [...blockedSet],
-    findings: bySeverity(findings).slice(0, TOP_N).map(({ severity, title }) => ({ severity, title })),
+    findings: bySeverity(findings).slice(0, TOP_N).map(({ severity, title }) => ({ severity, title: noTimes(title) })),
   };
 }
 
@@ -324,7 +327,10 @@ export async function answer(question, facts, opts = {}) {
     return { answer: ASK_BUSY, ai: false, model: RULES_ONLY, llm: { ms: r.ms, status: r.why } };
   }
   const v = r.json.answer;
-  const c = checkText(v, LIMITS_ASK.words, JSON.stringify(facts));
+  const src = JSON.stringify(facts);
+  const c = typeof v === 'string' && CLOCK.test(v) ? { reason: 'clock time or date' }
+    : typeof v === 'string' && /\bnight\b/i.test(v) && !/\bnight\b/i.test(src) ? { reason: 'says night, facts do not' }
+      : checkText(v, LIMITS_ASK.words, src);
   const status = c.text ? 'ok' : `rejected: ${c.reason}`;
   console[c.text ? 'log' : 'error'](`LLM answer ${status} in ${r.ms} ms (${model})${c.text ? '' : ` text ${shown(v)}`}`);
   return { answer: c.text ?? ASK_NOT_IN_DATA, ai: Boolean(c.text), model: c.text ? model : RULES_ONLY, llm: { ms: r.ms, status } };

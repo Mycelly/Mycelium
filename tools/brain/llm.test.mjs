@@ -418,25 +418,29 @@ test('why: vague, hedged or evidence-free text -> rule detail', quiet(async () =
 // A1: POST /ask
 const askBody = (question) => ({ question, snapshot: JSON.parse(snap) });
 
-test('askFacts: counts, companies, apps and access come from the snapshot only', () => {
-  const f = askFacts(JSON.parse(snap), { trackers: { 'appsflyer.com': { company: 'AppsFlyer', category: 'analytics' } }, clockOf: () => '2026-11-29 03:30' });
+test('askFacts: counts, companies, apps and access come from the snapshot only, no times', () => {
+  const findings = [{ severity: 'medium', title: 'Flashlight used the microphone at 07:30' }, { severity: 'low', title: '3 lookups between 00:00 and 06:00' }];
+  const f = askFacts(JSON.parse(snap), { trackers: { 'appsflyer.com': { company: 'AppsFlyer', category: 'analytics' } }, findings });
   assert.equal(f.lookups, 6);
   assert.equal(f.trackerLookups, 4);
   assert.deepEqual(f.companies[0], { company: 'Google', category: 'analytics', lookups: 2 });
   assert.ok(f.companies.some((c) => c.company === 'AppsFlyer'));
   assert.ok(f.apps.some((a) => a.app === 'Flashlight' && a.hits === 9));
-  assert.deepEqual(f.access[1], { app: 'Flashlight', permission: 'microphone', time: '2026-11-29 03:30' });
+  assert.deepEqual(f.access.find((a) => a.permission === 'microphone'), { app: 'Flashlight', permission: 'microphone', times: 1 });
   assert.deepEqual(f.blocked, ['doubleclick.net']);
+  assert.equal(f.period, 'in the last 24 hours');
+  assert.deepEqual(f.findings.map((x) => x.title), ['Flashlight used the microphone in the last 24 hours', '3 lookups at night']);
+  assert.doesNotMatch(JSON.stringify(f), /\d{1,2}:\d{2}|2026-/);
 });
 
 test('POST /ask: accepted answer, request uses json, num_predict 120, keep_alive 30m', quiet(async () => {
-  reply = chat({ answer: 'Flashlight used the microphone at night, which may not fit a flashlight.' });
+  reply = chat({ answer: 'Flashlight used the microphone in the last 24 hours, which may not fit a flashlight.' });
   const { srv, base } = await brain({ url, model: 'fake-model' });
   const r = await post(base, '/ask', askBody('Did any app use the microphone?'));
   const j = await r.json();
   srv.close();
   assert.equal(r.status, 200);
-  assert.equal(j.answer, 'Flashlight used the microphone at night, which may not fit a flashlight.');
+  assert.equal(j.answer, 'Flashlight used the microphone in the last 24 hours, which may not fit a flashlight.');
   assert.equal(j.ai, true);
   assert.equal(j.model, 'fake-model');
   assert.equal(lastReq.body.format, 'json');
@@ -460,7 +464,8 @@ test('POST /ask: answer cut to 60 words', quiet(async () => {
 
 test('POST /ask: banned, accusing, hedged or invented answers -> "I can\'t see that in your data."', quiet(async () => {
   for (const a of ['Your phone is clean.', 'Flashlight is spying on you.', 'Flashlight may have used the microphone.',
-    'Google got 4000 lookups.', 'Most went to tiktok.com.', '']) {
+    'Google got 4000 lookups.', 'Most went to tiktok.com.', '', 'Flashlight used the microphone at 07:30.',
+    'Flashlight used the microphone on 2026-11-29.']) {
     reply = chat({ answer: a });
     const { srv, base } = await brain({ url });
     const j = await (await post(base, '/ask', askBody('Anything?'))).json();

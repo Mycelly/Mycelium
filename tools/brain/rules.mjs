@@ -100,7 +100,7 @@ export function toMs(ts) {
 const localHour = (ms) => new Date(ms).getHours();
 const pad = (n) => String(n).padStart(2, '0');
 /** Local "YYYY-MM-DD HH:MM". */
-export const localClock = (ms) => {
+const localClock = (ms) => {
   const d = new Date(ms);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
