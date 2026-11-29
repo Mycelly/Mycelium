@@ -2,8 +2,11 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { AppState } from 'react-native';
 
 import { type CaptureSource, captureSource, fetchContacts, summarize } from '../capture';
-import { mockContacts, mockSummary } from '../mocks';
+import { fetchAllDevices } from '../capture/devices';
+import { mockSummary } from '../mocks';
 import { type DataState, shouldReload } from './data';
+import { PHONE_LABEL, useSelectedDevice } from './device';
+import { DEMO_UPDATED_AT, demoContactsFor } from './deviceSelection';
 import { usePrefs } from './prefs';
 
 interface Data {
@@ -34,6 +37,7 @@ export function useSource(): CaptureSource | null {
 /** One source for every design. Demo = mocks. Live = Mycelium server or NextDNS, last 24 hours, no app names. */
 export function DataProvider({ children }: { children: ReactNode }) {
   const { demo, config } = usePrefs();
+  const view = useSelectedDevice().selected.view;
   const [state, setState] = useState<DataState>({ kind: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
   const run = useRef(0);
@@ -44,10 +48,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const load = useCallback(async () => {
     const id = ++run.current;
     lastLoad.current = Date.now();
-    if (demo) return setState({ kind: 'ready', demo: true, summary: mockSummary, contacts: mockContacts });
+    if (demo) {
+      const contacts = demoContactsFor(view, PHONE_LABEL);
+      const summary = view === 'phone' ? mockSummary : summarize(contacts, new Date(DEMO_UPDATED_AT));
+      return setState({ kind: 'ready', demo: true, summary, contacts });
+    }
     if (!config) return setState({ kind: 'needs-setup' });
     try {
-      const contacts = await fetchContacts(config);
+      const contacts = view === 'all' ? await fetchAllDevices(PHONE_LABEL) : await fetchContacts(config);
       if (id !== run.current) return;
       setState(contacts.length === 0 ? { kind: 'empty' } : { kind: 'ready', demo: false, summary: summarize(contacts), contacts });
     } catch (e) {
@@ -55,7 +63,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const prev = last.current;
       setState(prev.kind === 'ready' && !prev.demo ? { ...prev, error: message(e) } : { kind: 'error', message: message(e) });
     }
-  }, [demo, config]);
+  }, [demo, config, view]);
 
   useEffect(() => {
     setState({ kind: 'loading' });

@@ -1,0 +1,4 @@
+# Example bad list (fake domains for tests and the demo). One domain per line; subdomains match too.
+# Add real lists as more .txt files in this folder; the file name is shown as the list name.
+stalker-demo.example
+spy-upload.invalid

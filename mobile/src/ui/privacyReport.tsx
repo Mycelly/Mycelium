@@ -3,10 +3,11 @@ import { File } from 'expo-file-system';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 
 import { importPrivacyReport, summarize } from '../capture';
-import { mockReportContacts } from '../mocks';
+import { type PermissionAccess, parsePrivacyAccess } from '../capture/privacyReport';
+import { mockReportAccess, mockReportContacts } from '../mocks';
 import type { Contact, Summary } from '../types';
 
-export interface Report { fileName: string; demo: boolean; contacts: Contact[]; summary: Summary }
+export interface Report { fileName: string; demo: boolean; contacts: Contact[]; access: PermissionAccess[]; summary: Summary }
 export type ReportState = { kind: 'idle' } | { kind: 'reading' } | { kind: 'error'; message: string } | { kind: 'ready'; report: Report };
 
 interface Ctx { state: ReportState; pick: () => Promise<void>; loadSample: () => void; clear: () => void }
@@ -19,7 +20,8 @@ export function useReport(): Ctx {
   return r;
 }
 
-const make = (fileName: string, demo: boolean, contacts: Contact[]): Report => ({ fileName, demo, contacts, summary: summarize(contacts) });
+const make = (fileName: string, demo: boolean, contacts: Contact[], access: PermissionAccess[] = []): Report =>
+  ({ fileName, demo, contacts, access, summary: summarize(contacts) });
 
 /** Route B. The imported report lives in memory only: never saved, gone when the app closes. */
 export function ReportProvider({ children }: { children: ReactNode }) {
@@ -38,12 +40,13 @@ export function ReportProvider({ children }: { children: ReactNode }) {
     setState({ kind: 'reading' });
     let text: string;
     try {
-      text = await new File(asset.uri).text();
+      // Web gives a browser File; expo-file-system has no web version.
+      text = asset.file ? await asset.file.text() : await new File(asset.uri).text();
     } catch {
       return setState({ kind: 'error', message: 'Could not read the file.' });
     }
     try {
-      setState({ kind: 'ready', report: make(asset.name, false, importPrivacyReport(text)) });
+      setState({ kind: 'ready', report: make(asset.name, false, importPrivacyReport(text), parsePrivacyAccess(text)) });
     } catch (e) {
       setState({ kind: 'error', message: e instanceof Error && e.message ? e.message : 'Could not read this report.' });
     }
@@ -52,7 +55,7 @@ export function ReportProvider({ children }: { children: ReactNode }) {
   const value: Ctx = {
     state,
     pick,
-    loadSample: () => setState({ kind: 'ready', report: make('sample', true, mockReportContacts) }),
+    loadSample: () => setState({ kind: 'ready', report: make('sample', true, mockReportContacts, mockReportAccess) }),
     clear: () => setState({ kind: 'idle' }),
   };
   return <ReportContext.Provider value={value}>{children}</ReportContext.Provider>;

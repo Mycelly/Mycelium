@@ -5,11 +5,13 @@
 //   const devices = await listDevices();                 // this phone first, then others by date
 //   const config = await deviceConfig(devices[i].id);    // -> fetchContacts(config, since)
 //   const off = onDevicesChanged(reload);                // call off() on unmount
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from '../secureStore';
 import { Share } from 'react-native';
 
 import type { CaptureConfig } from '../types';
-import { clearShield, createMyceliumSecret, fetchMyceliumBlocked, idForRecoveryKey, keyHasData, myceliumInstallUrl, parseRecoveryKey, unblockMyceliumDomain } from './server';
+import { mergeTimeline, type TaggedContact } from '../ui/deviceSelection';
+import { fetchContacts } from './index';
+import { clearShield, createMyceliumSecret, fetchMyceliumBlocked, idForRecoveryKey, keyHasData, MYCELIUM_SERVER, myceliumInstallUrl, parseRecoveryKey, unblockMyceliumDomain } from './server';
 
 export interface Device {
   id: string;
@@ -199,4 +201,35 @@ export async function shareDeviceProfile(device: Device): Promise<void> {
   await Share.share({
     message: `Mycelium DNS profile for ${device.name}. Open this link in Safari on that device and follow the steps: ${url}`,
   });
+}
+
+/** DNS-over-HTTPS link for a browser's "secure DNS" setting. Only the ID, never the secret. */
+export const deviceDohUrl = (id: string) => `${MYCELIUM_SERVER}/dns-query/${id}`;
+
+export const LAPTOP = 'Laptop';
+const LAPTOP_RE = /laptop|macbook|\bmac\b|\bpc\b|computer|notebook/i;
+
+/** The first other device that is a laptop by its name, or null. */
+export function findLaptop(list: Device[]): Device | null {
+  return list.find((d) => !d.self && LAPTOP_RE.test(d.name)) ?? null;
+}
+
+/** The saved laptop, or a new device named "Laptop". */
+export async function ensureLaptop(): Promise<Device> {
+  return findLaptop(await listDevices()) ?? addDevice(LAPTOP);
+}
+
+/** This phone + laptop lookups of the last 24 hours, merged and tagged with `phoneLabel` / the laptop's name. */
+export async function fetchAllDevices(phoneLabel: string): Promise<TaggedContact[]> {
+  const list = await listDevices();
+  const parts = [list.find((d) => d.self), findLaptop(list)].filter((d): d is Device => !!d);
+  return mergeTimeline(
+    await Promise.all(
+      parts.map(async (d) => {
+        const config = await deviceConfig(d.id);
+        if (!config) throw new Error(`${d.self ? phoneLabel : d.name} is no longer on this phone. Open Manage devices.`);
+        return { device: d.self ? phoneLabel : d.name, contacts: await fetchContacts(config) };
+      }),
+    ),
+  );
 }

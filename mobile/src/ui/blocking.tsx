@@ -6,6 +6,7 @@ import { ActionSheetIOS, Alert, Platform } from 'react-native';
 import { allowDomain, blockDomain, canBlock, canShield, type CaptureSource, fetchBlocked, fetchShield, setShield, type Shield, unallowDomain, unblockDomain } from '../capture';
 import type { CaptureConfig } from '../types';
 import { type BlockDomain, blockErrors, type BlockingView, blockingView, type ShieldState, shownBlockError } from './blockingView';
+import { useSelectedDevice } from './device';
 import { useData, useSource } from './live';
 import { usePrefs } from './prefs';
 
@@ -100,7 +101,9 @@ export function BlockingProvider({ children }: { children: ReactNode }) {
   const { state, reloadIfStale } = useData();
   const src = useSource();
   const { config } = usePrefs();
-  const { api, reason } = useMemo(() => blockApiFor(src, config), [src, config]);
+  const all = useSelectedDevice().selected.view === 'all';
+  // All devices: one block list cannot cover both, so nothing is offered as blockable until one device is picked.
+  const { api, reason } = useMemo(() => (all ? { api: null, reason: 'Pick one device on Home to block.' } : blockApiFor(src, config)), [all, src, config]);
   const [yours, setYours] = useState<ReadonlySet<string>>(new Set());
   const [shield, setShieldState] = useState<{ on: boolean; allow: string[] } | null>(null);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());

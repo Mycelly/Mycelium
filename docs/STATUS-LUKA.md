@@ -1,5 +1,140 @@
 # Status — Luka
 
+## Test repo: brain plan (docs/brain-plan.md)
+- B1 brain server (Nov 29): `tools/brain/server.mjs`, Node 20+, no deps. `:8787` (env PORT), GET /health
+  `{ok, model}`, POST /analyze validates the snapshot (lookups required; 400 with error text), 413 over 1 MB,
+  CORS any origin, returns a FIXED test reply (no rules, no LLM yet). Tests 7/7: `node --test tools/brain/`.
+- B2 brain rules (Nov 29): `tools/brain/rules.mjs`, wired into POST /analyze (reply `model: "none (rules only)"`).
+  Rules: top companies, new domains vs last run (same device; `out/state.json`, git-ignored, domain names only),
+  night lookups 00-06, permission use at night (camera/mic = high), permission that may not fit the app name (guess,
+  said so), apps with most tracker companies (report data), bad-list matches (`badlists/*.txt`, example list has
+  fake domains only; high). Each finding: evidence (max 10 + "and N more"), fix steps, block action only with
+  domains not already blocked. Lookups without company are classified with engine trackers.json (suffix walk).
+  Night = the brain machine's local time. Summary never says "clean". Fixtures `tools/brain/fixtures/*.json`.
+  Tests 17/17 (`node --test tools/brain/`), also with TZ=America/Los_Angeles. No LLM yet.
+- B3 brain LLM (Nov 29): `tools/brain/llm.mjs`, wired into POST /analyze. Ollama `/api/chat` (env OLLAMA_URL,
+  default 127.0.0.1:11434; env MODEL, default qwen2.5:3b), `format: json`, temperature 0. Sends only id/severity/
+  title/detail; merges title/detail/summary back by id (unknown ids dropped, never adds or removes; evidence, fix,
+  action untouched). LLM orders within a severity, high always first. Text that is empty, too long or says
+  clean/safe/"no known signs" is rejected per field. Down, >20 s, bad JSON -> rule texts, `model: "none (rules only)"`.
+  `LLM=off` = rules only. Tests 28/28 with a fake Ollama. Real run on laptop (qwen2.5-coder:7b): cold >20 s ->
+  fallback; at 90 s it gave plain titles, and its "No known signs found" summary (wrong, 1 high) is now rejected.
+- B3b LLM speed (Nov 29): Jetson test: qwen2.5:3b and qwen3:1.7b both timed out, model warm and 100% GPU
+  (`ollama ps`), 33.7 tokens/s; qwen3 spent ~225 of 233 tokens thinking. Now: requests send `think: false` (if a
+  model answers 400, retried once without it; real Ollama accepts it on qwen2.5-coder too), `keep_alive` (env
+  KEEP_ALIVE, default 30m), a leaked `<think>...</think>` is stripped, warmup at server start (empty `messages` =
+  load only, docs.ollama.com API), server logs `LLM ok in N ms` / `LLM skipped after N ms`.
+  Tests: `node --test tools/brain/*.test.mjs` (Node 22 does not take a folder) 31/31.
+- B3c short output (Nov 29, asked as "B3b"): findings sorted by severity, only the top 5 go to the LLM, the rest
+  come back unchanged, reply `more: true` when there are more than 5 (also rules-only). LLM may shorten summary,
+  title, detail and fix; code trims to summary 30 / title 8 / detail 20 words ("…" on a cut) and max 3 fix steps
+  (bad fix -> rule fix). Ollama options `num_predict: 300, temperature: 0.2`; `done_reason: "length"` (cut off)
+  -> rule texts. Tests 36/36.
+  Real run on laptop (same fixture, 5 findings): qwen3:1.7b writes pretty JSON and hits 300 tokens in finding 4
+  -> always falls back (twice). qwen2.5-coder:7b: 82 tokens but returned only 1 of 5. Wording problems: "Location
+  misuse" (rule says "may not fit, a guess"), details drop the facts, fix steps drop exact Settings paths.
+- B3d split (Nov 29): POST /analyze = rule findings unchanged + AI summary only (1 sentence, max 25 words,
+  `num_predict` 80, format json, think off, keep_alive 30m), reply `ai: true|false`; `?fast=1` skips the AI. New
+  POST /explain `{finding, kind:"why"|"fix"}`: AI writes for that one finding: why max 40 words; fix max 3 steps that
+  must keep every "Settings > ..." path from the rule fix and add no other one, else rule fix. Text with numbers or
+  domains not in the finding, or clean/safe/spying words, is rejected. Cache by id+kind (only while the finding text
+  is the same; failures not cached). 6 s timeout -> rule text, `ai: false`. Tests 30/30 (fake Ollama).
+  `node tools/brain/demo.mjs [url] [snapshot] [why|fix]` prints timing. Laptop, qwen3:1.7b: analyze 1.7-4.0 s
+  (AI summary ok, but it mostly copied the rule summary), explain why 2.1 s (ok), cached 3 ms; explain fix timed
+  out at 6 s, then the next try was rejected (path missing or over the limits), so the rule fix was shown.
+  Jetson, qwen2.5:3b: analyze 1.3-1.6 s, explain why 1.1 s, cached 12 ms; explain fix rejected (~3 s). Two Jetson
+  summaries said "unauthorized use of microphone ..." (accusing, wrongly accepted).
+- B3e honest wording + reasons (Nov 29): banned words now also catch unauthorized, illegal, illicit, malicious,
+  suspicious, secretly, "without (your) permission/consent/knowledge" (test uses both Jetson summaries). Every
+  rejected AI text logs the exact reason (banned word, invented fact, missing path "...", path not in the rule,
+  N steps) plus the text (300 chars), in `llm.status` too. Fix prompt input gets `mustInclude: [exact Settings
+  paths]`. Tests 33/33. Laptop, qwen3:1.7b: fix for badlist-example is rejected because the model copies all 4 rule
+  steps ("4 steps (max 3)"); not fixed yet.
+  Jetson after B3e: summary always rejected (`banned word "unauthorized"`, rule summary shown); fix ok in 2.6 s
+  but the AI lost the block note ("every app ... not one app") and the undo step.
+- B3f (Nov 29): summary prompt says "say only what was seen", gives a fill-in shape from the titles and lists the
+  forbidden words. Fix: rule steps starting "Tap Block" or containing "undo the block" are never sent to the AI and
+  are always added word for word after the AI steps (AI steps about blocking are dropped); a finding with only
+  block steps skips the AI. Tests 37/37 (one uses the Jetson fix answer). Laptop, qwen3:1.7b: summary ok
+  (1.3-3.9 s) "Phone used location and microphone, which may not fit the app." (says "Phone", the rule says the
+  app); fix ok 3.3 s, block note kept, but the AI added a vague step ("Check the "example" list ... verify").
+  B3f+ : summary prompt "Describe only what was seen", 2 example sentences, banned words listed in the prompt
+  (unauthorized, illegal, spying, malicious, hacked, stealing); one try, banned word -> rule summary. Log line
+  `[AI summary accepted N of M]`. Env `AI_SUMMARY=off` = rule summary only (default on). Every rule finding has
+  `mustKeep` (its Settings paths + "blocks for every app and website, not one app" / "check your apps still
+  work" when it blocks); after AI fix steps each missing item is appended as "Note: …" (a lost path no longer
+  rejects the AI fix; an invented path still does). Block step text now "Check your apps still work afterwards…".
+  Tests 41/41. Laptop qwen3:1.7b, 3 demo runs: summary accepted 6 of 6 (so AI_SUMMARY stays on) but it just
+  repeats the rule's first sentence; analyze 1.7-4.2 s, why 0.8 s, fix 3.1 s, cached 2-10 ms.
+  Jetson qwen2.5:3b, 4 demo runs: summary accepted 4 of 4 (was 0 before B3f), AI_SUMMARY stays on:
+  "Flashlight app may have used location and microphone, and contacted trackers." analyze 0.95-2.1 s, why 0.95 s,
+  fix 2.4 s (all paths and both safety notes kept, no notes needed), cached 9-14 ms.
+  Weak spots: summary says "Flashlight app" (not the id com.example.flashlight) and hedges a seen fact with "may";
+  why text is vague ("might be at risk of accessing harmful content").
+- B3g (Nov 29): wording. Rules: app names from mobile/src/ui/apps.ts, else last part of the bundle ID
+  (com.example.flashlight -> Flashlight); evidence keeps the ID ("Flashlight (com.example.flashlight), microphone,
+  2026-11-29 03:30"). Seen facts plain with time ("Flashlight used the microphone at 03:30"); "may" only in the
+  odd-permission guess. Details say what the permission / company category can reveal; badlist detail names the
+  domain. New `about` per finding (app, permission, company, times). LLM: prompt says facts plainly, may only for
+  guesses; why must name an `about` term, no copied "may not fit"; banned: harmful (content), at risk, (privacy)
+  risk/concern, threat, dangerous, compromised, misuse, hedged facts ("may have used"). Tests 45/45.
+  Laptop qwen2.5-coder:7b: too slow for 6 s (all rule text in demo.mjs); with 60 s: why 10-15 s, 4 of 7 accepted,
+  rest fell back for banned words / no evidence. Jetson timing: NOT run yet.
+  Risk: the summary also rejects "may have used" now, so Jetson summary acceptance (4/4 in B3f) may drop.
+- B4 (Nov 29): `tools/brain/README.md` (setup, run, env, install) + `tools/brain/mycelium-brain.service`
+  (system unit, User=luka, ~/Mycelium-test, After/Wants ollama, Restart=on-failure, node v22.23.5 nvm path,
+  MODEL/AI_SUMMARY env). Warm-up on start already in server.mjs. Install needs sudo (password) on the Jetson.
+  Tests 45/45. Service install + laptop /health: NOT verified yet (waits for push + sudo).
+- W1 web test mode (Nov 29): `cd mobile; npx expo start --web` works, demo mode on all screens of Simple, Detailed
+  and Pro (checked in headless Chrome). Web-only files (`*.web.ts`, never in the phone bundle):
+  `src/secureStore.web.ts` (localStorage, NOT secure: demo or throwaway keys only), `capture/appCheckFile.web.ts`
+  (saved checks in localStorage), `ui/webAlert.web.ts` (Alert -> browser alert/confirm; menus ask one choice at a
+  time). Privacy report import reads the browser File on web.
+  Fix: `Refresh` now passes style/children to RefreshControl. Web (and RN Android) put the ScrollView inside the
+  refreshControl element, so Home/Companies/Overview/Domains were blank there. Fix: hidden Pixel Home `/report` -> `/apps`.
+  Known on web: Reanimated easing falls back to linear; one dev warning (onLayout on Fragment); no haptics.
+  Hydration fix: web is pre-rendered on the server, so the sync `getItem` returns null on web and saved prefs
+  load via `getItemAsync` after mount (fixes "A tree hydrated but some attributes...").
+  Tests 76/76 (5 new in ui/tests/webMode.test.ts), tsc, export ios. Metro sometimes misses edits: `--clear`.
+- W2 web on main's screens (Nov 29, after merge 3cbfb60): two web breakages fixed, phone unchanged.
+  1) `TypeError: Appearance.default.setColorScheme is not a function` in PrefsProvider (SSR + client; react-native-web
+  has no setColorScheme) -> `Appearance.setColorScheme?.(...)` in `ui/prefs.tsx`. 2) Home/Companies blank again (the
+  merge dropped the W1 Refresh fix) -> `Refresh` forwards style/children again (`ui/common.tsx`). Checked in headless
+  Chrome: all tabs + setup/apps/blocklist/app-check, Plex font, no errors. Tests 88/88, tsc, export ios.
+- I2 Jetson brain on main's screens (Nov 29): re-wired the I1 parts that the merge left unused. Settings > Advanced
+  "Jetson brain" address card (saved, `brainUrl`), BrainCard above the notice on Simple/Detailed Home and Pro Overview
+  ("Analyze with Jetson", summary, finding cards with Why/How to fix/Block, "Asking the Jetson…"). BrainCard now uses
+  the themed Text (Appearance font). Existing cards unchanged. Pixel (hidden) not wired. Verified from the laptop via
+  the app's brain.ts on demo data: /analyze 1.8 s (AI summary, 4 findings), /explain why 1.2 s (AI), fix from rules;
+  unreachable address -> "Could not reach the Jetson at …". Headless Chrome: save address, Analyze, Why, no errors.
+  Tests 88/88, tsc, export ios. Not tested on the iPhone.
+- A1 brain POST /ask (Nov 29): `{question, snapshot}` -> `{answer, ai, model, llm}`. Answer <= 60 words only from a
+  small facts object built from the snapshot (+ rule finding titles); not in data -> "I can't see that in your data.";
+  banned/accusing/hedged words and invented numbers/domains rejected (same checks as /analyze); Ollama json,
+  num_predict 120, keep_alive 30m, 8 s timeout or down -> "The Jetson is busy, try again.". Jetson: 0.8-1.8 s.
+- A2 Ask in the app (Nov 29): `askBrain()` in `mobile/src/ui/brain.ts` sends the snapshot with each lookup/access
+  `hour` (phone local HH:MM). Brain: facts get times + a night timeline (00:00-06:00); an answer may only use times
+  that are in the facts (exact HH:MM), no dates; night/block questions get only their facts. Block questions and
+  "nothing at night" are answered by rules (exact, ai:false). BrainCard (Simple/Detailed/Pro Home, Soft design):
+  "Ask about your data" box + 3 chips, answer bubble, "Asking the Jetson…", AI label / "Standard reply", demo label,
+  clear unreachable text. Tests brain 54/54, app 42/42, tsc, export ios. Live via laptop brain + Jetson model:
+  night 2.8 s, top app 2.0 s, block 0 s. Known: the 3b model can still miscount night lookups. Not tested on iPhone.
+- A3 grounded /ask (Nov 29): new `tools/brain/ask.mjs`. Code builds a fact sheet of plain sentences (totals, per
+  company, top domains, per app, night lookups 00-06 with phone times, permission use with times; lookups and
+  permission use always separate sentences). The 3 chips get fixed answers from it (instant, "From your data").
+  Typed questions: only the sentences go to the AI ("do not compute"); each number in its answer must appear in a
+  fact sentence with the same unit words ("2 company lookups" != "2 tracker lookups"), times exact, no lookup counts
+  next to a permission word; else (or when the AI gives up but sentences match) the best-matching sentences are
+  returned. LLM off: chips + sentences still work. App: BrainCard label "From your data" (brain.ts untouched, S4).
+  Tests brain 58/58 (night-count and lookups-vs-permissions cases), app 44/44. Live via laptop brain + Jetson model:
+  chips 3-48 ms, typed 0.7-1.5 s.
+  Jetson (026ba8f): night chip 97 ms, top app 17 ms, block 11 ms, typed microphone 0.9 s.
+- A3b honest summary (Nov 29): /analyze summary states counts/facts only ("Flashlight contacted 3 tracker
+  companies"). Guard (all AI text): tracks/tracked/tracking banned ("tracker" fine); summary also rejects vague
+  frequency words (frequently, often…) and any count whose unit words differ from the rule summary/titles
+  ("6 tracker lookups" vs "6 lookups") -> rule summary. Live: 2 of 4 AI summaries accepted, both fact-only.
+  Tests brain 59/59, app 46/46, tsc.
+
 ## Done
 - Task 1: `tools/dns-probe` (Node, no deps). Polls NextDNS logs, matches trackers.json like Trackers.kt,
   compares default vs `raw=1`, optional `--watch` and `--save` (only into git-ignored `out/`). Never prints the key.
@@ -236,3 +371,29 @@
   (Node 22.18+ for TS; no install needed; fake fetch and fake fixture, no network).
 - Privacy report: iPhone Settings > Privacy & Security > App Privacy Report > Save App Activity; keep it outside the repo.
 - `node tools/dns-probe/probe.mjs --since -1h` — summary; `--watch` live; `--save` dumps to ignored `tools/dns-probe/out/`.
+- I1 app <-> brain (Nov 29): `mobile/src/ui/brain.ts` (snapshot from the shown contacts, newest 3000 lookups; apps only
+  from report contacts; `access: []` (no permission data in the app yet); `blocked` = own list, never in demo; /analyze
+  and /explain with 20 s timeout and clear errors: unreachable / no answer / brain error text / not JSON). Address saved
+  with the secure store (web: localStorage fallback), "192.168.55.1:8787" -> "http://192.168.55.1:8787".
+  Settings: "Jetson brain" card (address + Save). Home (Simple, Detailed, Pro): `soft/BrainCard.tsx` "Analyze" ->
+  summary, "Written by the local AI on your Jetson" or "Standard summary", 3 finding cards (severity pill, title,
+  "Why it matters" / "How to fix" -> /explain, spinner "Asking the Jetson…", tap again to collapse, ai:false ->
+  "Standard explanation"), Block (confirm, `useBlocking().block`) only for live sources that can block, "Show all (N)".
+  Tests: `src/ui/tests/brain.test.ts` 6/6 (real brain server, LLM off); all app tests 82/82; brain 45/45; tsc; export ios.
+  Laptop -> Jetson (qwen2.5:3b, demo data): analyze 2.3 s ai:true, 4 findings; why 1.4 s ai:true; fix 8 ms ai:false
+  (top-companies has only block steps, so the rule text is used; demo shows "Block is not available here").
+  Not tested: real iPhone (iOS asks for Local Network access on first Analyze), web page in a browser.
+
+## S3 devices (Nov 29)
+- D1: second device ID gets its own lookups: YES (real Worker code + SQLite locally, curl DoH to /dns-query/<laptop id>;
+  /logs showed each domain only under its own ID). Live server not touched.
+- D2: Settings › Devices "Add laptop" → DoH link + Copy + Chrome/Edge/Brave/Firefox steps, Mac profile page.
+  Home (Simple/Detailed/Pro): [iPhone | Laptop] switch when a laptop exists + "All devices timeline" (rows tagged).
+  Files: mobile/src/ui/DeviceSwitch.tsx (new), capture/devices.ts, ui/device.ts, soft/Settings.tsx, 3 Home files,
+  capture/tests/devices.test.ts. tsc + export ios/web OK, unit tests 92/92.
+- D3 (S3): Home switch is now [iPhone | Laptop | All devices], also in demo (new demo laptop data in
+  ui/deviceSelection.ts, mocks.ts untouched). All devices = both devices merged on Home, timeline rows tagged;
+  blocking is off in All devices (one block list cannot cover both). `currentDevice()` (ui/deviceSelection.ts) gives
+  the selected device {view, id, name} for the Jetson card; S4 changes one line in brain.ts. Laptop card shows a
+  made-up check name (laptop-check-xxxx.example.com) to prove Chrome lookups land under the laptop ID.
+  tsc + export ios/web OK, unit tests 96/96. Not tested on a real laptop/phone yet.

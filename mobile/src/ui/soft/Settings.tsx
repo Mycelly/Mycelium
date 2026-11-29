@@ -7,14 +7,46 @@ import { Text, TextInput } from '../../theme/Text';
 import { type Device, listDevices, onDevicesChanged, THIS_PHONE } from '../../capture/devices';
 import { useTheme } from '../../theme';
 import { ViewCards } from '../ViewChooser';
+import { saveBrainUrl } from '../brain';
 import { useViewDevice } from '../device';
+import { LaptopSetup } from '../DeviceSwitch';
 import { useNextDnsForm } from '../nextdnsForm';
 import { usePrefs } from '../prefs';
 import { AppearanceSettings } from './Appearance';
+import { useBrainUrl } from './BrainCard';
 import { InfoNote } from './InfoNote';
 import { Card } from './Card';
 import { ListCard, ListRow, SectionHeader, SoftButton, SoftSwitch } from './parts';
 import { SoftScreen } from './Screen';
+
+function BrainSettings({ input }: { input: object[] }) {
+  const c = useTheme().colors;
+  const saved = useBrainUrl();
+  const [text, setText] = useState('');
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => { if (saved) setText(saved); }, [saved]);
+  const save = async () => {
+    try {
+      const url = await saveBrainUrl(text);
+      setNote(url ? `Saved: ${url}` : text.trim() ? 'That is not an address. Example: 192.168.1.20:8787' : 'Removed.');
+      if (url) setText(url);
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : 'Could not save.');
+    }
+  };
+  return (
+    <Card index={3} style={styles.form}>
+      <Text style={[styles.cardTitle, { color: c.text }]}>Jetson brain</Text>
+      <Text style={[styles.small, { color: c.muted }]}>Address of the brain on your Jetson. Home sends the shown data there when you tap Analyze with Jetson. It stays on your network.</Text>
+      <View style={styles.field}>
+        <Text style={[styles.label, { color: c.text }]}>Address</Text>
+        <TextInput value={text} onChangeText={setText} placeholder="192.168.55.1:8787" placeholderTextColor={c.faint} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={input} onSubmitEditing={() => void save()} />
+      </View>
+      <SoftButton label="Save" small onPress={() => void save()} />
+      {note ? <Text style={[styles.small, { color: c.muted }]}>{note}</Text> : null}
+    </Card>
+  );
+}
 
 function useDevices(): Device[] {
   const [list, setList] = useState<Device[]>([]);
@@ -72,6 +104,7 @@ export function SoftSettings() {
             onPress={() => router.push('/setup')}
           />
         </ListCard>
+        {prefs.config && !prefs.demo ? <LaptopSetup /> : null}
 
         <SectionHeader title="View" />
         <ViewCards compact value={prefs.view} onChange={prefs.setView} />
@@ -127,6 +160,8 @@ export function SoftSettings() {
           </View>
           {!form.canSave && form.profileId.trim() ? <Text style={[styles.small, { color: c.muted }]}>Paste the API key to save.</Text> : null}
         </Card>
+
+        <BrainSettings input={input} />
 
         <Text style={[styles.small, { color: c.muted }]}>Keys and secrets are stored only on this phone, in the secure store.</Text>
         <InfoNote src={form.saved} />

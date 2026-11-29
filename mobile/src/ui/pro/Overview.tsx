@@ -22,6 +22,8 @@ import { SoftButton } from '../soft/parts';
 import { useTabBarSpace, useTabScrollRef } from '../soft/Screen';
 import { Copied, DomainLine } from './parts';
 import { InfoNote } from '../soft/InfoNote';
+import { BrainCard } from '../soft/BrainCard';
+import { DeviceSwitch } from '../DeviceSwitch';
 
 export function ProOverview() {
   const t = useTheme();
@@ -37,6 +39,7 @@ export function ProOverview() {
         <Text style={[styles.title, { color: t.colors.text }]} accessibilityRole="header" maxFontSizeMultiplier={1.4}>Overview</Text>
         <DeviceLine status={status[0]} tone={status[1]} />
         {showStart ? <SoftButton label="Start monitoring" icon="play.fill" primary onPress={() => router.push('/setup')} /> : null}
+        <DeviceSwitch />
         {state.kind === 'ready' ? <Ready summary={state.summary} contacts={state.contacts} demo={state.demo} error={state.error} onCopied={setCopied} /> : <HomeNotReady state={state} />}
       </ScrollView>
       <Copied domain={copied} />
@@ -163,6 +166,7 @@ function Ready({ summary, contacts, demo, error, onCopied }: { summary: Summary;
         )}
       </Section>
 
+      <BrainCard contacts={contacts} demo={demo} />
       <InfoNote src={src} />
     </>
   );

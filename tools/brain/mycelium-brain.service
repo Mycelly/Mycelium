@@ -1,0 +1,18 @@
+[Unit]
+Description=Mycelium brain (rules + local Ollama) on :8787
+After=network-online.target ollama.service
+Wants=network-online.target ollama.service
+
+[Service]
+User=luka
+WorkingDirectory=/home/luka/Mycelium-test
+Environment=PORT=8787
+Environment=MODEL=qwen2.5:3b
+Environment=AI_SUMMARY=on
+# Uses nvm's "default" alias, so a node upgrade needs no edit here.
+ExecStart=/bin/bash -c '. /home/luka/.nvm/nvm.sh && exec node tools/brain/server.mjs'
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

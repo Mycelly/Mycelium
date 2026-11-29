@@ -1,4 +1,4 @@
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from '../secureStore';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { Appearance } from 'react-native';
 
@@ -16,7 +16,8 @@ export const APPEARANCES: { id: AppearanceChoice; label: string }[] = [
   { id: 'dark', label: 'Dark' },
 ];
 /** Forces light/dark for switches, alerts and the status bar to match the theme; 'system' follows the iPhone. */
-const applyTheme = (c: ThemeChoice) => Appearance.setColorScheme(c === 'system' ? 'auto' : PALETTES[c].dark ? 'dark' : 'light');
+/** react-native-web has no setColorScheme; web colours come from the palette anyway. */
+const applyTheme = (c: ThemeChoice) => Appearance.setColorScheme?.(c === 'system' ? 'auto' : PALETTES[c].dark ? 'dark' : 'light');
 const toAppearance = (c: ThemeChoice): AppearanceChoice => (c === 'system' ? 'system' : PALETTES[c].dark ? 'dark' : 'light');
 export const LOOK_DEFAULTS = { theme: 'system' as ThemeChoice, font: 'plex' as FontId, density: 'comfortable' as Density, corners: 'soft' as Corners };
 

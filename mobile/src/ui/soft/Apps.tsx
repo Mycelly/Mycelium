@@ -7,6 +7,7 @@ import { DEMO_LABEL } from '../../mocks';
 import { useTheme } from '../../theme';
 import { appName } from '../apps';
 import { usePrefs } from '../prefs';
+import { byPermission } from '../../capture/privacyReport';
 import { byApp, dateRange, type Report, useReport } from '../privacyReport';
 import { Card } from './Card';
 import { HeroCard } from './HeroCard';
@@ -115,6 +116,39 @@ function Results({ report }: { report: Report }) {
       <Text style={[styles.small, { color: t.colors.muted }]}>
         {`Numbers are tracker lookups. Well-known apps are named; others show their bundle ID.${quiet > 0 ? ` ${plural(quiet, 'other app', 'other apps')} contacted no known trackers.` : ''}`}
       </Text>
+      <Permissions report={report} />
+    </>
+  );
+}
+
+const PERM_NAME: Record<string, string> = { location: 'Location', camera: 'Camera', microphone: 'Microphone', contacts: 'Contacts', photos: 'Photos', mediaLibrary: 'Media library', screenRecording: 'Screen recording' };
+const permName = (p: string) => PERM_NAME[p] ?? p.charAt(0).toUpperCase() + p.slice(1);
+const lastTime = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/** Per permission: which apps used it, how often, and the last time (phone local time). */
+function Permissions({ report }: { report: Report }) {
+  const t = useTheme();
+  const rows = byPermission(report.access);
+  return (
+    <>
+      <SectionHeader title="Permissions" />
+      {rows.length === 0 ? (
+        <Card index={2}><Text style={[styles.body, { color: t.colors.muted }]}>No permission use in this report.</Text></Card>
+      ) : (
+        <ListCard index={2}>
+          {rows.map((r) => (
+            <ListRow
+              key={r.permission}
+              title={permName(r.permission)}
+              subtitle={`${r.apps.map((a) => `${appName(a.app) ?? a.app}${a.uses > 1 ? ` (${a.uses})` : ''}`).join(', ')} · last ${lastTime(r.last)}`}
+              icon="hand.raised.fill"
+              glyph="◆"
+              right={<Text style={[styles.count, { color: t.colors.muted }]}>{r.uses.toLocaleString()}</Text>}
+            />
+          ))}
+        </ListCard>
+      )}
+      <Text style={[styles.small, { color: t.colors.muted }]}>Numbers are times an app used the permission. Times are this phone's time.</Text>
     </>
   );
 }

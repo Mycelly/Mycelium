@@ -35,6 +35,15 @@ export const mockReportContacts: Contact[] = [
   { domain: 'api.weather.com', company: null, category: null, timestamp: t(130), status: 'default', app: 'com.example.weather' },
 ];
 
+// Sample report permission uses. Weather uses location 20 s before it looks up app-measurement.com (Google).
+const ts = (minutesAgo: number, secondsEarlier = 0) => new Date(Date.parse(t(minutesAgo)) - secondsEarlier * 1000).toISOString();
+export const mockReportAccess: { app: string; permission: string; timestamp: string }[] = [
+  { app: 'com.burbn.instagram', permission: 'camera', timestamp: t(180) },
+  { app: 'com.example.weather', permission: 'location', timestamp: ts(75, 20) },
+  { app: 'com.example.shop', permission: 'location', timestamp: t(95) },
+  { app: 'com.burbn.instagram', permission: 'photos', timestamp: t(240) },
+];
+
 export const mockSummary: Summary = {
   totalRequests: 15,
   trackerRequests: 11,

@@ -102,3 +102,9 @@ Designs: Soft (default) and Pixel only.
   So the VPN and Route A (NextDNS Private DNS) cannot be used at the same time on Android.
 - Data stays on device; the only optional network calls are the user-keyed AI call and opt-in Open-Meteo weather.
 - Xiaomi HyperOS: no battery restrictions, autostart on, or the VPN is killed in the background.
+
+## Jetson brain (tools/brain/)
+- Plan: docs/brain-plan.md. Never commit or push; print the git commands (GIT RULE).
+- Never deploy the server (`wrangler deploy`) and never touch the live server.
+- NEVER run Ollama or any AI model on the laptop (it freezes). Model tests run on the Jetson only.
+  Unit tests (`node --test` with the fake Ollama) may run on the laptop.
