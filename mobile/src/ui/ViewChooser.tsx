@@ -6,7 +6,7 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme, type ViewId, VIEWS } from '../theme';
-import { softTokens, SPACE, TYPE } from '../theme/soft';
+import { categoryColor, softTokens, SPACE, TYPE } from '../theme/soft';
 import { usePrefs } from './prefs';
 import { DotMatrix } from './soft/DotMatrix';
 import { enter } from './soft/motion';
@@ -39,7 +39,7 @@ function Mini({ id }: { id: ViewId }) {
       <View style={frame}>
         <View style={[styles.miniCard, { backgroundColor: k.heroCard.bg, gap: 4 }, k.shadow]}>
           {line(22, 6, c.text)}
-          <View style={styles.miniBars}>{[4, 7, 3, 9, 6, 10, 5, 8].map((h, i) => <View key={i} style={{ width: 3, height: h, backgroundColor: i % 3 === 0 ? '#1f8fb8' : c.accent }} />)}</View>
+          <View style={styles.miniBars}>{[4, 7, 3, 9, 6, 10, 5, 8].map((h, i) => <View key={i} style={{ width: 3, height: h, backgroundColor: i % 3 === 0 ? categoryColor('social', t.dark) : categoryColor('analytics', t.dark) }} />)}</View>
         </View>
         <View style={{ flexDirection: 'row', gap: 3 }}>{[16, 14, 18].map((w, i) => <View key={i} style={{ width: w, height: 6, borderRadius: 3, backgroundColor: i === 0 ? c.text : c.surface }} />)}</View>
         {[0, 1, 2].map((i) => <View key={i} style={[styles.miniRow, { backgroundColor: c.surface }]}>{line(8, 8, i === 0 ? c.danger : c.faint)}{line('55%')}</View>)}

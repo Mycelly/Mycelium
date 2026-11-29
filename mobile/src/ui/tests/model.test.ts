@@ -72,3 +72,72 @@ test('live filter and domain cleaning', () => {
   assert.equal(cleanDomain('-bad.com'), null);
   assert.equal(cleanDomain('localhost'), null);
 });
+
+test('hour slots: 24 clock hours ending with the current one, split by category, refused counted', async () => {
+  const { hourSlots } = await import('../model');
+  const end = new Date(2026, 10, 28, 14, 20).getTime();
+  const at = (d, h, m, extra = {}) => ({ domain: 'x.example', company: null, category: null, status: 'default', timestamp: new Date(2026, 10, d, h, m).toISOString(), ...extra });
+  const s = hourSlots([
+    at(28, 14, 5),
+    at(28, 14, 10, { company: 'G', category: 'ads', status: 'blocked' }),
+    at(28, 9, 59, { company: 'G', category: 'analytics' }),
+    at(28, 13, 59),
+    at(27, 14, 59), // before the first slot (yesterday 15:00)
+  ], end);
+  assert.equal(s.length, 24);
+  assert.equal(s[23].hour, 14);
+  assert.equal(s[0].hour, 15);
+  assert.equal(s[23].total, 2);
+  assert.equal(s[23].refused, 1);
+  assert.deepEqual(s[23].byCategory, { ads: 1 });
+  assert.equal(s[18].byCategory.analytics, 1);
+  assert.equal(s[22].other, 1);
+  assert.equal(s.reduce((a, x) => a + x.total, 0), 4);
+});
+
+test('stackPx: parts add up exactly, no sliver thinner than 2 px', async () => {
+  const { stackPx } = await import('../model');
+  const a = stackPx([100, 1, 50], 40);
+  assert.equal(a.reduce((x, y) => x + y, 0), 40);
+  assert.ok(a.every((p) => p === 0 || p >= 2));
+  assert.equal(a[1], 0);
+  assert.deepEqual(stackPx([0, 0], 10), [0, 0]);
+  assert.equal(stackPx([1, 1], 7).reduce((x, y) => x + y, 0), 7);
+});
+
+test('insights from real data only', async () => {
+  const { hourSlots, insights, hourRanges } = await import('../model');
+  const end = Date.parse('2026-11-28T12:00:00.000Z');
+  const slots = hourSlots(mockContacts, end);
+  const i = insights(mockContacts, slots);
+  assert.equal(i.trackers, 11);
+  assert.equal(i.refused, 2);
+  assert.equal(i.through, 9);
+  assert.equal(i.refusedPct, 18);
+  assert.deepEqual(i.topCompany, { company: 'Google', hits: 4, pct: 36 });
+  assert.equal(i.topDomain.hits, 1);
+  assert.equal(i.busiest.total, slots[i.busiest.slot].total);
+  assert.equal(i.empty.length, slots.filter((s) => s.total === 0).length);
+  assert.deepEqual(hourRanges(slots, [0, 1, 2, 5]).length, 2);
+  const none = insights([], hourSlots([], end));
+  assert.equal(none.topCompany, null);
+  assert.equal(none.topDomain, null);
+  assert.equal(none.busiest, null);
+  assert.equal(none.refusedPct, 0);
+  assert.equal(none.empty.length, 24);
+});
+
+test('protection summary: one line, no claims where blocking is not available', async () => {
+  const { protectionParts } = await import('../model');
+  const base = { available: true, loaded: true, reason: '', shield: { on: true }, needs: 3, list: 1 };
+  assert.deepEqual(protectionParts(base), ['Block known trackers on', '3 tracker domains not blocked', '1 on your block list']);
+  assert.deepEqual(protectionParts({ ...base, shield: null, needs: 0, list: 0 }), ['every tracker domain seen is blocked', 'your block list is empty']);
+  assert.deepEqual(protectionParts({ ...base, available: false, reason: 'Demo data: blocking is off.' }), ['Demo data: blocking is off.']);
+  assert.equal(protectionParts({ ...base, loaded: false }).length, 1);
+});
+
+test('num groups thousands with a comma on every phone language', async () => {
+  const { num } = await import('../model');
+  assert.equal(num(2558), '2,558');
+  assert.equal(num(12), '12');
+});

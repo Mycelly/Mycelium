@@ -163,7 +163,7 @@ export function PixelHome() {
       </PixList>
       {scene.hiddenApps > 0 ? <PixPill label={`+${scene.hiddenApps} more apps`} /> : null}
       <Text style={text(12, c.muted)}>App islands come only from an imported App Privacy Report. Live monitoring has no app names.</Text>
-      <PixButton label={appsRows.length ? 'Report details' : 'Import App Privacy Report'} onPress={() => router.navigate('/report')} />
+      <PixButton label={appsRows.length ? 'Report details' : 'Import App Privacy Report'} onPress={() => router.navigate('/apps')} />
     </>
   );
 

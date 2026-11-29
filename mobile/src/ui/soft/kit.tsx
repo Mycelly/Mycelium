@@ -7,7 +7,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, type TextStyle, Vie
 import Animated, { useAnimatedStyle, useReducedMotion } from 'react-native-reanimated';
 
 import { useTheme } from '../../theme';
-import { categoryColor, softTokens, SPACE, TYPE } from '../../theme/soft';
+import { categoryColor, otherColor, softTokens, SPACE, TYPE } from '../../theme/soft';
 import { useGrow } from './motion';
 
 /** Number that counts up to `value` (about 0.7 s, ease-out). Shows the final value at once with Reduce Motion. */
@@ -111,7 +111,7 @@ export function StackedHours({ hours, height = 96 }: { hours: { other: number; b
     <Animated.View style={[styles.stack, { height, transformOrigin: 'bottom' }, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {hours.map((h, i) => (
         <View key={i} style={styles.stackCol}>
-          {h.other > 0 ? <View style={{ height: (h.other / max) * height, backgroundColor: t.dark ? '#3a3a42' : '#e2e1dc', borderRadius: 1 }} /> : null}
+          {h.other > 0 ? <View style={{ height: (h.other / max) * height, backgroundColor: otherColor(t.dark), borderRadius: 1 }} /> : null}
           {Object.entries(h.byCategory).map(([cat, n]) => (
             <View key={cat} style={{ height: Math.max(2, (n / max) * height), backgroundColor: categoryColor(cat, t.dark), borderRadius: 1 }} />
           ))}

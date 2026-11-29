@@ -3,18 +3,28 @@ import type { TextStyle } from 'react-native';
 
 import type { Theme } from './index';
 
-export const softColors = (dark: boolean): Theme['colors'] =>
-  dark
-    ? {
-        bg: '#0b0b0d', surface: '#18181b', text: '#f2f2f4', muted: '#9b9ba1', faint: '#4b4b51',
-        separator: '#26262a', accent: '#8b8afc', onAccent: '#0b0b0d', tracker: '#ff6b6f', track: '#232327',
-        demoBg: '#2b2410', demoText: '#f3c969', demoBorder: '#2b2410', danger: '#ff6b6f', good: '#3dd68c',
-      }
-    : {
-        bg: '#f4f3ef', surface: '#ffffff', text: '#17171a', muted: '#6c6c72', faint: '#b8b8bd',
-        separator: '#ecebe6', accent: '#5b5bd6', onAccent: '#ffffff', tracker: '#e5484d', track: '#efeee9',
-        demoBg: '#fbf1d9', demoText: '#8a5a00', demoBorder: '#fbf1d9', danger: '#e5484d', good: '#2f9e5b',
-      };
+// Warm, quiet palette. Colour only where it means something: refused (green), got through (red), tracker categories.
+// "accent" is ink: primary buttons and selected tabs are inverted ink on bone, never tinted.
+const P = {
+  dark: {
+    bg: '#121310', surface: '#1B1C18', hairline: '#30332A', text: '#EDEAE0', secondary: '#A8A698', faint: '#6F6E64',
+    track: '#24251F', refused: '#93B57C', through: '#E0735A', analytics: '#D4A748', social: '#7FA6BC', ads: '#B9809F', other: '#4C4D44',
+  },
+  light: {
+    bg: '#F4F1E8', surface: '#FFFDF7', hairline: '#DCD7C8', text: '#1C1D18', secondary: '#5F5F55', faint: '#9C998C',
+    track: '#ECE8DC', refused: '#46683A', through: '#A8432F', analytics: '#80600F', social: '#3F6478', ads: '#86476A', other: '#CFC9B8',
+  },
+};
+export const palette = (dark: boolean) => (dark ? P.dark : P.light);
+
+export const softColors = (dark: boolean): Theme['colors'] => {
+  const p = palette(dark);
+  return {
+    bg: p.bg, surface: p.surface, text: p.text, muted: p.secondary, faint: p.faint, separator: p.hairline,
+    accent: p.text, onAccent: p.bg, tracker: p.through, track: p.track,
+    demoBg: p.track, demoText: p.text, demoBorder: p.hairline, danger: p.through, good: p.refused,
+  };
+};
 
 export interface SoftTokens {
   hero: string;
@@ -33,22 +43,23 @@ export interface SoftTokens {
   space: { xs: number; s: number; m: number; l: number; xl: number };
 }
 
-export const softTokens = (dark: boolean): SoftTokens => ({
-  hero: dark ? '#1f1f24' : '#17171a',
-  heroText: '#f5f5f7',
-  heroMuted: '#9a9aa2',
-  heroLine: dark ? '#3a3a42' : '#3b3b42',
-  heroCard: dark
-    ? { bg: '#1f1f24', text: '#f5f5f7', muted: '#9a9aa2', bar: '#3a3a42', barHi: '#8b8afc' }
-    : { bg: '#ffffff', text: '#17171a', muted: '#6c6c72', bar: 'rgba(91,91,214,0.32)', barHi: '#5b5bd6' },
-  dangerBg: dark ? 'rgba(255,107,111,0.16)' : 'rgba(229,72,77,0.10)',
-  goodBg: dark ? 'rgba(61,214,140,0.16)' : 'rgba(47,158,91,0.10)',
-  neutralBg: dark ? '#26262b' : '#efeee9',
-  shadow: dark ? null : { shadowColor: '#2b2a26', shadowOpacity: 0.07, shadowRadius: 24, shadowOffset: { width: 0, height: 8 } },
-  border: dark ? '#26262a' : null,
-  radius: { card: 12, tile: 12, pill: 999 },
-  space: { xs: 4, s: 8, m: 16, l: 24, xl: 32 },
-});
+export const softTokens = (dark: boolean): SoftTokens => {
+  const p = palette(dark);
+  return {
+    hero: dark ? '#24251F' : p.text,
+    heroText: dark ? p.text : p.bg,
+    heroMuted: p.secondary,
+    heroLine: p.hairline,
+    heroCard: { bg: p.surface, text: p.text, muted: p.secondary, bar: p.other, barHi: p.text },
+    dangerBg: dark ? 'rgba(224,115,90,0.14)' : 'rgba(168,67,47,0.09)',
+    goodBg: dark ? 'rgba(147,181,124,0.14)' : 'rgba(70,104,58,0.09)',
+    neutralBg: p.track,
+    shadow: dark ? null : { shadowColor: '#3A3426', shadowOpacity: 0.05, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
+    border: dark ? p.hairline : null,
+    radius: { card: 12, tile: 12, pill: 999 },
+    space: { xs: 4, s: 8, m: 16, l: 24, xl: 32 },
+  };
+};
 
 /** Type scale shared by every view. Sizes follow iOS text styles; numbers use tabular figures. */
 export const TYPE = {
@@ -67,11 +78,11 @@ export const TYPE = {
 /** Spacing steps (pt). */
 export const SPACE = { xs: 4, s: 8, m: 16, l: 24, xl: 32 } as const;
 
-/** Category colours for charts and tags: indigo family plus one warm and one cool, readable in light and dark. */
-export const categoryColor = (category: string, dark: boolean): string =>
-  ({
-    ads: dark ? '#ff8a65' : '#d9572b',
-    analytics: dark ? '#8b8afc' : '#5b5bd6',
-    social: dark ? '#4cc9f0' : '#1f8fb8',
-    fingerprinting: dark ? '#f7b955' : '#b7791f',
-  })[category] ?? (dark ? '#9b9ba1' : '#6c6c72');
+/** Category colours for charts and tags. Fingerprinting has no colour of its own: secondary ink. */
+export const categoryColor = (category: string, dark: boolean): string => {
+  const p = palette(dark);
+  return ({ ads: p.ads, analytics: p.analytics, social: p.social } as Record<string, string>)[category] ?? p.secondary;
+};
+
+/** Lookups that are not trackers ("other" in charts). */
+export const otherColor = (dark: boolean) => palette(dark).other;
