@@ -1,0 +1,22 @@
+{
+  "device": "Test iPhone",
+  "window": "24h",
+  "lookups": [
+    { "domain": "app-measurement.com", "company": "Google", "category": "analytics", "timestamp": "2026-11-29T02:10:00Z", "status": "allowed" },
+    { "domain": "graph.facebook.com", "company": "Meta", "category": "social", "timestamp": "2026-11-29T03:00:00Z", "status": "allowed" },
+    { "domain": "sdk.appsflyer.com", "timestamp": 1795924800, "status": "allowed" },
+    { "domain": "doubleclick.net", "company": "Google", "category": "ads", "timestamp": "2026-11-29T09:00:00Z", "status": "blocked" },
+    { "domain": "upload.spy-upload.invalid", "timestamp": "2026-11-29T04:00:00Z", "status": "allowed" },
+    { "domain": "www.apple.com", "timestamp": "2026-11-29T10:00:00Z", "status": "allowed" }
+  ],
+  "apps": [
+    { "app": "com.example.flashlight", "domains": ["app-measurement.com", "graph.facebook.com", "sdk.appsflyer.com", "upload.spy-upload.invalid"], "hits": 9 },
+    { "app": "com.example.notes", "domains": ["www.apple.com"], "hits": 1 }
+  ],
+  "access": [
+    { "app": "com.example.flashlight", "permission": "location", "timestamp": "2026-11-29T14:00:00Z" },
+    { "app": "com.example.flashlight", "permission": "microphone", "timestamp": "2026-11-29T03:30:00Z" },
+    { "app": "com.example.weather", "permission": "location", "timestamp": "2026-11-29T15:00:00Z" }
+  ],
+  "blocked": ["doubleclick.net"]
+}

@@ -4,6 +4,14 @@
 - B1 brain server (Nov 29): `tools/brain/server.mjs`, Node 20+, no deps. `:8787` (env PORT), GET /health
   `{ok, model}`, POST /analyze validates the snapshot (lookups required; 400 with error text), 413 over 1 MB,
   CORS any origin, returns a FIXED test reply (no rules, no LLM yet). Tests 7/7: `node --test tools/brain/`.
+- B2 brain rules (Nov 29): `tools/brain/rules.mjs`, wired into POST /analyze (reply `model: "none (rules only)"`).
+  Rules: top companies, new domains vs last run (same device; `out/state.json`, git-ignored, domain names only),
+  night lookups 00-06, permission use at night (camera/mic = high), permission that may not fit the app name (guess,
+  said so), apps with most tracker companies (report data), bad-list matches (`badlists/*.txt`, example list has
+  fake domains only; high). Each finding: evidence (max 10 + "and N more"), fix steps, block action only with
+  domains not already blocked. Lookups without company are classified with engine trackers.json (suffix walk).
+  Night = the brain machine's local time. Summary never says "clean". Fixtures `tools/brain/fixtures/*.json`.
+  Tests 17/17 (`node --test tools/brain/`), also with TZ=America/Los_Angeles. No LLM yet.
 - W1 web test mode (Nov 29): `cd mobile; npx expo start --web` works, demo mode on all screens of Simple, Detailed
   and Pro (checked in headless Chrome). Web-only files (`*.web.ts`, never in the phone bundle):
   `src/secureStore.web.ts` (localStorage, NOT secure: demo or throwaway keys only), `capture/appCheckFile.web.ts`

@@ -1,7 +1,8 @@
-// Jetson brain HTTP server (B1: fixed fake reply). Node 20+, no deps.
+// Jetson brain HTTP server (B2: rule findings, no LLM yet). Node 20+, no deps.
 //   node tools/brain/server.mjs   (PORT env, default 8787)
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
+import { analyze, loadBadlists, loadState, loadTrackers, saveState, STATE_FILE } from './rules.mjs';
 
 export const MAX_BODY = 1024 * 1024;
 export const MODEL = process.env.MODEL ?? 'qwen2.5:3b';
@@ -43,24 +44,16 @@ export function validate(b) {
   return null;
 }
 
-/** B1 placeholder; replaced by rules + LLM in later steps. */
-export function fakeReply() {
-  return {
-    summary: 'Test reply from the brain. No real analysis yet; no known signs found.',
-    findings: [
-      {
-        id: 'fake-1',
-        severity: 'low',
-        title: 'Test finding',
-        detail: 'This is a fixed test finding so the app can show the layout.',
-        evidence: [],
-        fix: ['Nothing to do, this is test data.'],
-        action: null,
-      },
-    ],
-    model: 'none (test reply)',
-    generatedAt: new Date().toISOString(),
-  };
+/** Rules only for now; the LLM rewrite comes in a later step. Stores only the last snapshot's domains. */
+export function ruleReply(body, { stateFile = STATE_FILE, trackers = loadTrackers(), badlists = loadBadlists() } = {}) {
+  const prev = loadState(stateFile);
+  const { summary, findings, state } = analyze(body, { trackers, badlists, prev });
+  try {
+    saveState(state, stateFile);
+  } catch (e) {
+    console.error('state not saved:', e.message);
+  }
+  return { summary, findings, model: 'none (rules only)', generatedAt: new Date().toISOString() };
 }
 
 function send(res, status, body) {
@@ -89,7 +82,9 @@ function readBody(req) {
   });
 }
 
-export function createServer() {
+export function createServer(opts = {}) {
+  const trackers = opts.trackers ?? loadTrackers();
+  const badlists = opts.badlists ?? loadBadlists();
   return http.createServer(async (req, res) => {
     const path = new URL(req.url ?? '/', 'http://x').pathname;
     if (req.method === 'OPTIONS') {
@@ -117,7 +112,7 @@ export function createServer() {
       }
       const err = validate(body);
       if (err) return send(res, 400, { error: err });
-      return send(res, 200, fakeReply());
+      return send(res, 200, ruleReply(body, { stateFile: opts.stateFile, trackers, badlists }));
     }
     return send(res, 404, { error: 'not found' });
   });

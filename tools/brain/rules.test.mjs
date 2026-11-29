@@ -1,0 +1,139 @@
+// node --test tools/brain/
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { analyze, loadBadlists, loadState, loadTrackers, matchSuffix, normPermission, saveState, toMs } from './rules.mjs';
+
+const dir = path.dirname(new URL(import.meta.url).pathname);
+const fixture = (n) => JSON.parse(fs.readFileSync(path.join(dir, 'fixtures', n), 'utf8'));
+const trackers = loadTrackers();
+const badlists = loadBadlists();
+const hourOf = (ms) => new Date(ms).getUTCHours();
+const run = (snap, extra = {}) => analyze(snap, { trackers, badlists, hourOf, ...extra });
+const byId = (r, id) => r.findings.find((f) => f.id === id);
+
+function checkShape(r) {
+  assert.equal(typeof r.summary, 'string');
+  assert.doesNotMatch(r.summary, /\bclean\b/i);
+  for (const f of r.findings) {
+    assert.ok(['high', 'medium', 'low'].includes(f.severity), f.id);
+    for (const k of ['id', 'title', 'detail']) assert.equal(typeof f[k], 'string');
+    assert.ok(Array.isArray(f.evidence) && f.evidence.length > 0, `${f.id} evidence`);
+    assert.ok(Array.isArray(f.fix) && f.fix.length > 0, `${f.id} fix`);
+    assert.ok(f.action === null || (f.action.type === 'block' && f.action.domains.length > 0), f.id);
+    assert.doesNotMatch(`${f.title} ${f.detail}`, /\bclean\b/i);
+  }
+  const ids = r.findings.map((f) => f.id);
+  assert.equal(new Set(ids).size, ids.length, 'unique ids');
+  const order = { high: 0, medium: 1, low: 2 };
+  for (let i = 1; i < r.findings.length; i++) {
+    assert.ok(order[r.findings[i - 1].severity] <= order[r.findings[i].severity], 'sorted by severity');
+  }
+}
+
+test('helpers', () => {
+  assert.equal(matchSuffix('A.Sdk.AppsFlyer.com.', trackers).value.company, 'AppsFlyer');
+  assert.equal(matchSuffix('notatracker.example', trackers), null);
+  assert.equal(toMs(1795924800), 1795924800000);
+  assert.equal(toMs(1795924800000), 1795924800000);
+  assert.equal(toMs('2026-11-29T04:00:00Z'), 1795924800000);
+  assert.equal(toMs('nope'), null);
+  assert.equal(normPermission('Photo Library'), 'photos');
+  assert.ok(badlists.example['spy-upload.invalid']);
+});
+
+test('day fixture: top companies, no night, no odd permission', () => {
+  const r = run(fixture('snapshot-day.json'));
+  checkShape(r);
+  const top = byId(r, 'top-companies');
+  assert.equal(top.title, 'Google got the most tracker lookups');
+  assert.match(top.evidence[0], /^Google: 2 lookups/);
+  assert.deepEqual(top.action.domains.sort(), ['app-measurement.com', 'graph.facebook.com']);
+  assert.equal(byId(r, 'night-activity'), undefined);
+  assert.ok(!r.findings.some((f) => f.id.startsWith('odd-permission') || f.id.startsWith('badlist')));
+  assert.ok(byId(r, 'app-companies-com-example-weather'));
+  assert.equal(byId(r, 'new-domains'), undefined, 'first run has no previous state');
+  assert.match(r.summary, /5 lookups, 3 tracker lookups to 2 companies/);
+  assert.match(r.summary, /No bad-list matches/);
+});
+
+test('night fixture: every rule fires', () => {
+  const r = run(fixture('snapshot-night.json'));
+  checkShape(r);
+  const night = byId(r, 'night-activity');
+  assert.match(night.title, /^4 lookups between 00:00 and 06:00/);
+  assert.deepEqual(night.action.domains.sort(), ['app-measurement.com', 'graph.facebook.com', 'sdk.appsflyer.com']);
+
+  const mic = byId(r, 'night-permission-com-example-flashlight-microphone');
+  assert.equal(mic.severity, 'high');
+  assert.equal(mic.action, null);
+  assert.match(mic.fix[0], /Privacy & Security > Microphone/);
+
+  assert.ok(byId(r, 'odd-permission-com-example-flashlight-location'));
+  assert.ok(byId(r, 'odd-permission-com-example-flashlight-microphone'));
+  assert.equal(byId(r, 'odd-permission-com-example-weather-location'), undefined, 'weather fits location');
+
+  const bad = byId(r, 'badlist-example');
+  assert.equal(bad.severity, 'high');
+  assert.match(bad.evidence[0], /upload\.spy-upload\.invalid \(matches spy-upload\.invalid, from com\.example\.flashlight\)/);
+  assert.deepEqual(bad.action.domains, ['upload.spy-upload.invalid']);
+  assert.equal(r.findings[0].severity, 'high');
+
+  const app = byId(r, 'app-companies-com-example-flashlight');
+  assert.match(app.title, /3 tracker companies/);
+  assert.equal(byId(r, 'app-companies-com-example-notes'), undefined);
+  assert.doesNotMatch(r.summary, /No bad-list matches/);
+});
+
+test('already blocked domains are never in a block action', () => {
+  const r = run(fixture('snapshot-night.json'));
+  for (const f of r.findings) assert.ok(!(f.action?.domains ?? []).some((d) => d.endsWith('doubleclick.net')), f.id);
+  const snap = fixture('snapshot-day.json');
+  snap.blocked = ['app-measurement.com', 'facebook.com'];
+  assert.equal(byId(run(snap), 'top-companies').action, null);
+});
+
+test('lookups without company are classified with trackers.json', () => {
+  const r = run({ lookups: [{ domain: 'x.sdk.appsflyer.com', timestamp: '2026-11-29T12:00:00Z' }] });
+  assert.match(byId(r, 'top-companies').evidence[0], /^AppsFlyer: 1 lookup/);
+});
+
+test('new domains vs last run, same device only', () => {
+  const day = fixture('snapshot-day.json');
+  const first = run(day);
+  const r = run(fixture('snapshot-night.json'), { prev: first.state });
+  const f = byId(r, 'new-domains');
+  assert.equal(f.severity, 'medium');
+  assert.match(f.title, /^2 new tracker domains/);
+  assert.deepEqual(f.action.domains, ['sdk.appsflyer.com'], 'doubleclick.net is already blocked');
+  assert.ok(f.evidence.includes('upload.spy-upload.invalid'));
+
+  assert.equal(byId(run(day, { prev: first.state }), 'new-domains'), undefined, 'same domains again');
+  assert.equal(byId(run(fixture('snapshot-night.json'), { prev: { ...first.state, device: 'Other' } }), 'new-domains'), undefined);
+});
+
+test('empty snapshot: no findings, honest summary', () => {
+  const r = run({ lookups: [] }, { badlists: {} });
+  assert.deepEqual(r.findings, []);
+  assert.equal(r.summary, '0 lookups, 0 tracker lookups to 0 companies. No known signs found.');
+});
+
+test('state keeps only domain names and round-trips', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'brain-')), 'out/state.json');
+  const { state } = run(fixture('snapshot-night.json'), { now: 0 });
+  assert.deepEqual(Object.keys(state).sort(), ['device', 'domains', 'savedAt']);
+  assert.ok(state.domains.every((d) => typeof d === 'string'));
+  saveState(state, file);
+  assert.deepEqual(loadState(file), state);
+  assert.equal(loadState(file + '.missing'), null);
+});
+
+test('evidence is capped', () => {
+  const lookups = Array.from({ length: 30 }, (_, i) => ({ domain: `d${i}.example`, timestamp: '2026-11-29T01:00:00Z' }));
+  const f = byId(run({ lookups }), 'night-activity');
+  assert.equal(f.evidence.length, 11);
+  assert.equal(f.evidence.at(-1), 'and 20 more');
+  assert.equal(f.action, null, 'nothing known to block');
+});

@@ -1,12 +1,17 @@
 // node --test tools/brain/
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createServer, validate, MAX_BODY } from './server.mjs';
+
+const stateFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'brain-srv-')), 'state.json');
 
 let server;
 let base;
 before(async () => {
-  server = createServer();
+  server = createServer({ stateFile });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -92,4 +97,17 @@ test('wrong method and unknown path', async () => {
   assert.equal((await fetch(`${base}/analyze`)).status, 405);
   assert.equal((await fetch(`${base}/health`, { method: 'POST' })).status, 405);
   assert.equal((await fetch(`${base}/nope`)).status, 404);
+});
+
+test('POST /analyze runs the rules and stores only the last snapshot', async () => {
+  const night = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), 'fixtures/snapshot-night.json'), 'utf8');
+  await post(JSON.stringify({ ...good, device: 'Test iPhone' }));
+  const j = await (await post(night)).json();
+  assert.equal(j.model, 'none (rules only)');
+  const ids = j.findings.map((f) => f.id);
+  for (const id of ['badlist-example', 'top-companies', 'new-domains']) assert.ok(ids.includes(id), id);
+  assert.equal(j.findings[0].severity, 'high');
+  const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  assert.deepEqual(Object.keys(state).sort(), ['device', 'domains', 'savedAt']);
+  assert.ok(state.domains.includes('upload.spy-upload.invalid'));
 });

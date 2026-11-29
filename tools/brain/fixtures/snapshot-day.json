@@ -1,0 +1,14 @@
+{
+  "device": "Test iPhone",
+  "window": "24h",
+  "lookups": [
+    { "domain": "app-measurement.com", "company": "Google", "category": "analytics", "timestamp": "2026-11-28T10:00:00Z", "status": "allowed" },
+    { "domain": "app-measurement.com", "company": "Google", "category": "analytics", "timestamp": "2026-11-28T10:05:00Z", "status": "allowed" },
+    { "domain": "graph.facebook.com", "company": "Meta", "category": "social", "timestamp": "2026-11-28T11:00:00Z", "status": "allowed" },
+    { "domain": "api.weather.example", "timestamp": "2026-11-28T12:00:00Z", "status": "allowed" },
+    { "domain": "www.apple.com", "timestamp": "2026-11-28T13:00:00Z", "status": "allowed" }
+  ],
+  "apps": [{ "app": "com.example.weather", "domains": ["app-measurement.com", "api.weather.example"], "hits": 3 }],
+  "access": [{ "app": "com.example.weather", "permission": "location", "timestamp": "2026-11-28T12:00:00Z" }],
+  "blocked": []
+}
