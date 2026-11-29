@@ -22,6 +22,7 @@ import { SoftButton } from '../soft/parts';
 import { useTabBarSpace, useTabScrollRef } from '../soft/Screen';
 import { Copied, DomainLine } from './parts';
 import { InfoNote } from '../soft/InfoNote';
+import { BrainCard } from '../soft/BrainCard';
 
 export function ProOverview() {
   const t = useTheme();
@@ -178,6 +179,7 @@ function Ready({ summary, contacts, demo, error, onCopied }: { summary: Summary;
       </Section>
 
       <Text style={[styles.meta, { color: c.muted }]}>Tap a domain for its company; long-press to copy it.</Text>
+      <BrainCard contacts={contacts} demo={demo} />
       <InfoNote src={src} />
     </>
   );

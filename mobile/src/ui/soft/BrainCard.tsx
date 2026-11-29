@@ -1,7 +1,8 @@
 // Home "Analyze": sends the shown data to the Jetson brain, shows its summary and findings.
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../../theme/Text';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 
 import { useTheme } from '../../theme';
@@ -76,7 +77,7 @@ export function BrainCard({ contacts, demo }: { contacts: Contact[]; demo: boole
           {busy ? (
             <View style={styles.row}><ActivityIndicator color={c.muted} /><Text style={[TYPE.body, { color: c.muted }]}>Asking the Jetson…</Text></View>
           ) : (
-            <SoftButton label={reply ? 'Analyze again' : 'Analyze'} icon="sparkles" primary onPress={() => void run()} />
+            <SoftButton label={reply ? 'Analyze again' : 'Analyze with Jetson'} icon="sparkles" primary onPress={() => void run()} />
           )}
           {error ? <Text style={[TYPE.footnote, { color: c.danger }]}>{error}</Text> : null}
         </>

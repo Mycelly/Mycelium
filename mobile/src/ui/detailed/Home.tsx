@@ -20,6 +20,7 @@ import { CountUp, Eyebrow, ShareBar, StackedHours } from '../soft/kit';
 import { Pill, SectionHeader, SoftButton, StatTile } from '../soft/parts';
 import { SoftScreen } from '../soft/Screen';
 import { InfoNote } from '../soft/InfoNote';
+import { BrainCard } from '../soft/BrainCard';
 
 export function DetailedHome() {
   const { state, status, showStart } = useHomeStatus();
@@ -100,6 +101,7 @@ function Ready({ summary, contacts, demo, error }: { summary: Summary; contacts:
         </Card>
       )}
 
+      <BrainCard contacts={contacts} demo={demo} />
       <InfoNote src={src} />
     </>
   );

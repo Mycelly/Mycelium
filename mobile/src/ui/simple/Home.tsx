@@ -19,6 +19,7 @@ import { DeviceLine, HomeNotReady, iconFor, openCompany, plural, useHomeStatus }
 import { ListCard, ListRow, Pill, SoftButton } from '../soft/parts';
 import { SoftScreen } from '../soft/Screen';
 import { InfoNote } from '../soft/InfoNote';
+import { BrainCard } from '../soft/BrainCard';
 
 const TOP = 5;
 
@@ -106,6 +107,7 @@ function Ready({ summary, contacts, demo, error }: { summary: Summary; contacts:
         </>
       ) : null}
 
+      <BrainCard contacts={contacts} demo={demo} />
       <InfoNote src={src} />
     </>
   );

@@ -101,6 +101,13 @@
   has no setColorScheme) -> `Appearance.setColorScheme?.(...)` in `ui/prefs.tsx`. 2) Home/Companies blank again (the
   merge dropped the W1 Refresh fix) -> `Refresh` forwards style/children again (`ui/common.tsx`). Checked in headless
   Chrome: all tabs + setup/apps/blocklist/app-check, Plex font, no errors. Tests 88/88, tsc, export ios.
+- I2 Jetson brain on main's screens (Nov 29): re-wired the I1 parts that the merge left unused. Settings > Advanced
+  "Jetson brain" address card (saved, `brainUrl`), BrainCard above the notice on Simple/Detailed Home and Pro Overview
+  ("Analyze with Jetson", summary, finding cards with Why/How to fix/Block, "Asking the Jetson…"). BrainCard now uses
+  the themed Text (Appearance font). Existing cards unchanged. Pixel (hidden) not wired. Verified from the laptop via
+  the app's brain.ts on demo data: /analyze 1.8 s (AI summary, 4 findings), /explain why 1.2 s (AI), fix from rules;
+  unreachable address -> "Could not reach the Jetson at …". Headless Chrome: save address, Analyze, Why, no errors.
+  Tests 88/88, tsc, export ios. Not tested on the iPhone.
 
 ## Done
 - Task 1: `tools/dns-probe` (Node, no deps). Polls NextDNS logs, matches trackers.json like Trackers.kt,
