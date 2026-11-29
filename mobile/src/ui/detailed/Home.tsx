@@ -13,10 +13,11 @@ import { useBlocking } from '../blocking';
 import { Refresh } from '../common';
 import { byCategory, categoryLabel, timeAgo } from '../data';
 import { useSource } from '../live';
-import { categoryHours, trackerShare } from '../model';
+import { HourChart } from '../HourChart';
+import { hourSlots, trackerShare } from '../model';
 import { Card } from '../soft/Card';
 import { DeviceLine, HomeNotReady, openCompany, plural, useHomeStatus } from '../soft/Home';
-import { CountUp, Eyebrow, ShareBar, StackedHours } from '../soft/kit';
+import { CountUp, Eyebrow, ShareBar } from '../soft/kit';
 import { Pill, SectionHeader, SoftButton, StatTile } from '../soft/parts';
 import { SoftScreen } from '../soft/Screen';
 import { InfoNote } from '../soft/InfoNote';
@@ -38,9 +39,11 @@ function Ready({ summary, contacts, demo, error }: { summary: Summary; contacts:
   const b = useBlocking();
   const narrow = useWindowDimensions().fontScale >= 1.5;
   const end = demo ? Date.parse(summary.updatedAt) : Date.now();
-  const hours = useMemo(() => categoryHours(contacts, end), [contacts, end]);
+  const slots = useMemo(() => hourSlots(contacts, end), [contacts, end]);
   const cats = useMemo(() => byCategory(contacts), [contacts]);
-  const refused = useMemo(() => contacts.filter((x) => x.status === 'blocked').length, [contacts]);
+  // Same counts as Pro: tracker lookups refused, distinct tracker domains seen.
+  const refused = useMemo(() => contacts.filter((x) => x.company && x.category && x.status === 'blocked').length, [contacts]);
+  const trackerDomains = useMemo(() => new Set(contacts.filter((x) => x.company && x.category).map((x) => x.domain)).size, [contacts]);
   const { trackerRequests: hits, totalRequests: total, companies } = summary;
   const max = Math.max(1, ...companies.map((co) => co.hits));
   const from = demo ? DEMO_LABEL : `Live from ${src && src !== 'demo' ? sourceName(src) : 'monitoring'}`;
@@ -58,19 +61,14 @@ function Ready({ summary, contacts, demo, error }: { summary: Summary; contacts:
           <CountUp value={hits} style={[TYPE.display, { color: c.text }]} />
           <Text style={[TYPE.headline, { color: c.muted }]}>{`${trackerShare(hits, total)}% of ${total.toLocaleString()}`}</Text>
         </View>
-        {hits + total > 0 ? <StackedHours hours={hours} /> : null}
-        <View style={styles.axis}>
-          <Text style={[TYPE.footnote, { color: c.muted }]}>24 h ago</Text>
-          <Text style={[TYPE.footnote, { color: c.muted }]}>now</Text>
-        </View>
+        <HourChart slots={slots} />
         {cats.length > 0 ? <ShareBar parts={cats.map((x) => ({ key: x.category, label: categoryLabel(x.category), value: x.hits, color: categoryColor(x.category, t) }))} /> : null}
-        <Text style={[TYPE.footnote, { color: c.muted }]}>Grey: lookups that are not trackers.</Text>
       </Card>
 
       <View style={[styles.tiles, narrow && styles.tilesCol]}>
         <StatTile index={1} value={companies.length} label="companies" />
-        <StatTile index={2} value={b.domains.length} label="tracker domains" />
-        {refused > 0 ? <StatTile index={3} value={refused} label="refused" /> : null}
+        <StatTile index={2} value={trackerDomains} label="tracker domains" />
+        <StatTile index={3} value={refused} label="refused" />
       </View>
 
       {b.available && b.loaded ? (

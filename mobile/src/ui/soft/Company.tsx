@@ -9,7 +9,8 @@ import type { CompanySummary, Contact } from '../../types';
 import { appName } from '../apps';
 import { BLOCK_NOTE, confirmBlock, SHIELD_NOTE, useBlocking } from '../blocking';
 import { type BlockDomain, proofText } from '../blockingView';
-import { categoryBlurb, categoryLabel, timeAgo, trackerHours } from '../data';
+import { categoryBlurb, categoryLabel, timeAgo } from '../data';
+import { hourSlots } from '../model';
 import { Card } from './Card';
 import { HeroCard } from './HeroCard';
 import { iconFor, plural } from './Home';
@@ -23,7 +24,7 @@ export function SoftCompany({ company, contacts, demo, updatedAt }: Props) {
   const t = useTheme();
   const blocking = useBlocking();
   const series = useMemo(
-    () => trackerHours(contacts.filter((c) => c.company === company.company), demo ? Date.parse(updatedAt) : Date.now()),
+    () => hourSlots(contacts.filter((c) => c.company === company.company), demo ? Date.parse(updatedAt) : Date.now()),
     [contacts, company.company, demo, updatedAt],
   );
   const domains = blocking.forCompany(company.company);
@@ -41,7 +42,8 @@ export function SoftCompany({ company, contacts, demo, updatedAt }: Props) {
         label={`${categoryLabel(company.category)} · last 24 hours`}
         value={company.hits}
         caption={`${company.hits === 1 ? 'lookup' : 'lookups'} · last seen ${timeAgo(company.lastSeen)}`}
-        series={series}
+        slots={series}
+        hideOther
         highlight={[23]}
       />
 

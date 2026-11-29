@@ -187,6 +187,14 @@ export function hourSlots(contacts: Contact[], endMs: number): HourSlot[] {
   return slots;
 }
 
+/** Chart gridline value: a round number (1, 2 or 5 × 10^n) at or under the tallest bar; small maxima as is. */
+export function gridValue(max: number): number {
+  if (max <= 4) return Math.max(0, max);
+  const step = 10 ** Math.floor(Math.log10(max));
+  for (const m of [5, 2, 1]) if (m * step <= max) return m * step;
+  return step;
+}
+
 /**
  * Splits `px` whole pixels over `values` in proportion (largest remainder), so the parts add up exactly and
  * nothing is thinner than `minPx`: such parts are dropped and their pixels go to the largest part.

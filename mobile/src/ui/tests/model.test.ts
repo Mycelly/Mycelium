@@ -106,6 +106,34 @@ test('hour slots: 24 clock hours ending with the current one, split by category,
   assert.equal(s.reduce((a, x) => a + x.total, 0), 4);
 });
 
+test('gridValue: round value at or under the tallest bar', async () => {
+  const { gridValue } = await import('../model');
+  assert.equal(gridValue(0), 0);
+  assert.equal(gridValue(3), 3);
+  assert.equal(gridValue(7), 5);
+  assert.equal(gridValue(19), 10);
+  assert.equal(gridValue(23), 20);
+  assert.equal(gridValue(640), 500);
+});
+
+test('chart counts agree with the summary: tracker lookups, refused + got through, other', async () => {
+  const { hourSlots, insights } = await import('../model');
+  const { summarize } = await import('../../capture/summarize');
+  const end = Date.parse('2026-11-28T12:00:00.000Z');
+  const slots = hourSlots(mockContacts, end);
+  const sum = (f) => slots.reduce((a, s) => a + f(s), 0);
+  const ins = insights(mockContacts, slots);
+  const summary = summarize(mockContacts);
+  assert.equal(sum((s) => s.trackers), summary.trackerRequests);
+  assert.equal(sum((s) => s.trackers), ins.trackers);
+  assert.equal(sum((s) => s.refused), ins.refused);
+  assert.equal(sum((s) => s.other) + sum((s) => s.trackers), summary.totalRequests);
+  // A refused lookup that is not a tracker never counts as a refused tracker lookup.
+  const one = hourSlots([{ domain: 'x.example', company: null, category: null, status: 'blocked', timestamp: new Date(end - 60_000).toISOString() }], end);
+  assert.equal(one.reduce((a, s) => a + s.refused, 0), 0);
+  assert.equal(one.reduce((a, s) => a + s.other, 0), 1);
+});
+
 test('stackPx: parts add up exactly, no sliver thinner than 2 px', async () => {
   const { stackPx } = await import('../model');
   const a = stackPx([100, 1, 50], 40);

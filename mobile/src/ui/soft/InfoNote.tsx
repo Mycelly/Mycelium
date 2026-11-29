@@ -23,6 +23,12 @@ function fullText(src: CaptureSource | null): string[] {
   return ['Monitoring sends your domain lookups to the Mycelium server (on Cloudflare) or to NextDNS. Nothing is sent until you start monitoring. Setup shows the full details before you install the profile.'];
 }
 
+/** Explanations that used to sit on the screens. */
+const HOW_TO_READ = [
+  'Charts show tracker lookups per hour for the last 24 hours: red got through, grey was refused. Tap a bar for that hour. Lookups that are not trackers are counted once, as "Other lookups".',
+  'Tap a domain for its company. In Pro, long-press a domain to copy it.',
+];
+
 export function InfoNote({ src }: { src: CaptureSource | null }) {
   const t = useTheme();
   const c = t.colors;
@@ -48,7 +54,7 @@ export function InfoNote({ src }: { src: CaptureSource | null }) {
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={{ gap: SPACE.m, paddingBottom: SPACE.xl }}>
-            {fullText(src).map((p, i) => (
+            {[...fullText(src), ...HOW_TO_READ].map((p, i) => (
               <View key={i} style={[styles.para, { backgroundColor: c.surface, borderRadius: k.radius.card, padding: k.pad }]}>
                 <Text style={[TYPE.body, { color: c.text }]}>{p}</Text>
               </View>

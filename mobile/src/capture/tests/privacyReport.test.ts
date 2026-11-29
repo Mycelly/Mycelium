@@ -37,3 +37,11 @@ test('CRLF and BOM are fine; report with only access rows gives []', () => {
 test('non-report text throws a plain message', () => {
   for (const t of ['', 'hello', '{"a":1}\n[1,2]']) assert.throws(() => importPrivacyReport(t), /does not look like an App Privacy Report/);
 });
+
+test('a damaged row with huge or non-finite hits is capped, never hangs', async () => {
+  const { MAX_HITS_PER_ROW } = await import('../privacyReport');
+  const row = (hits) => JSON.stringify({ type: 'networkActivity', domain: 'x.example', bundleID: 'com.example.app', hits, timeStamp: '2026-11-28T10:00:00Z' });
+  assert.equal(importPrivacyReport(row(1e12)).length, MAX_HITS_PER_ROW);
+  assert.equal(importPrivacyReport(row(Infinity)).length, 1);
+  assert.equal(importPrivacyReport(row(-5)).length, 1);
+});

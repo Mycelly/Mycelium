@@ -63,7 +63,7 @@ export function DomainLine({ r, onCopied, showCompany = true, flush }: { r: Tabl
       <Text style={[styles.meta, { color: c.muted }]}>
         <Text style={mono}>{num(r.hits)}</Text>
         {r.hits === 1 ? ' lookup · ' : ' lookups · '}
-        <Text style={mono}>{`${hhmm(r.firstSeen)}–${hhmm(r.lastSeen)}`}</Text>
+        <Text style={mono}>{hhmm(r.firstSeen) === hhmm(r.lastSeen) ? hhmm(r.lastSeen) : `${hhmm(r.firstSeen)}–${hhmm(r.lastSeen)}`}</Text>
       </Text>
       {st ? (
         <Text style={[styles.meta, { color: stColor }]}>

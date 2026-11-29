@@ -10,9 +10,9 @@ import { SPACE, TYPE } from '../../theme/soft';
 import type { Contact, Summary } from '../../types';
 import { useBlocking } from '../blocking';
 import { Refresh } from '../common';
-import { greeting, timeAgo, trackerHours } from '../data';
+import { greeting, timeAgo } from '../data';
 import { useSource } from '../live';
-import { isBlockedStatus, trackerShare } from '../model';
+import { hourSlots, isBlockedStatus, trackerShare } from '../model';
 import { Card } from '../soft/Card';
 import { HeroCard } from '../soft/HeroCard';
 import { DeviceLine, HomeNotReady, iconFor, openCompany, plural, useHomeStatus } from '../soft/Home';
@@ -39,7 +39,7 @@ function Ready({ summary, contacts, demo, error }: { summary: Summary; contacts:
   const b = useBlocking();
   const [all, setAll] = useState(false);
   const { trackerRequests: hits, totalRequests: total, companies } = summary;
-  const series = useMemo(() => trackerHours(contacts, demo ? Date.parse(summary.updatedAt) : Date.now()), [contacts, demo, summary.updatedAt]);
+  const slots = useMemo(() => hourSlots(contacts, demo ? Date.parse(summary.updatedAt) : Date.now()), [contacts, demo, summary.updatedAt]);
   // Per company: domains that need blocking, and whether every domain is blocked (an Allow exception is neither).
   const byCo = useMemo(() => {
     const m = new Map<string, { needs: number; blocked: number; total: number }>();
@@ -64,12 +64,11 @@ function Ready({ summary, contacts, demo, error }: { summary: Summary; contacts:
       <HeroCard
         index={0}
         big
-        label="Tracker lookups today"
+        label="Tracker lookups, last 24 hours"
         value={hits}
         caption={hits === 0 ? 'No tracking companies in the last 24 hours.' : `${share}% of everything This phone looked up went to ${plural(companies.length, 'tracking company', 'tracking companies')}.`}
-        series={series}
-        highlight={[23]}
-        footer={`Last 24 hours · updated ${timeAgo(summary.updatedAt)}`}
+        slots={slots}
+        footer={`Updated ${timeAgo(summary.updatedAt)}`}
       />
 
       <MainAction />

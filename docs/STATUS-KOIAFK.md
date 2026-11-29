@@ -1,6 +1,14 @@
 # Status — koiafk (Sun Nov 29)
 
 ## Now
+- Solidity pass (Nov 29 ~12:50, checked on the iPhone with screenshots via pymobiledevice3, no redesign): one shared
+  chart (`ui/HourChart.tsx`) on its own panel for Simple/Detailed/Pro Home and company pages: tracker lookups per
+  clock hour, refused vs got through, one gridline with its value, baseline, real hour labels (no "now" on old demo
+  data), tap a bar, empty state, other lookups as one number. Detailed "refused" and "tracker domains" now count the
+  same way as Pro. Simple hero says "last 24 hours" (was "today"). Pro Overview no longer scrolls under the status
+  bar. "Grey: ..." and "Tap a domain ..." moved to the info sheet. Settings device row no longer "This phone / This
+  phone". Pro rows show one time when first = last seen. Report import caps a damaged row's hits (10,000) so it
+  cannot hang. Tests: mobile 80/80, server 70/70, tsc, export ios.
 - UI polish (Nov 29 ~10:10, NOT tested on a phone yet; redesign stash rejected, not restored): Appearance labels
   grouped with their controls (no negative margin), Density and Corners stacked full width so "Comfortable" fits.
   Tapping the active tab scrolls to top (`useTabScrollRef` in soft/Screen.tsx, also Pro Overview); pushed pages

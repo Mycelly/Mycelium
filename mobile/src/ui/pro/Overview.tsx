@@ -13,7 +13,7 @@ import type { Contact, Summary } from '../../types';
 import { useBlocking } from '../blocking';
 import { Refresh } from '../common';
 import { categoryLabel, timeAgo } from '../data';
-import { HourChart, HourLegend, STACK } from '../HourChart';
+import { HourChart } from '../HourChart';
 import { useSource } from '../live';
 import { domainTable, hourLabel, hourRanges, hourSlots, insights, num, protectionParts, sortRows, trackerShare } from '../model';
 import { DeviceLine, HomeNotReady, openCompany, useHomeStatus } from '../soft/Home';
@@ -32,7 +32,8 @@ export function ProOverview() {
   const ref = useTabScrollRef<typeof ScrollView>();
   return (
     <View style={{ flex: 1, backgroundColor: t.colors.bg }}>
-      <ScrollView ref={ref} contentContainerStyle={[styles.page, { paddingTop: insets.top + 12, paddingBottom: bottom }]} refreshControl={<Refresh />}>
+      <View style={{ height: insets.top, backgroundColor: t.colors.bg }} />
+      <ScrollView ref={ref} contentContainerStyle={[styles.page, { paddingTop: 12, paddingBottom: bottom }]} refreshControl={<Refresh />}>
         <Text style={[styles.title, { color: t.colors.text }]} accessibilityRole="header" maxFontSizeMultiplier={1.4}>Overview</Text>
         <DeviceLine status={status[0]} tone={status[1]} />
         {showStart ? <SoftButton label="Start monitoring" icon="play.fill" primary onPress={() => router.push('/setup')} /> : null}
@@ -75,24 +76,9 @@ function Ready({ summary, contacts, demo, error, onCopied }: { summary: Summary;
         <Key label="domains" value={num(rows.length)} border />
       </View>
 
-      <Section title="Lookups per hour">
-        <Text style={[styles.meta, { color: c.muted }]}>
-          {sel ? (
-            <>
-              <Text style={mono}>{`${hourLabel(sel.hour)}–${hourLabel((sel.hour + 1) % 24)}`}</Text>
-              {sel.total === 0 ? ' · no lookups recorded' : ' · '}
-              {sel.total > 0 ? <><Text style={mono}>{num(sel.total)}</Text>{' lookups, '}<Text style={mono}>{num(sel.trackers)}</Text>{' tracker'}</> : null}
-              {sel.trackers > 0 ? `: ${STACK.filter((k) => sel.byCategory[k]).map((k) => `${categoryLabel(k).toLowerCase()} ${num(sel.byCategory[k])}`).join(', ')}` : ''}
-              {sel.refused > 0 ? <>{' · '}<Text style={{ color: c.good, fontVariant: ['tabular-nums'] }}>{num(sel.refused)}</Text>{' refused'}</> : null}
-            </>
-          ) : marked.length ? (
-            `Marked: hours with no lookups recorded. Tap a bar for that hour.`
-          ) : (
-            'Tap a bar for that hour.'
-          )}
-        </Text>
+      <Section title="Tracker lookups per hour">
         <HourChart slots={slots} selected={selected} onSelect={(i) => { setSelected(i); setMarked([]); }} marked={marked} />
-        <HourLegend slots={slots} />
+        {marked.length ? <Text style={[styles.meta, { color: c.muted }]}>Marked: hours with no lookups recorded.</Text> : null}
         {sel && sel.total > 0 ? (
           <Link label="Domains in this hour" onPress={() => domainsTab({ from: String(sel.start) })} />
         ) : null}
@@ -177,7 +163,6 @@ function Ready({ summary, contacts, demo, error, onCopied }: { summary: Summary;
         )}
       </Section>
 
-      <Text style={[styles.meta, { color: c.muted }]}>Tap a domain for its company; long-press to copy it.</Text>
       <InfoNote src={src} />
     </>
   );

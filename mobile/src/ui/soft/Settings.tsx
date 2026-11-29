@@ -52,7 +52,7 @@ export function SoftSettings() {
               <ListRow
                 key={d.id}
                 title={d.self ? THIS_PHONE : d.name}
-                subtitle={!prefs.demo && d.id === shownId ? 'Shown in the app' : d.self ? 'This phone' : 'Other device'}
+                subtitle={!prefs.demo && d.id === shownId ? 'Shown in the app' : d.self ? 'Not shown now' : 'Other device'}
                 icon={d.self ? 'iphone' : 'laptopcomputer'}
                 glyph="▯"
                 right={!prefs.demo && d.id === shownId ? check : null}

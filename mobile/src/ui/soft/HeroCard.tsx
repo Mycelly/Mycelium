@@ -8,6 +8,8 @@ import { softTokens, TYPE } from '../../theme/soft';
 import { CountUp } from './kit';
 import { Card } from './Card';
 import { useGrow } from './motion';
+import { HourChart } from '../HourChart';
+import type { HourSlot } from '../model';
 
 interface Props {
   label: string;
@@ -16,6 +18,9 @@ interface Props {
   caption?: string;
   /** e.g. lookups per hour, oldest first. One thin line per value. No chart when empty or all zero. */
   series?: number[];
+  /** Tracker lookups per clock hour: shown as the shared panel chart instead of `series`. */
+  slots?: HourSlot[];
+  hideOther?: boolean;
   /** Indexes drawn in the accent colour (e.g. the current hour). */
   highlight?: number[];
   /** Indexes drawn in red (e.g. hours with trackers that need blocking). */
@@ -32,7 +37,7 @@ interface Props {
 const CHART_H = 64;
 
 /** One hero card per screen (white in light mode, dark in dark mode): key number, caption and a thin bar chart. */
-export function HeroCard({ label, value, suffix, caption, series = [], highlight = [], alert = [], right, big, footer, index, onPress }: Props) {
+export function HeroCard({ label, value, suffix, caption, series = [], slots, hideOther, highlight = [], alert = [], right, big, footer, index, onPress }: Props) {
   const t = useTheme();
   const k = softTokens(t);
   const grow = useGrow();
@@ -49,7 +54,7 @@ export function HeroCard({ label, value, suffix, caption, series = [], highlight
       <CountUp value={value} suffix={suffix} style={[big ? styles.big : styles.value, { color: k.heroCard.text }]} />
       {caption ? <Text style={[styles.caption, { color: k.heroCard.muted }]}>{caption}</Text> : null}
 
-      {hasChart ? <Animated.View style={[styles.chart, { transformOrigin: 'bottom' }, chartStyle]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {slots ? <View style={styles.panel}><HourChart slots={slots} height={72} hideOther={hideOther} /></View> : hasChart ? <Animated.View style={[styles.chart, { transformOrigin: 'bottom' }, chartStyle]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {series.map((v, i) => (
           <View
             key={i}
@@ -78,4 +83,5 @@ const styles = StyleSheet.create({
   footer: { fontSize: 13, lineHeight: 18, marginTop: 8 },
   chart: { height: CHART_H, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 24 },
   line: { width: 3, borderRadius: 1.5 },
+  panel: { marginTop: 20 },
 });

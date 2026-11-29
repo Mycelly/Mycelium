@@ -11,7 +11,8 @@ import { SPACE, TYPE } from '../../theme/soft';
 import type { CompanySummary, Contact } from '../../types';
 import { appName } from '../apps';
 import { BLOCK_NOTE, SHIELD_NOTE, useBlocking } from '../blocking';
-import { categoryBlurb, categoryLabel, timeAgo, trackerHours } from '../data';
+import { categoryBlurb, categoryLabel, timeAgo } from '../data';
+import { hourSlots } from '../model';
 import { Card } from '../soft/Card';
 import { DomainControl, domainLine } from '../soft/Company';
 import { HeroCard } from '../soft/HeroCard';
@@ -27,7 +28,7 @@ export function SimpleCompany({ company, contacts, demo, updatedAt }: Props) {
   const b = useBlocking();
   const [details, setDetails] = useState(false);
   const series = useMemo(
-    () => trackerHours(contacts.filter((x) => x.company === company.company), demo ? Date.parse(updatedAt) : Date.now()),
+    () => hourSlots(contacts.filter((x) => x.company === company.company), demo ? Date.parse(updatedAt) : Date.now()),
     [contacts, company.company, demo, updatedAt],
   );
   const domains = b.forCompany(company.company);
@@ -49,7 +50,8 @@ export function SimpleCompany({ company, contacts, demo, updatedAt }: Props) {
         label="Lookups in the last 24 hours"
         value={company.hits}
         caption={`Last one ${timeAgo(company.lastSeen)}.`}
-        series={series}
+        slots={series}
+        hideOther
         highlight={[23]}
       />
 
