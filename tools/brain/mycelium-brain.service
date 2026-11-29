@@ -9,7 +9,8 @@ WorkingDirectory=/home/luka/Mycelium-test
 Environment=PORT=8787
 Environment=MODEL=qwen2.5:3b
 Environment=AI_SUMMARY=on
-ExecStart=/home/luka/.nvm/versions/node/v22.23.5/bin/node tools/brain/server.mjs
+# Uses nvm's "default" alias, so a node upgrade needs no edit here.
+ExecStart=/bin/bash -c '. /home/luka/.nvm/nvm.sh && exec node tools/brain/server.mjs'
 Restart=on-failure
 RestartSec=5
 
