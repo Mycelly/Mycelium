@@ -108,6 +108,17 @@
   the app's brain.ts on demo data: /analyze 1.8 s (AI summary, 4 findings), /explain why 1.2 s (AI), fix from rules;
   unreachable address -> "Could not reach the Jetson at …". Headless Chrome: save address, Analyze, Why, no errors.
   Tests 88/88, tsc, export ios. Not tested on the iPhone.
+- A1 brain POST /ask (Nov 29): `{question, snapshot}` -> `{answer, ai, model, llm}`. Answer <= 60 words only from a
+  small facts object built from the snapshot (+ rule finding titles); not in data -> "I can't see that in your data.";
+  banned/accusing/hedged words and invented numbers/domains rejected (same checks as /analyze); Ollama json,
+  num_predict 120, keep_alive 30m, 8 s timeout or down -> "The Jetson is busy, try again.". Jetson: 0.8-1.8 s.
+- A2 Ask in the app (Nov 29): `askBrain()` in `mobile/src/ui/brain.ts` sends the snapshot with each lookup/access
+  `hour` (phone local HH:MM). Brain: facts get times + a night timeline (00:00-06:00); an answer may only use times
+  that are in the facts (exact HH:MM), no dates; night/block questions get only their facts. Block questions and
+  "nothing at night" are answered by rules (exact, ai:false). BrainCard (Simple/Detailed/Pro Home, Soft design):
+  "Ask about your data" box + 3 chips, answer bubble, "Asking the Jetson…", AI label / "Standard reply", demo label,
+  clear unreachable text. Tests brain 54/54, app 42/42, tsc, export ios. Live via laptop brain + Jetson model:
+  night 2.8 s, top app 2.0 s, block 0 s. Known: the 3b model can still miscount night lookups. Not tested on iPhone.
 
 ## Done
 - Task 1: `tools/dns-probe` (Node, no deps). Polls NextDNS logs, matches trackers.json like Trackers.kt,
@@ -357,3 +368,11 @@
   Laptop -> Jetson (qwen2.5:3b, demo data): analyze 2.3 s ai:true, 4 findings; why 1.4 s ai:true; fix 8 ms ai:false
   (top-companies has only block steps, so the rule text is used; demo shows "Block is not available here").
   Not tested: real iPhone (iOS asks for Local Network access on first Analyze), web page in a browser.
+
+## S3 devices (Nov 29)
+- D1: second device ID gets its own lookups: YES (real Worker code + SQLite locally, curl DoH to /dns-query/<laptop id>;
+  /logs showed each domain only under its own ID). Live server not touched.
+- D2: Settings › Devices "Add laptop" → DoH link + Copy + Chrome/Edge/Brave/Firefox steps, Mac profile page.
+  Home (Simple/Detailed/Pro): [iPhone | Laptop] switch when a laptop exists + "All devices timeline" (rows tagged).
+  Files: mobile/src/ui/DeviceSwitch.tsx (new), capture/devices.ts, ui/device.ts, soft/Settings.tsx, 3 Home files,
+  capture/tests/devices.test.ts. tsc + export ios/web OK, unit tests 92/92.

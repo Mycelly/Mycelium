@@ -166,3 +166,29 @@ test('reset of an own ID also turns Shield off', async () => {
   assert.equal(await devices.resetThisDevice(), true);
   assert.deepEqual(sql.prepare('SELECT domain FROM blocks WHERE id = ?').all(me.device.id), []);
 });
+
+test('laptop: added once, DoH link has only the ID, its DoH lookups stay its own, merged timeline is tagged', async () => {
+  store.clear();
+  const me = await devices.ensureThisDevice();
+  assert.equal(devices.findLaptop(await devices.listDevices()), null);
+  await devices.addDevice('iPad');
+  assert.equal(devices.findLaptop(await devices.listDevices()), null);
+  const laptop = await devices.ensureLaptop();
+  assert.equal(laptop.name, 'Laptop');
+  assert.equal((await devices.ensureLaptop()).id, laptop.id);
+  const url = devices.deviceDohUrl(laptop.id);
+  assert.equal(url, `${MYCELIUM_SERVER}/dns-query/${laptop.id}`);
+  assert.ok(!url.includes((await devices.deviceConfig(laptop.id)).apiKey));
+  // example.com A query, sent to the laptop's link only
+  await fetch(`${url}?dns=AAABAAABAAAAAAAAB2V4YW1wbGUDY29tAAABAAE`); // example.com; the fake upstream answers 404, the lookup is still logged
+  const lap = await fetchContacts(await devices.deviceConfig(laptop.id), '-1h');
+  const phone = await fetchContacts(me.config, '-1h');
+  assert.deepEqual(lap.map((c) => c.domain), ['example.com']);
+  assert.deepEqual(phone, []);
+  const merged = devices.mergeTimeline([
+    { device: 'iPhone', contacts: [{ domain: 'a.example', company: null, category: null, timestamp: '2026-11-29T10:00:00Z', status: 'default' }] },
+    { device: 'Laptop', contacts: [{ domain: 'b.example', company: null, category: null, timestamp: '2026-11-29T11:00:00Z', status: 'default' }] },
+  ]);
+  assert.deepEqual(merged.map((r) => [r.device, r.domain]), [['Laptop', 'b.example'], ['iPhone', 'a.example']]);
+  assert.equal(devices.mergeTimeline([{ device: 'x', contacts: [merged[0], merged[1]] }], 1).length, 1);
+});

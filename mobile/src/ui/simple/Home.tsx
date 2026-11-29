@@ -20,6 +20,7 @@ import { ListCard, ListRow, Pill, SoftButton } from '../soft/parts';
 import { SoftScreen } from '../soft/Screen';
 import { InfoNote } from '../soft/InfoNote';
 import { BrainCard } from '../soft/BrainCard';
+import { DeviceSwitch } from '../DeviceSwitch';
 
 const TOP = 5;
 
@@ -28,6 +29,7 @@ export function SimpleHome() {
   return (
     <SoftScreen title={greeting()} subtitle={<DeviceLine status={status[0]} tone={status[1]} />} refreshControl={<Refresh />}>
       {showStart ? <SoftButton label="Start monitoring" icon="play.fill" primary onPress={() => router.push('/setup')} /> : null}
+        <DeviceSwitch />
       {state.kind === 'ready' ? <Ready summary={state.summary} contacts={state.contacts} demo={state.demo} error={state.error} /> : <HomeNotReady state={state} />}
     </SoftScreen>
   );

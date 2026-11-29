@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { isMyceliumConfig } from '../capture';
-import { deviceConfig, deviceForConfig, onDevicesChanged, THIS_PHONE } from '../capture/devices';
+import { type Device, deviceConfig, deviceForConfig, listDevices, onDevicesChanged, THIS_PHONE } from '../capture/devices';
 import { usePrefs } from './prefs';
 
 export interface ShownDevice {
@@ -50,5 +50,32 @@ export function useViewDevice(): (id: string) => Promise<void> {
     await prefs.saveConfig(config);
     prefs.setDemo(false);
     router.navigate('/');
+  }, [prefs]);
+}
+
+/** Every device on this phone, kept up to date. */
+export function useDevices(): Device[] {
+  const [list, setList] = useState<Device[]>([]);
+  useEffect(() => {
+    let live = true;
+    const load = () => void listDevices().then((d) => live && setList(d), () => live && setList([]));
+    load();
+    const off = onDevicesChanged(load);
+    return () => { live = false; off(); };
+  }, []);
+  return list;
+}
+
+/** Show another device's lookups without leaving the screen (Home switch). */
+export function useSwitchDevice(): (id: string) => Promise<void> {
+  const prefs = usePrefs();
+  return useCallback(async (id: string) => {
+    const config = await deviceConfig(id);
+    if (!config) {
+      Alert.alert('Could not open this device', 'Its ID is no longer on this phone. Open Manage devices to add it again.');
+      return;
+    }
+    if (prefs.config?.profileId !== config.profileId) await prefs.saveConfig(config);
+    if (prefs.demo) prefs.setDemo(false);
   }, [prefs]);
 }

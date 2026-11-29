@@ -8,8 +8,8 @@
 import * as SecureStore from '../secureStore';
 import { Share } from 'react-native';
 
-import type { CaptureConfig } from '../types';
-import { clearShield, createMyceliumSecret, fetchMyceliumBlocked, idForRecoveryKey, keyHasData, myceliumInstallUrl, parseRecoveryKey, unblockMyceliumDomain } from './server';
+import type { CaptureConfig, Contact } from '../types';
+import { clearShield, createMyceliumSecret, fetchMyceliumBlocked, idForRecoveryKey, keyHasData, MYCELIUM_SERVER, myceliumInstallUrl, parseRecoveryKey, unblockMyceliumDomain } from './server';
 
 export interface Device {
   id: string;
@@ -199,4 +199,32 @@ export async function shareDeviceProfile(device: Device): Promise<void> {
   await Share.share({
     message: `Mycelium DNS profile for ${device.name}. Open this link in Safari on that device and follow the steps: ${url}`,
   });
+}
+
+/** DNS-over-HTTPS link for a browser's "secure DNS" setting. Only the ID, never the secret. */
+export const deviceDohUrl = (id: string) => `${MYCELIUM_SERVER}/dns-query/${id}`;
+
+export const LAPTOP = 'Laptop';
+const LAPTOP_RE = /laptop|macbook|\bmac\b|\bpc\b|computer|notebook/i;
+
+/** The first other device that is a laptop by its name, or null. */
+export function findLaptop(list: Device[]): Device | null {
+  return list.find((d) => !d.self && LAPTOP_RE.test(d.name)) ?? null;
+}
+
+/** The saved laptop, or a new device named "Laptop". */
+export async function ensureLaptop(): Promise<Device> {
+  return findLaptop(await listDevices()) ?? addDevice(LAPTOP);
+}
+
+export interface TaggedContact extends Contact {
+  device: string;
+}
+
+/** One timeline from several devices: every row tagged with its device name, newest first. */
+export function mergeTimeline(parts: { device: string; contacts: Contact[] }[], max = Infinity): TaggedContact[] {
+  return parts
+    .flatMap((p) => p.contacts.map((c) => ({ ...c, device: p.device })))
+    .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
+    .slice(0, max);
 }

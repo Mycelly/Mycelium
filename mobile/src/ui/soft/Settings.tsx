@@ -9,6 +9,7 @@ import { useTheme } from '../../theme';
 import { ViewCards } from '../ViewChooser';
 import { saveBrainUrl } from '../brain';
 import { useViewDevice } from '../device';
+import { LaptopSetup } from '../DeviceSwitch';
 import { useNextDnsForm } from '../nextdnsForm';
 import { usePrefs } from '../prefs';
 import { AppearanceSettings } from './Appearance';
@@ -103,6 +104,7 @@ export function SoftSettings() {
             onPress={() => router.push('/setup')}
           />
         </ListCard>
+        {prefs.config && !prefs.demo ? <LaptopSetup /> : null}
 
         <SectionHeader title="View" />
         <ViewCards compact value={prefs.view} onChange={prefs.setView} />
