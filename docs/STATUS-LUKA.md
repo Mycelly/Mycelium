@@ -25,6 +25,14 @@
   KEEP_ALIVE, default 30m), a leaked `<think>...</think>` is stripped, warmup at server start (empty `messages` =
   load only, docs.ollama.com API), server logs `LLM ok in N ms` / `LLM skipped after N ms`.
   Tests: `node --test tools/brain/*.test.mjs` (Node 22 does not take a folder) 31/31.
+- B3c short output (Nov 29, asked as "B3b"): findings sorted by severity, only the top 5 go to the LLM, the rest
+  come back unchanged, reply `more: true` when there are more than 5 (also rules-only). LLM may shorten summary,
+  title, detail and fix; code trims to summary 30 / title 8 / detail 20 words ("…" on a cut) and max 3 fix steps
+  (bad fix -> rule fix). Ollama options `num_predict: 300, temperature: 0.2`; `done_reason: "length"` (cut off)
+  -> rule texts. Tests 36/36.
+  Real run on laptop (same fixture, 5 findings): qwen3:1.7b writes pretty JSON and hits 300 tokens in finding 4
+  -> always falls back (twice). qwen2.5-coder:7b: 82 tokens but returned only 1 of 5. Wording problems: "Location
+  misuse" (rule says "may not fit, a guess"), details drop the facts, fix steps drop exact Settings paths.
 - W1 web test mode (Nov 29): `cd mobile; npx expo start --web` works, demo mode on all screens of Simple, Detailed
   and Pro (checked in headless Chrome). Web-only files (`*.web.ts`, never in the phone bundle):
   `src/secureStore.web.ts` (localStorage, NOT secure: demo or throwaway keys only), `capture/appCheckFile.web.ts`

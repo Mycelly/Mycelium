@@ -3,7 +3,7 @@
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { analyze, loadBadlists, loadState, loadTrackers, saveState, STATE_FILE } from './rules.mjs';
-import { MODEL, RULES_ONLY, rewrite, warmup } from './llm.mjs';
+import { MODEL, RULES_ONLY, TOP_N, rewrite, warmup } from './llm.mjs';
 
 export const MAX_BODY = 1024 * 1024;
 export { MODEL };
@@ -54,7 +54,7 @@ export function ruleReply(body, { stateFile = STATE_FILE, trackers = loadTracker
   } catch (e) {
     console.error('state not saved:', e.message);
   }
-  return { summary, findings, model: RULES_ONLY, generatedAt: new Date().toISOString() };
+  return { summary, findings, more: findings.length > TOP_N, model: RULES_ONLY, generatedAt: new Date().toISOString() };
 }
 
 function send(res, status, body) {

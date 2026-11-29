@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { merge, rewrite, warmup, RULES_ONLY } from './llm.mjs';
+import { merge, rewrite, trimWords, warmup, LIMITS, RULES_ONLY, TOP_N } from './llm.mjs';
 import { createServer } from './server.mjs';
 
 const rules = {
@@ -63,7 +63,9 @@ test('sends /api/chat with JSON format, no stream, only text fields', quiet(asyn
   assert.equal(lastReq.body.stream, false);
   assert.equal(lastReq.body.format, 'json');
   const sent = JSON.parse(lastReq.body.messages.at(-1).content);
-  assert.deepEqual(Object.keys(sent.findings[0]).sort(), ['detail', 'id', 'severity', 'title']);
+  assert.deepEqual(Object.keys(sent.findings[0]).sort(), ['detail', 'fix', 'id', 'severity', 'title']);
+  assert.deepEqual(lastReq.body.options, { temperature: 0.2, num_predict: 300 });
+  assert.match(lastReq.body.messages[0].content, /title at most 8 words/);
   assert.ok(!JSON.stringify(sent).includes('bad.example'), 'evidence/actions are not sent');
 }));
 
@@ -94,6 +96,58 @@ test('warmup loads the model with empty messages and keep_alive', quiet(async ()
   assert.deepEqual(lastReq.body.messages, []);
   assert.equal(lastReq.body.keep_alive, '30m');
   assert.equal(await warmup({ url: 'http://127.0.0.1:1', model: 'm1' }), false, 'never throws when down');
+}));
+
+test('trimWords cuts to the word limit and marks the cut', () => {
+  assert.equal(trimWords('  one   two three ', 8), 'one two three');
+  assert.equal(trimWords('a b c d e f g h i j', 8), 'a b c d e f g h…');
+  assert.equal(trimWords('a b c d e f g h, i', 8), 'a b c d e f g h…');
+});
+
+test('LLM text is trimmed: summary 30, title 8, detail 20 words, fix 3 steps', () => {
+  const w = (n) => Array.from({ length: n }, (_, i) => `w${i}`).join(' ');
+  const r = merge(clone(), { summary: w(40), findings: [{ id: 'bad', title: w(12), detail: w(25), fix: ['s1', 's2', 's3', 's4', 's5'] }] });
+  const bad = r.findings.find((f) => f.id === 'bad');
+  assert.equal(r.summary.split(' ').length, LIMITS.summary);
+  assert.equal(bad.title.split(' ').length, LIMITS.title);
+  assert.ok(bad.title.endsWith('…'));
+  assert.equal(bad.detail.split(' ').length, LIMITS.detail);
+  assert.deepEqual(bad.fix, ['s1', 's2', 's3']);
+});
+
+test('bad fix from the LLM keeps the rule fix', () => {
+  for (const fix of ['do it', [], [''], ['ok', 42], ['It is safe now.']]) {
+    const r = merge(clone(), { summary: 'S', findings: [{ id: 'bad', fix }] });
+    assert.deepEqual(r.findings.find((f) => f.id === 'bad').fix, ['f3'], JSON.stringify(fix));
+  }
+});
+
+test(`only the top ${TOP_N} by severity go to the LLM; the rest unchanged, more: true`, quiet(async () => {
+  const big = clone();
+  for (let i = 0; i < 4; i++) {
+    big.findings.push({ id: `extra${i}`, severity: i === 0 ? 'high' : 'low', title: `T x${i}`, detail: 'D', evidence: [], fix: [], action: null });
+  }
+  reply = (q) => {
+    const sent = JSON.parse(q.body.messages.at(-1).content).findings;
+    return chat({ summary: 'S', findings: sent.map((f) => ({ id: f.id, title: `New ${f.id}` })) })();
+  };
+  const r = await rewrite(big, { url, model: 'm1' });
+  const sent = JSON.parse(lastReq.body.messages.at(-1).content).findings.map((f) => f.id);
+  assert.equal(sent.length, TOP_N);
+  assert.deepEqual(sent.slice(0, 3), ['bad', 'extra0', 'night'], 'high first, then medium');
+  assert.equal(r.more, true);
+  assert.equal(r.findings.length, big.findings.length);
+  const rest = r.findings.slice(TOP_N);
+  assert.ok(rest.every((f) => f.title.startsWith('T ')), 'rest keeps rule text');
+  assert.ok(r.findings.slice(0, TOP_N).every((f) => f.title.startsWith('New ')));
+  assert.equal((await rewrite(clone(), { url, model: 'm1' })).more, false);
+}));
+
+test('answer cut at num_predict (done_reason length) falls back', quiet(async () => {
+  reply = () => ({ status: 200, body: { message: { content: '{"summary":"S","findings":[]}' }, done_reason: 'length' } });
+  const r = await rewrite(clone(), { url });
+  assert.equal(r.model, RULES_ONLY);
+  assert.equal(r.summary, rules.summary);
 }));
 
 test('merges text by id, keeps evidence/fix/action, ignores unknown ids, never adds', async () => {
