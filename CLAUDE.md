@@ -70,11 +70,12 @@ Capture functions (koiafk since the swap, mobile/src/capture):
 - `importPrivacyReport(text): Contact[]`
 
 ## Ownership
-Roles swapped on Nov 28 2026 (before: koiafk did UI, Luka did capture; see README "Who built what").
-- koiafk: mobile/src/capture, server/, tools/, app/ and engine/ (Android), mobile/src/ui/SetupScreen.tsx,
-  docs/STATUS-KOIAFK.md.
-- Luka: mobile/src/app (routes), mobile/src/ui (except SetupScreen.tsx), mobile/src/theme, docs/design,
-  docs/STATUS-LUKA.md.
+Roles swapped on Nov 28 2026 (before: koiafk did UI, Luka did capture) and changed again on Nov 29 05:45
+(see README "Who built what"). Luka's earlier UI work stays credited to him.
+- koiafk: all of mobile/ (routes, ui, theme, capture), server/, tools/, app/ and engine/ (Android), docs/design,
+  app troubleshooting, docs/STATUS-KOIAFK.md.
+- Luka: Jetson integration research (phone integrity check station; research only, not built), his research
+  docs (docs/RESEARCH-LUKA.md and new research files), docs/STATUS-LUKA.md.
 - Shared, ask the human first: types.ts, mocks.ts, package.json, CLAUDE.md, README.md.
 - Tasks: docs/TASKS-KOIAFK.md, docs/TASKS-LUKA.md.
 

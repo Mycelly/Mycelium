@@ -1,7 +1,9 @@
 # Status — koiafk (Sun Nov 29)
 
 ## Now
-- `main` = tag `known-good-3` (f593e37). Live server version `2b81b88b-8462-4644-a11b-793bde41b85b`; to go back to
+- Roles from Nov 29 05:45 (agreed with Luka): koiafk owns app troubleshooting and all app UI. Luka researches a
+  Jetson integration (phone integrity check station): research only, not built.
+- `main` = 77c4ecf, tag `known-good-4`. Live server version `2b81b88b-8462-4644-a11b-793bde41b85b`; to go back to
   it after a later deploy: `cd server; npx wrangler rollback 2b81b88b-8462-4644-a11b-793bde41b85b`.
 - Seen working on Luka's iPhone (iOS 26.6.1, Expo Go, Nov 29): setup from zero, Block known trackers, Allow / Undo,
   manual Block, website recovery key, wrong-profile fix.
@@ -19,6 +21,46 @@
   Tracking (Allow Apps to Request to Track) exists on the iPhone (iOS 26.6.1).
 - Not tested: "Nothing found for this key" dialog on a phone (unit tests only), Safari after a full close, Pixel,
   NextDNS, Android, other iPhones.
+
+## Who did what (from `git log`, commit times, Tbilisi UTC+4)
+Commit time is when work was committed, not when it started. Before the event: the Android app (`app/`, `engine/`)
+by both, about half each (see README).
+
+Sat Nov 28
+- 00:39 Luka: initial commit (repo with the Android app).
+- 01:36-03:09 koiafk: shared Expo base (SDK 58, types, demo data, task/status docs); 3 design directions (A chosen);
+  design A screens + Settings; live NextDNS data with loading/empty/error; App Privacy Report import screen;
+  B/C layouts; Live screen (polling, catch-up, backoff) and guided NextDNS setup.
+- 02:04-02:58 Luka: `tools/dns-probe`; capture `fetchContacts` (NextDNS) + `summarize`; `importPrivacyReport` with
+  fixture; tracker list test fix (CRLF).
+- 03:37 Role swap: koiafk capture/backend, Luka UI.
+- 04:00-05:19 koiafk: Mycelium DNS server (Worker + D1) and deploy; website (create ID, profile, live trackers,
+  report import); hotspot finding; Start monitoring in one tap + other devices.
+- 04:24-04:39 Luka: source-aware capture texts; first iPhone test passed (Live via Mycelium server, report import).
+- 05:16-06:43 Luka: 3-design plan; "needs blocking" logic + hook; Soft building blocks and Soft Overview; tabs
+  Home/Live/Apps/Settings, Live auto-start; linked the Expo project for EAS Update.
+- 06:26 koiafk: expo-updates + runtime for Expo Go; Setup screen in Soft layout.
+- 07:02-07:17 koiafk: blocking on the server + capture API (`blockDomain` etc.), deployed.
+- 12:19-13:07 Luka: blocking wired into the app (Block / confirm / Undo); Soft polish (large text, VoiceOver, dark
+  contrast); Pixel design (assets, island scene, animation, pan/zoom, selectable); demo script + 2nd-iPhone checklist.
+- 12:23 koiafk: review pass (SERVFAIL on upstream failure, body caps, smoke test, README judge section, DEMO.md).
+- 15:35-17:22 Luka: removed Native/Report/Console; Soft iOS steps S1-S6 (radii, type, SF Symbols, glass tab bar,
+  white hero); Appearance setting; Home reload on return; themed loading screen; CLAUDE.md step workflow.
+- 17:17-18:44 koiafk: faster blocking (TTL 10 s, 5 s list) + install page, deployed; website blocking; README
+  credits; website one-tap redesign + Home Screen icon; android-clean app start (CI build).
+- 17:43 Luka: `docs/RESEARCH-LUKA.md` (competitors, feature ideas, pricing, pitch facts).
+- 19:33-20:11 Luka: Pixel terrarium from the Android garden (pets placed like Android, parasites orbit, Apps/Trackers
+  sheet, docked tab bar); merged as PR #1 at 22:54.
+- 19:33-23:44 koiafk: CI fix; website request limits + block proof; android-clean Network tab; iOS research docs;
+  website Apps view; Shield "Block known trackers" (server + website); fresh-list wait fix; app accepts the website's
+  recovery key + checks which DNS profile is in use; app shows Block known trackers (in Luka's files, approved).
+
+Sun Nov 29
+- 01:19-01:35 koiafk: technical report.
+- 04:04-04:41 koiafk: USB diagnosis on Luka's iPhone -> Install profile fix, recovery key check; status history.
+- 04:41 koiafk: App check (Start, use one app, Stop).
+- 05:39 koiafk: Take action per company.
+- 05:45 Roles: koiafk app troubleshooting + all app UI; Luka Jetson integration research (not built).
 
 ## History: what worked, what didn't, why
 | Step | Worked | Didn't, and why | Changed |

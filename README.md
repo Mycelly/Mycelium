@@ -76,7 +76,7 @@ The Android app was built before Hack Days Georgia 2026 by koiafk and LukaPh16, 
     - **Luka (LukaPh16):** capture: NextDNS logs (`fetchContacts`, `summarize`), App Privacy Report import and
       tracker matching in `mobile/src/capture`, with tests; `tools/dns-probe`; confirmed NextDNS capture on a real
       iPhone.
-  - **After the role swap (Nov 28):**
+  - **After the role swap (Nov 28, 03:37, until Nov 29, 05:45):**
     - **koiafk:** capture and backend (`mobile/src/capture`, `server/`, `tools/`, `mobile/src/ui/SetupScreen.tsx`).
       - Mycelium DNS server: Cloudflare Worker + D1 (DNS-over-HTTPS, lookups kept 24 h), the iPhone DNS profile,
         deployment, `tools/server-smoke.mjs`, and reading it in the app (`capture/server.ts`, NextDNS kept as fallback).
@@ -88,6 +88,15 @@ The Android app was built before Hack Days Georgia 2026 by koiafk and LukaPh16, 
       - The install page (`/install/<id>`) that the app opens and shares.
       - Website (`server/public/`): create ID, install the profile, live trackers, App Privacy Report import in
         the browser, and blocking (per domain, Block all trackers, Unblock all, Forget removes the block list first).
+      - "Block known trackers" (refuses every known tracker from its first lookup, Allow exceptions) on the
+        server, website and app; the app's screens for it changed Luka's blocking files, with his OK.
+      - The app accepts the website's recovery key and checks which DNS profile iOS really uses; a USB diagnosis
+        of Luka's iPhone found a profile from the test server and led to the Install profile fix and a recovery
+        key check; measured how long a block takes on the phone.
+      - App check (tracker companies seen while one app is used) and Take action per company (the company's own
+        privacy settings, AppChoices, iPhone Tracking setting).
+      - Website: Home Screen icon, one-tap start, Apps view from the App Privacy Report; technical report; the
+        separate android-clean app (CI build).
       - Privacy texts, README, `docs/DEMO.md`; Expo Go publishing settings (expo-updates, app name, runtime).
       - Server capture and the website were tested on Luka's iPhone together with Luka; blocking from the app was
         tested there too. Website blocking is not tested on an iPhone yet. The Android/Samsung check is assigned
@@ -97,13 +106,20 @@ The Android app was built before Hack Days Georgia 2026 by koiafk and LukaPh16, 
       - Tabs Home / Live / Apps / Settings; the Soft design (tokens, cards, hero with 24 h chart, iOS sizes, glass
         tab bar, light/dark, Appearance setting, large text and VoiceOver work, themed loading screen).
       - The Pixel design: assets from the Android app's art (`docs/design/pixel_assets.py`), island scene,
-        animation, pan and zoom.
+        animation, pan and zoom, and the terrarium from the Android garden (pets placed like Android, parasites
+        orbiting their pet, Apps/Trackers sheet, docked pixel tab bar).
+      - The Soft iOS pass: removed the older designs, iOS radii and type, SF Symbols, Liquid Glass tab bar,
+        white hero card in light mode.
       - The app's blocking UI: "needs blocking" logic and hook (`ui/blockingView.ts`, `ui/blocking.tsx`), wired to
         koiafk's capture API, Block with confirm / Undo in Soft and Pixel.
       - Source-aware texts, Live that starts by itself and catches up on return, Home refresh on return, device
         list in Settings.
       - Linked the Expo project for publishing; `docs/design/DEMO.md` (demo script, second-iPhone checklist),
-        `docs/RESEARCH-LUKA.md`; tested the app on Luka's iPhone (live data, App Privacy Report import).
+        `docs/RESEARCH-LUKA.md` (competitors, pricing, pitch facts); tested the app on Luka's iPhone (live data,
+        App Privacy Report import) and lent it for every iPhone test.
+  - **From Nov 29, 05:45 (agreed by both):** koiafk took over app troubleshooting and all app UI, building on
+    Luka's Soft and Pixel work. Luka researches a Jetson integration (a phone integrity check station): research
+    only, not built.
 - Task lists: [docs/TASKS-KOIAFK.md](docs/TASKS-KOIAFK.md), [docs/TASKS-LUKA.md](docs/TASKS-LUKA.md).
 
 Mycelium shows which domains and trackers your phone contacts. No account and no analytics. Live capture on iPhone uses our own small DNS server (`server/`), described below.
