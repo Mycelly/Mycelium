@@ -184,3 +184,41 @@ test('wording: seen facts stated plainly with time, guesses say may, detail says
   assert.match(byId(r, 'top-companies').detail, /can see /);
   assert.match(byId(r, 'badlist-example').detail, /^The phone looked up upload\.spy-upload\.invalid \(from Flashlight\), which/);
 });
+
+test('permission then trackers: same app, tracker lookups within 60 s after the permission', () => {
+  const r = run(fixture('snapshot-permission.json'));
+  checkShape(r);
+  const f = byId(r, 'permission-then-trackers-com-example-flashlight-location');
+  assert.equal(f.severity, 'medium');
+  assert.equal(f.title, 'Flashlight looked up 2 tracker companies right after using location');
+  assert.match(f.detail, /^Flashlight used location at 14:00 and within 60 seconds looked up domains of Google, Meta\. Location shows/);
+  assert.match(f.detail, /timing only/);
+  assert.doesNotMatch(`${f.title} ${f.detail}`, /\b(spy|spies|steal|secretly|sold|sells)\b/i);
+  assert.deepEqual(f.evidence, [
+    'Flashlight (com.example.flashlight), location, 2026-11-29 14:00',
+    'then Google: app-measurement.com (+20 s)',
+    'then Meta: graph.facebook.com (+45 s)',
+  ]);
+  assert.deepEqual(f.about, ['Flashlight', 'location', '14:00', 'Google', 'Meta']);
+  assert.match(f.fix[0], /Settings > Privacy & Security > Location Services > Flashlight:/);
+  assert.ok(f.mustKeep.includes('Settings > Privacy & Security > Location Services > Flashlight'));
+  assert.equal(f.action, null);
+  // Lookup before the permission, lookup without an app, non-tracker domain: no finding.
+  assert.equal(byId(r, 'permission-then-trackers-com-example-camera-camera'), undefined);
+  assert.equal(byId(r, 'permission-then-trackers-com-example-weather-location'), undefined);
+  // Live lookups have no app: never matched.
+  assert.ok(!run(fixture('snapshot-night.json')).findings.some((x) => x.id.startsWith('permission-then-trackers')));
+});
+
+test('permission then trackers: 61 s is outside the window, unknown permission is ignored', () => {
+  const at = (s) => new Date(Date.parse('2026-11-29T14:00:00Z') + s * 1000).toISOString();
+  const snap = (perm, s) => ({
+    lookups: [{ domain: 'app-measurement.com', timestamp: at(s), status: 'allowed', app: 'com.x.y' }],
+    access: [{ app: 'com.x.y', permission: perm, timestamp: at(0) }],
+  });
+  const has = (r) => r.findings.some((x) => x.id.startsWith('permission-then-trackers'));
+  assert.ok(has(run(snap('microphone', 60))));
+  assert.ok(!has(run(snap('microphone', 61))));
+  assert.ok(!has(run(snap('bluetooth', 10))));
+  assert.ok(has(run(snap('photoLibrary', 5))), 'alias photoLibrary -> photos');
+});

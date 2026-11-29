@@ -12,6 +12,7 @@ export const STATE_FILE = process.env.STATE_FILE ?? path.join(HERE, 'out/state.j
 const SEV = { high: 0, medium: 1, low: 2 };
 const MAX_EVIDENCE = 10;
 const MAX_ACTION = 50;
+export const PERMISSION_WINDOW_MS = 60_000;
 
 export const norm = (d) => String(d).trim().toLowerCase().replace(/\.+$/, '');
 
@@ -100,7 +101,7 @@ export function toMs(ts) {
 const localHour = (ms) => new Date(ms).getHours();
 const pad = (n) => String(n).padStart(2, '0');
 /** Local "YYYY-MM-DD HH:MM". */
-const localClock = (ms) => {
+export const localClock = (ms) => {
   const d = new Date(ms);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
@@ -210,7 +211,7 @@ export function analyze(snap, opts = {}) {
     const company = l.company ?? hit?.value.company ?? null;
     const category = l.category ?? hit?.value.category ?? null;
     const blocked = l.status === 'blocked' || isBlocked(domain);
-    return { domain, company, category, ms: toMs(l.timestamp), blocked };
+    return { domain, company, category, ms: toMs(l.timestamp), blocked, app: typeof l.app === 'string' && l.app ? l.app : null };
   });
   const trackerLookups = lookups.filter((l) => l.company);
   const findings = [];
@@ -334,6 +335,37 @@ export function analyze(snap, opts = {}) {
         'you know what you use the app for.',
       about: [label(app), perm, ...times],
       evidence: permEvidence(rows),
+      fix: permFix(label(app), perm),
+      action: null,
+    });
+  }
+
+  // 5b) Permission then trackers: same app looked up tracker domains within 60 s after using a permission.
+  // Needs lookups with an app (Route B report data); live lookups have no app and never match.
+  const appTrackers = trackerLookups.filter((l) => l.app && l.ms !== null);
+  for (const rows of groupBy(access.filter((a) => SETTINGS_NAME[a.perm] && a.ms !== null), (a) => `${a.app}\u0000${a.perm}`).values()) {
+    const { app, perm } = rows[0];
+    const pairs = rows.sort((a, b) => a.ms - b.ms).map((r) => ({
+      ms: r.ms,
+      hits: appTrackers.filter((l) => l.app === app && l.ms >= r.ms && l.ms - r.ms <= PERMISSION_WINDOW_MS),
+    })).filter((p) => p.hits.length);
+    if (!pairs.length) continue;
+    const companies = uniq(pairs.flatMap((p) => p.hits.map((l) => l.company)));
+    const first = pairs[0];
+    findings.push({
+      id: `permission-then-trackers-${slug(app)}-${slug(perm)}`,
+      severity: 'medium',
+      title: `${label(app)} looked up ${plural(companies.length, 'tracker company', 'tracker companies')} right after using ${word(perm)}`,
+      detail: `${label(app)} used ${word(perm)} at ${timeOf(first.ms)}` +
+        (pairs.length > 1 ? ` (and ${plural(pairs.length - 1, 'more time')})` : '') +
+        ` and within 60 seconds looked up domains of ${companies.join(', ')}.${reveal(perm)} ` +
+        'This shows the timing only; the report does not show what was sent.',
+      about: [label(app), perm, timeOf(first.ms), ...companies],
+      evidence: capEvidence(pairs.flatMap((p) => [
+        `${withId(app)}, ${perm}, ${clockOf(p.ms)}`,
+        ...[...groupBy(p.hits, (l) => l.company)].map(([c, ls]) =>
+          `then ${c}: ${uniq(ls.map((l) => l.domain)).join(', ')} (+${Math.round((Math.min(...ls.map((l) => l.ms)) - p.ms) / 1000)} s)`),
+      ])),
       fix: permFix(label(app), perm),
       action: null,
     });

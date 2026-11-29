@@ -5,3 +5,8 @@
 not json at all
 {"type":"networkActivity","domain":"broken.example","timeStamp":"not a date","bundleID":"com.example.shop","hits":1}
 {"type":"somethingElse","domain":"ignored.example"}
+{"type":"access","accessor":{"identifier":"com.example.weather","identifierType":"bundleID"},"category":"location","identifier":"00000000-0000-0000-0000-000000000001","kind":"intervalEnd","timeStamp":"2026-11-28T09:05:00.000+04:00","accessCount":1}
+{"type":"access","accessor":{"identifier":"com.example.browser","identifierType":"bundleID"},"category":"camera","identifier":"00000000-0000-0000-0000-000000000002","kind":"intervalBegin","timeStamp":"2026-11-28T07:10:00.000Z","accessCount":1}
+{"type":"access","accessor":{"identifier":"com.example.browser","identifierType":"bundleID"},"category":"microphone","identifier":"00000000-0000-0000-0000-000000000003","kind":"intervalEnd","timeStamp":"2026-11-28T07:20:00.000Z","accessCount":1}
+{"type":"access","accessor":{"identifierType":"bundleID"},"category":"contacts","kind":"intervalBegin","timeStamp":"2026-11-28T07:00:00.000Z"}
+{"type":"access","accessor":{"identifier":"com.example.shop","identifierType":"bundleID"},"category":"photos","kind":"intervalBegin","timeStamp":"not a date"}

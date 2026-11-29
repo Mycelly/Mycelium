@@ -1,0 +1,19 @@
+{
+  "device": "Test iPhone",
+  "window": "24h",
+  "lookups": [
+    { "domain": "app-measurement.com", "company": "Google", "category": "analytics", "timestamp": "2026-11-29T14:00:20Z", "status": "allowed", "app": "com.example.flashlight" },
+    { "domain": "graph.facebook.com", "timestamp": "2026-11-29T14:00:45Z", "status": "allowed", "app": "com.example.flashlight" },
+    { "domain": "sdk.appsflyer.com", "timestamp": "2026-11-29T14:02:00Z", "status": "allowed", "app": "com.example.flashlight" },
+    { "domain": "app-measurement.com", "company": "Google", "category": "analytics", "timestamp": "2026-11-29T13:59:50Z", "status": "allowed", "app": "com.example.camera" },
+    { "domain": "app-measurement.com", "company": "Google", "category": "analytics", "timestamp": "2026-11-29T15:00:10Z", "status": "allowed" },
+    { "domain": "api.weather.example", "timestamp": "2026-11-29T15:00:10Z", "status": "allowed", "app": "com.example.weather" }
+  ],
+  "apps": [],
+  "access": [
+    { "app": "com.example.flashlight", "permission": "location", "timestamp": "2026-11-29T14:00:00Z" },
+    { "app": "com.example.camera", "permission": "camera", "timestamp": "2026-11-29T14:00:00Z" },
+    { "app": "com.example.weather", "permission": "location", "timestamp": "2026-11-29T15:00:00Z" }
+  ],
+  "blocked": []
+}

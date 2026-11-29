@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { importPrivacyReport, summarize } from '../index';
+import { parsePrivacyAccess } from '../privacyReport';
 
 const fixture = readFileSync(new URL('../fixtures/privacy-report.ndjson', import.meta.url), 'utf8');
 
@@ -36,4 +37,14 @@ test('CRLF and BOM are fine; report with only access rows gives []', () => {
 
 test('non-report text throws a plain message', () => {
   for (const t of ['', 'hello', '{"a":1}\n[1,2]']) assert.throws(() => importPrivacyReport(t), /does not look like an App Privacy Report/);
+});
+
+test('parses access rows: one per use, end-only kept, broken rows skipped, newest first, UTC', () => {
+  assert.deepEqual(parsePrivacyAccess(fixture), [
+    { app: 'com.example.browser', permission: 'microphone', timestamp: '2026-11-28T07:20:00.000Z' },
+    { app: 'com.example.browser', permission: 'camera', timestamp: '2026-11-28T07:10:00.000Z' },
+    { app: 'com.example.weather', permission: 'location', timestamp: '2026-11-28T05:00:00.000Z' },
+  ]);
+  assert.deepEqual(parsePrivacyAccess(fixture.split('\n')[1]), [], 'network-only report has no access rows');
+  for (const t of ['', 'hello']) assert.throws(() => parsePrivacyAccess(t), /does not look like an App Privacy Report/);
 });
