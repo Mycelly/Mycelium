@@ -1,10 +1,11 @@
 // Which device's lookups the app is showing, in plain words ("This phone", "MacBook", ...).
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { Alert } from 'react-native';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Alert, Platform } from 'react-native';
 
 import { isMyceliumConfig } from '../capture';
-import { type Device, deviceConfig, deviceForConfig, listDevices, onDevicesChanged, THIS_PHONE } from '../capture/devices';
+import { type Device, deviceConfig, deviceForConfig, findLaptop, listDevices, onDevicesChanged, THIS_PHONE } from '../capture/devices';
+import { type DeviceView, getDeviceView, onDeviceView, publishDevice, type SelectedDevice, selectionFor, setDeviceView } from './deviceSelection';
 import { usePrefs } from './prefs';
 
 export interface ShownDevice {
@@ -78,4 +79,37 @@ export function useSwitchDevice(): (id: string) => Promise<void> {
     if (prefs.config?.profileId !== config.profileId) await prefs.saveConfig(config);
     if (prefs.demo) prefs.setDemo(false);
   }, [prefs]);
+}
+
+/** Switch label for the phone running the app. */
+export const PHONE_LABEL = Platform.OS === 'android' ? 'Phone' : 'iPhone';
+
+export const useDeviceView = (): DeviceView => useSyncExternalStore(onDeviceView, getDeviceView, getDeviceView);
+
+/** What Home shows (phone / laptop / all) and the laptop, if any. Also publishes it for `currentDevice()`. */
+export function useSelectedDevice(): { selected: SelectedDevice; me: Device | null; laptop: Device | null } {
+  const { demo, config } = usePrefs();
+  const devices = useDevices();
+  const view = useDeviceView();
+  const me = devices.find((d) => d.self) ?? null;
+  const laptop = findLaptop(devices);
+  const configId = config && isMyceliumConfig(config) ? config.profileId.trim() : null;
+  const selected = useMemo(
+    () => selectionFor({ demo, configId, selfId: me?.id ?? null, laptop, view }),
+    [demo, configId, me?.id, laptop, view],
+  );
+  publishDevice(selected);
+  return { selected, me, laptop };
+}
+
+/** Home switch: phone / laptop / all. Live phone and laptop also switch the saved config. */
+export function useChooseDevice(me: Device | null, laptop: Device | null): (v: DeviceView) => void {
+  const { demo } = usePrefs();
+  const switchTo = useSwitchDevice();
+  return useCallback((v: DeviceView) => {
+    setDeviceView(v);
+    if (demo || v === 'all') return;
+    const target = v === 'laptop' ? laptop : me;
+    if (target) void switchTo(target.id);
+  }, [demo, laptop, me, switchTo]);
 }

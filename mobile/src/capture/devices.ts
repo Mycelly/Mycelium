@@ -8,7 +8,9 @@
 import * as SecureStore from '../secureStore';
 import { Share } from 'react-native';
 
-import type { CaptureConfig, Contact } from '../types';
+import type { CaptureConfig } from '../types';
+import { mergeTimeline, type TaggedContact } from '../ui/deviceSelection';
+import { fetchContacts } from './index';
 import { clearShield, createMyceliumSecret, fetchMyceliumBlocked, idForRecoveryKey, keyHasData, MYCELIUM_SERVER, myceliumInstallUrl, parseRecoveryKey, unblockMyceliumDomain } from './server';
 
 export interface Device {
@@ -217,14 +219,17 @@ export async function ensureLaptop(): Promise<Device> {
   return findLaptop(await listDevices()) ?? addDevice(LAPTOP);
 }
 
-export interface TaggedContact extends Contact {
-  device: string;
-}
-
-/** One timeline from several devices: every row tagged with its device name, newest first. */
-export function mergeTimeline(parts: { device: string; contacts: Contact[] }[], max = Infinity): TaggedContact[] {
-  return parts
-    .flatMap((p) => p.contacts.map((c) => ({ ...c, device: p.device })))
-    .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
-    .slice(0, max);
+/** This phone + laptop lookups of the last 24 hours, merged and tagged with `phoneLabel` / the laptop's name. */
+export async function fetchAllDevices(phoneLabel: string): Promise<TaggedContact[]> {
+  const list = await listDevices();
+  const parts = [list.find((d) => d.self), findLaptop(list)].filter((d): d is Device => !!d);
+  return mergeTimeline(
+    await Promise.all(
+      parts.map(async (d) => {
+        const config = await deviceConfig(d.id);
+        if (!config) throw new Error(`${d.self ? phoneLabel : d.name} is no longer on this phone. Open Manage devices.`);
+        return { device: d.self ? phoneLabel : d.name, contacts: await fetchContacts(config) };
+      }),
+    ),
+  );
 }
