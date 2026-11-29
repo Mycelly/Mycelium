@@ -1,8 +1,8 @@
-// Home "Analyze": sends the shown data to the Jetson brain, shows its summary and findings.
+// Home "Analyze": sends the shown data to the Jetson brain, shows its summary and findings, and answers questions (/ask).
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
-import { Text } from '../../theme/Text';
+import { Text, TextInput } from '../../theme/Text';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 
 import { useTheme } from '../../theme';
@@ -10,7 +10,7 @@ import { SPACE, TYPE } from '../../theme/soft';
 import type { Contact } from '../../types';
 import { useBlocking } from '../blocking';
 import {
-  analyzeSnapshot, BRAIN_LABEL, type BrainFinding, type BrainReply, blockDomainsOf, buildSnapshot, explainFinding,
+  analyzeSnapshot, ASK_CHIPS, askBrain, type AskReply, BRAIN_LABEL, type BrainFinding, MAX_QUESTION, type BrainReply, blockDomainsOf, buildSnapshot, explainFinding,
   type ExplainKind, type ExplainReply, loadBrainUrl, onBrainUrl, type Severity,
 } from '../brain';
 import { useSource } from '../live';
@@ -94,7 +94,71 @@ export function BrainCard({ contacts, demo }: { contacts: Contact[]; demo: boole
           ) : null}
         </Animated.View>
       ) : null}
+      {url ? <AskBox url={url} contacts={contacts} demo={demo} blocked={canBlock ? b.list : []} /> : null}
     </Card>
+  );
+}
+
+function AskBox({ url, contacts, demo, blocked }: { url: string; contacts: Contact[]; demo: boolean; blocked: string[] }) {
+  const t = useTheme();
+  const c = t.colors;
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [asked, setAsked] = useState<string | null>(null);
+  const [reply, setReply] = useState<AskReply | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const ask = async (question: string) => {
+    const text = question.trim();
+    if (!text || busy) return;
+    setBusy(true);
+    setError(null);
+    setReply(null);
+    setAsked(text);
+    try {
+      setReply(await askBrain(url, text, buildSnapshot(contacts, { demo, blocked })));
+      setQ('');
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View style={styles.gap}>
+      <Text style={[TYPE.headline, { color: c.text }]} accessibilityRole="header">Ask about your data</Text>
+      <View style={styles.buttons}>
+        {ASK_CHIPS.map((chip) => <SmallButton key={chip} label={chip} onPress={() => { setQ(chip); void ask(chip); }} disabled={busy} />)}
+      </View>
+      <View style={styles.row}>
+        <TextInput
+          value={q}
+          onChangeText={setQ}
+          placeholder="Ask about your data"
+          placeholderTextColor={c.faint}
+          maxLength={MAX_QUESTION}
+          returnKeyType="send"
+          onSubmitEditing={() => void ask(q)}
+          editable={!busy}
+          accessibilityLabel="Ask about your data"
+          style={[styles.input, { color: c.text, backgroundColor: c.surface, borderColor: c.separator }]}
+        />
+        <SmallButton label="Ask" active onPress={() => void ask(q)} disabled={busy || !q.trim()} />
+      </View>
+      {busy ? (
+        <View style={styles.row}><ActivityIndicator color={c.muted} /><Text style={[TYPE.body, { color: c.muted }]}>Asking the Jetson…</Text></View>
+      ) : null}
+      {error ? <Text style={[TYPE.footnote, { color: c.danger }]} accessibilityLiveRegion="polite">{error}</Text> : null}
+      {reply && asked ? (
+        <Animated.View entering={fade} style={[styles.bubble, { backgroundColor: c.track }]} accessibilityLiveRegion="polite">
+          <Text style={[TYPE.footnote, { color: c.muted }]}>{asked}</Text>
+          <Text style={[TYPE.body, { color: c.text }]}>{reply.answer}</Text>
+          {demo ? <Text style={[TYPE.footnote, { color: c.demoText }]}>Based on demo data</Text> : null}
+          <Text style={[TYPE.footnote, { color: c.muted }]}>{reply.ai ? BRAIN_LABEL : 'Standard reply (not written by the AI)'}</Text>
+        </Animated.View>
+      ) : null}
+    </View>
   );
 }
 
@@ -159,16 +223,16 @@ function FindingCard({ f, url, canBlock }: { f: BrainFinding; url: string; canBl
   );
 }
 
-function SmallButton({ label, onPress, active, busy, danger }: { label: string; onPress: () => void; active?: boolean; busy?: boolean; danger?: boolean }) {
+function SmallButton({ label, onPress, active, busy, danger, disabled }: { label: string; onPress: () => void; active?: boolean; busy?: boolean; danger?: boolean; disabled?: boolean }) {
   const c = useTheme().colors;
   const fg = danger ? c.danger : active ? c.onAccent : c.text;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ expanded: danger ? undefined : !!active, busy: !!busy }}
+      accessibilityState={{ expanded: danger || disabled !== undefined ? undefined : !!active, busy: !!busy, disabled: !!disabled }}
       onPress={onPress}
-      disabled={busy}
-      style={({ pressed }) => [styles.small, { backgroundColor: active ? c.accent : c.surface, opacity: pressed ? 0.7 : 1 }]}
+      disabled={busy || disabled}
+      style={({ pressed }) => [styles.small, { backgroundColor: active ? c.accent : c.surface, opacity: disabled ? 0.5 : pressed ? 0.7 : 1 }]}
     >
       {busy ? <ActivityIndicator size="small" color={c.muted} /> : <Text style={[styles.smallText, { color: fg }]}>{label}</Text>}
     </Pressable>
@@ -183,4 +247,6 @@ const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.s },
   small: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, justifyContent: 'center', alignItems: 'center' },
   smallText: { fontSize: 15, fontWeight: '600' },
+  input: { flex: 1, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, fontSize: 17 },
+  bubble: { gap: SPACE.s - 2, padding: SPACE.m, borderRadius: 16, borderCurve: 'continuous' },
 });

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { ASK_BUSY, ASK_NOT_IN_DATA, LIMITS_ASK, askFacts, addNotes, checkFix, checkText, checkWhy, clearCache, explain, invents, rawPaths, settingsPaths, summarize, summaryStats, trimWords, warmup, LIMITS, RULES_ONLY, TOP_N } from './llm.mjs';
+import { ASK_BUSY, ASK_NOT_IN_DATA, LIMITS_ASK, askFacts, blockAnswer, checkAnswer, focusFacts, addNotes, checkFix, checkText, checkWhy, clearCache, explain, invents, rawPaths, settingsPaths, summarize, summaryStats, trimWords, warmup, LIMITS, RULES_ONLY, TOP_N } from './llm.mjs';
 import { createServer } from './server.mjs';
 
 const rules = {
@@ -418,19 +418,43 @@ test('why: vague, hedged or evidence-free text -> rule detail', quiet(async () =
 // A1: POST /ask
 const askBody = (question) => ({ question, snapshot: JSON.parse(snap) });
 
-test('askFacts: counts, companies, apps and access come from the snapshot only, no times', () => {
-  const findings = [{ severity: 'medium', title: 'Flashlight used the microphone at 07:30' }, { severity: 'low', title: '3 lookups between 00:00 and 06:00' }];
-  const f = askFacts(JSON.parse(snap), { trackers: { 'appsflyer.com': { company: 'AppsFlyer', category: 'analytics' } }, findings });
+test('askFacts: counts, companies, apps, phone hours and night come from the snapshot only', () => {
+  const findings = [{ severity: 'medium', title: 'Flashlight used the microphone at 07:30' }, { severity: 'low', title: '3 lookups between 00:00 and 06:00' },
+    { severity: 'high', title: 'Bad list', action: { type: 'block', domains: ['a.example', 'b.example', 'c.example', 'd.example'] } }];
+  const s = JSON.parse(snap);
+  s.lookups[0].hour = '02:10';
+  s.access[1].hour = '03:30';
+  const f = askFacts(s, { trackers: { 'appsflyer.com': { company: 'AppsFlyer', category: 'analytics' } }, findings, clockOf: () => '2026-11-29 12:00' });
   assert.equal(f.lookups, 6);
   assert.equal(f.trackerLookups, 4);
   assert.deepEqual(f.companies[0], { company: 'Google', category: 'analytics', lookups: 2 });
-  assert.ok(f.companies.some((c) => c.company === 'AppsFlyer'));
-  assert.ok(f.apps.some((a) => a.app === 'Flashlight' && a.hits === 9));
-  assert.deepEqual(f.access.find((a) => a.permission === 'microphone'), { app: 'Flashlight', permission: 'microphone', times: 1 });
+  assert.equal(f.apps[0].app, 'Flashlight');
+  assert.equal(f.apps[0].trackerCompanies, 3);
+  assert.deepEqual(f.access.find((a) => a.permission === 'microphone'), { app: 'Flashlight', permission: 'microphone', count: 1, times: ['03:30'] });
+  assert.equal(f.domains.find((d) => d.domain === 'app-measurement.com').times[0], '02:10', 'phone hour wins');
+  assert.equal(f.domains.find((d) => d.domain === 'www.apple.com').times[0], '12:00', 'else the Jetson clock');
+  assert.equal(f.night.lookups, 1);
+  assert.deepEqual(f.night.companies, [{ company: 'Google', category: 'analytics', lookups: 1 }]);
+  assert.deepEqual(f.night.access, [{ app: 'Flashlight', permission: 'microphone', time: '03:30' }]);
+  assert.deepEqual(f.night.events, ['02:10 lookup app-measurement.com (Google)', '03:30 Flashlight used microphone']);
+  assert.deepEqual(f.findings.map((x) => x.title), ['Bad list', 'Flashlight used the microphone', '3 lookups at night']);
+  assert.deepEqual(f.findings[0].block, ['a.example', 'b.example', 'c.example']);
   assert.deepEqual(f.blocked, ['doubleclick.net']);
-  assert.equal(f.period, 'in the last 24 hours');
-  assert.deepEqual(f.findings.map((x) => x.title), ['Flashlight used the microphone in the last 24 hours', '3 lookups at night']);
-  assert.doesNotMatch(JSON.stringify(f), /\d{1,2}:\d{2}|2026-/);
+  assert.doesNotMatch(JSON.stringify(f), /07:30|2026-/, 'no Jetson-clock title times, no dates');
+  assert.equal(askFacts({ lookups: [{ domain: 'x.com' }] }).night, null, 'no times -> no night facts');
+});
+
+test('checkAnswer: times only from the facts, no dates, night only with times', () => {
+  const facts = { night: { access: [{ time: '03:30' }] } };
+  assert.equal(checkAnswer('Flashlight used the microphone at 03:30.', facts).text, 'Flashlight used the microphone at 03:30.');
+  assert.match(checkAnswer('It happened at 03:31.', facts).reason, /time not in the facts "03:31"/);
+  assert.match(checkAnswer('On 2026-11-29 it happened.', facts).reason, /date/);
+  assert.match(checkAnswer('Nothing at night.', { night: null }).reason, /night/);
+  const d = { domains: ['upload.spy-upload.invalid'] };
+  assert.equal(checkAnswer('Block upload.spy-upload.invalid first.', d).text, 'Block upload.spy-upload.invalid first.', 'domain in facts is a name');
+  assert.match(checkAnswer('Flashlight is spying.', d).reason, /banned/);
+  assert.match(checkAnswer('TrackerLookups: 3.', { trackerLookups: 3 }).reason, /field name "trackerLookups"/);
+  assert.equal(checkAnswer('AppsFlyer got 3 lookups.', { trackerLookups: 3, c: 'AppsFlyer' }).text, 'AppsFlyer got 3 lookups.');
 });
 
 test('POST /ask: accepted answer, request uses json, num_predict 120, keep_alive 30m', quiet(async () => {
@@ -464,7 +488,7 @@ test('POST /ask: answer cut to 60 words', quiet(async () => {
 
 test('POST /ask: banned, accusing, hedged or invented answers -> "I can\'t see that in your data."', quiet(async () => {
   for (const a of ['Your phone is clean.', 'Flashlight is spying on you.', 'Flashlight may have used the microphone.',
-    'Google got 4000 lookups.', 'Most went to tiktok.com.', '', 'Flashlight used the microphone at 07:30.',
+    'Google got 4000 lookups.', 'Most went to tiktok.com.', '', 'Flashlight used the microphone at 11:11.',
     'Flashlight used the microphone on 2026-11-29.']) {
     reply = chat({ answer: a });
     const { srv, base } = await brain({ url });
@@ -497,9 +521,39 @@ test('POST /ask: slow (> timeout) or down Ollama -> "The Jetson is busy, try aga
 test('POST /ask: bad bodies -> 400', quiet(async () => {
   const { srv, base } = await brain(false);
   for (const b of [{}, { question: '', snapshot: {} }, { question: 'x'.repeat(301), snapshot: { lookups: [] } },
-    { question: 'Who?' }, { question: 'Who?', snapshot: { lookups: 'no' } }]) {
+    { question: 'Who?' }, { question: 'Who?', snapshot: { lookups: 'no' } },
+    { question: 'Who?', snapshot: { lookups: [{ domain: 'a.com', hour: '2am' }] } }]) {
     const r = await post(base, '/ask', b);
     assert.equal(r.status, 400, JSON.stringify(b).slice(0, 60));
   }
   srv.close();
+}));
+
+test('focusFacts: night questions get only night facts, block questions only what to block', () => {
+  const s = JSON.parse(snap);
+  s.access[1].hour = '03:30';
+  const f = askFacts(s, { findings: [{ severity: 'high', title: 'Bad list', action: { type: 'block', domains: ['upload.spy-upload.invalid'] } }], clockOf: () => '2026-11-29 12:00' });
+  const n = focusFacts('What happened last night?', f);
+  assert.deepEqual(Object.keys(n), ['device', 'period', 'night']);
+  assert.equal(n.night.seen, true);
+  assert.equal(focusFacts('night?', { ...f, night: { ...f.night, lookups: 0, access: [] } }).night.seen, false);
+  const b = focusFacts('What should I block first?', f);
+  assert.deepEqual(b.suggestions, ['upload.spy-upload.invalid: Bad list (high)']);
+  assert.ok(b.trackers.length && b.trackers.every((t) => /: \w+, \d+ lookups$/.test(t)));
+  assert.equal(focusFacts('Which app tracks me most?', f), f);
+});
+
+test('block questions: rule answer, most severe first, never an already blocked domain, no LLM call', quiet(async () => {
+  assert.equal(blockAnswer({ suggestions: ['bad.example: On the list (high)', 'a.com: Google got most (medium)'], trackers: [] }),
+    'Block bad.example (On the list) first. Then: a.com (Google got most). Blocking works for every app on This phone.');
+  assert.equal(blockAnswer({ suggestions: [], trackers: ['t.com: Google, 2 lookups'] }), 'Block t.com (Google, 2 lookups) first. Blocking works for every app on This phone.');
+  assert.match(blockAnswer({ suggestions: [], trackers: [] }), /^Nothing to block/);
+  reqs = [];
+  const { srv, base } = await brain({ url });
+  const j = await (await post(base, '/ask', askBody('What should I block first?'))).json();
+  srv.close();
+  assert.equal(reqs.length, 0);
+  assert.equal(j.ai, false);
+  assert.match(j.answer, /^Block upload\.spy-upload\.invalid \(/);
+  assert.doesNotMatch(j.answer, /doubleclick/);
 }));

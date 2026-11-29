@@ -1,7 +1,7 @@
 // Brain LLM step (B3g). /analyze: the local Ollama model writes only the summary (1 sentence). /explain: it
 // writes "why" or "fix" for ONE finding on demand. Findings, evidence and actions always come from the rules.
 // Any failure or > 6 s -> rule text with ai:false; the server log says why and shows the rejected text. Node 20+.
-import { appLabel, matchSuffix, mustKeepOf, norm, rawPaths } from './rules.mjs';
+import { appLabel, localClock, matchSuffix, mustKeepOf, norm, rawPaths, toMs } from './rules.mjs';
 
 export { rawPaths };
 export const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://127.0.0.1:11434';
@@ -21,10 +21,11 @@ export const LIMITS = { summary: 25, why: 40, fixSteps: 3, step: 30 };
 
 const SEV = { high: 0, medium: 1, low: 2 };
 // /ask: answer <= 60 words from the snapshot facts only; 8 s or Ollama down -> ASK_BUSY.
-export const LIMITS_ASK = { words: 60, question: 300, timeoutMs: 8_000, domains: 30, access: 30 };
+export const LIMITS_ASK = { words: 60, question: 300, timeoutMs: 8_000, domains: 30, access: 30, nightEvents: 12 };
 export const ASK_NOT_IN_DATA = "I can't see that in your data.";
 export const ASK_BUSY = 'The Jetson is busy, try again.';
 export const ASK_PERIOD = 'in the last 24 hours';
+export const ASK_NIGHT_NONE = 'Nothing was seen at night (00:00 to 06:00) in the last 24 hours.';
 // Honest wording: never claim clean/safe (there are findings), never accuse.
 const BANNED = /\b(clean|safe|no threats?|nothing (to worry|wrong|found)|no (known )?(signs|issues|problems)|spy(ing|ware)?|steal(s|ing)?|hack(ed|er|ing)?|malware|virus|stalk(s|ing|er)?|unauthori[sz]ed|illegal(ly)?|illicit|malicious|suspicious|without (your |the user'?s? )?(permission|consent|knowledge)|secretly|harmful( content)?|(at|a|any|serious|potential|security|privacy) risks?|dangerous|compromised|misuse[ds]?|threats?|(privacy|security) (concerns?|issues?))\b/i;
 // A seen fact must not be hedged ("may have used").
@@ -61,8 +62,10 @@ const SYSTEM = {
     `Output ONLY JSON {"answer":"<plain words, at most ${LIMITS_ASK.words} words>"}.`,
     'Use ONLY the facts. No general knowledge, no advice that is not in the facts, no guesses about what is not there.',
     `If the facts do not answer the question, answer exactly "${ASK_NOT_IN_DATA}"`,
-    `Give no clock times, dates or times of day; say "${ASK_PERIOD}".`,
-    `Example (other data, do not copy): "Most tracker lookups (12) went to Google; Weather used location ${ASK_PERIOD}."`,
+    'Times are phone local time (HH:MM). Use only times that are in the facts, copied exactly; no dates.',
+    'Night means 00:00 to 06:00. For night questions retell night.events in time order (all permission uses, the most notable lookups) and give the night lookup count.',
+    'For block questions name the first suggestions in order, each with its reason in plain words.',
+    'Write full sentences like a person, never JSON or field names. Call the phone "This phone", never "I".',
     `Never use these words: ${PROMPT_BANNED.join(', ')}. Never say clean, safe or nothing found.`,
     'State what was seen plainly; use may or might only for guesses (for example about what an app needs). Never accuse anyone.',
   ].join(' '),
@@ -288,50 +291,136 @@ const count = (xs, key) => {
   return [...m.values()].sort((a, b) => b.n - a.n);
 };
 
-// Times are left out of /ask: answers say "in the last 24 hours", never a clock time.
+// /ask times: the phone sends each lookup/access "hour" (its local HH:MM); else the Jetson's clock. Finding titles lose
+// their times (Jetson clock) so the only times are the phone's. Answers may use only times that are in the facts.
 const noTimes = (t) => String(t).replace(/\s*between 00:00 and 06:00/g, ' at night')
-  .replace(/\bat \d{1,2}:\d{2}\b/g, ASK_PERIOD).replace(/\d{4}-\d{2}-\d{2}\s*/g, '');
-const CLOCK = /\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b/;
+  .replace(/\s*at \d{1,2}:\d{2}( and \d+ more times?)?/g, '').replace(/\d{4}-\d{2}-\d{2}\s*/g, '');
+const HHMM = /\b\d{1,2}:\d{2}\b/g;
+const DATE = /\b\d{4}-\d{2}-\d{2}\b/;
+const isHour = (h) => typeof h === 'string' && /^\d{2}:\d{2}$/.test(h);
+const hourOf = (x, clockOf) => {
+  if (isHour(x.hour)) return x.hour;
+  const ms = toMs(x.timestamp);
+  return ms === null ? null : clockOf(ms).slice(-5);
+};
+export const atNight = (h) => h !== null && h < '06:00';
+const firstHours = (xs, n = 3) => [...new Set(xs.map((x) => x.hour).filter(Boolean))].sort().slice(0, n);
 
-/** Small facts object from a /analyze snapshot (+ optional rule findings): only what the answer may use, no times. */
-export function askFacts(snap, { trackers = {}, findings = [] } = {}) {
+/** Small facts object from a /ask snapshot (+ optional rule findings): only what the answer may use. */
+export function askFacts(snap, { trackers = {}, findings = [], clockOf = localClock } = {}) {
   const blockedSet = new Set((snap.blocked ?? []).map(norm));
+  const companyOf = new Map();
   const ls = (snap.lookups ?? []).map((l) => {
     const domain = norm(l.domain);
     const hit = l.company ? null : matchSuffix(domain, trackers);
-    return { domain, company: l.company ?? hit?.value.company ?? null, category: l.category ?? hit?.value.category ?? null,
-      blocked: l.status === 'blocked' || blockedSet.has(domain) };
+    const company = l.company ?? hit?.value.company ?? null;
+    if (company) companyOf.set(domain, company);
+    return { domain, company, category: l.category ?? hit?.value.category ?? null,
+      blocked: l.status === 'blocked' || blockedSet.has(domain), hour: hourOf(l, clockOf) };
   });
   const tr = ls.filter((l) => l.company);
+  const acc = (snap.access ?? []).map((a) => ({ app: appLabel(a.app), permission: a.permission, hour: hourOf(a, clockOf) }));
+  const domainsOf = (xs, n) => count(xs, (l) => l.domain).slice(0, n).map(({ n: k, x }) => ({
+    domain: x.domain, company: x.company, lookups: k, blocked: x.blocked, times: firstHours(xs.filter((l) => l.domain === x.domain)) }));
+  const companiesOf = (xs) => count(xs.filter((l) => l.company), (l) => l.company).map(({ n, x }) => ({ company: x.company, category: x.category, lookups: n }));
+  const nightLs = ls.filter((l) => atNight(l.hour));
+  const nightAcc = acc.filter((a) => atNight(a.hour));
+  const hasHours = ls.some((l) => l.hour) || acc.some((a) => a.hour);
   return {
     device: snap.device ?? null,
     period: ASK_PERIOD,
     lookups: ls.length,
     trackerLookups: tr.length,
-    companies: count(tr, (l) => l.company).map(({ n, x }) => ({ company: x.company, category: x.category, lookups: n })),
-    domains: count(ls, (l) => l.domain).slice(0, LIMITS_ASK.domains).map(({ n, x }) => ({
-      domain: x.domain, company: x.company, lookups: n, blocked: x.blocked })),
-    apps: (snap.apps ?? []).map((a) => ({ app: appLabel(a.app), hits: a.hits ?? null, domains: a.domains ?? [] })),
-    access: count((snap.access ?? []).map((a) => ({ app: appLabel(a.app), permission: a.permission })), (a) => `${a.app}|${a.permission}`)
-      .slice(0, LIMITS_ASK.access).map(({ n, x }) => ({ ...x, times: n })),
+    companies: companiesOf(ls),
+    domains: domainsOf(ls, LIMITS_ASK.domains),
+    night: hasHours ? {
+      hours: '00:00 to 06:00', lookups: nightLs.length, trackerLookups: nightLs.filter((l) => l.company).length,
+      companies: companiesOf(nightLs).slice(0, 5),
+      access: nightAcc.slice(0, 10).map(({ app, permission, hour }) => ({ app, permission, time: hour })),
+      // Timeline the small model can read in order: "03:30 Flashlight used the microphone".
+      events: [...nightLs.map((l) => `${l.hour} lookup ${l.domain}${l.company ? ` (${l.company})` : ''}`),
+        ...nightAcc.map((a) => `${a.hour} ${a.app} used ${a.permission}`)].sort().slice(0, LIMITS_ASK.nightEvents),
+    } : null,
+    apps: (snap.apps ?? []).map((a) => {
+      const companies = [...new Set((a.domains ?? []).map((d) => companyOf.get(norm(d)) ?? matchSuffix(d, trackers)?.value.company).filter(Boolean))];
+      return { app: appLabel(a.app), hits: a.hits ?? null, trackerCompanies: companies.length, companies, domains: (a.domains ?? []).slice(0, 10) };
+    }).sort((x, y) => y.trackerCompanies - x.trackerCompanies),
+    access: count(acc, (a) => `${a.app}|${a.permission}`).slice(0, LIMITS_ASK.access).map(({ n, x }) => ({
+      app: x.app, permission: x.permission, count: n, times: firstHours(acc.filter((a) => a.app === x.app && a.permission === x.permission), 5) })),
     blocked: [...blockedSet],
-    findings: bySeverity(findings).slice(0, TOP_N).map(({ severity, title }) => ({ severity, title: noTimes(title) })),
+    findings: bySeverity(findings).slice(0, TOP_N).map(({ severity, title, action }) => ({
+      severity, title: noTimes(title), ...(action?.type === 'block' && action.domains?.length ? { block: action.domains.slice(0, 3) } : {}) })),
   };
+}
+
+/** Only the facts the question is about, so a small model does not mix them up (night / block / everything). */
+export function focusFacts(question, facts) {
+  const q = String(question).toLowerCase();
+  const base = { device: facts.device, period: facts.period };
+  if (/\bnight\b|\bsleep|\bmidnight|\bearly morning|\b0?[0-5]\s?(am|:\d\d)/.test(q)) {
+    const n = facts.night;
+    return { ...base, night: n ? { ...n, seen: n.lookups > 0 || n.access.length > 0 } : null };
+  }
+  if (/\bblock/.test(q)) {
+    const seen = new Set();
+    // Plain lines, most severe first: "upload.x.invalid: 1 domain on the "example" list (high)".
+    const suggestions = facts.findings.filter((f) => f.block).flatMap((f) => f.block.map((domain) => ({ domain, line: `${domain}: ${f.title} (${f.severity})` })))
+      .filter((d) => !seen.has(d.domain) && seen.add(d.domain)).slice(0, 5).map((d) => d.line);
+    const trackers = facts.domains.filter((d) => d.company && !d.blocked).slice(0, 5).map((d) => `${d.domain}: ${d.company}, ${d.lookups} lookups`);
+    return { ...base, suggestions, trackers, blocked: facts.blocked };
+  }
+  return facts;
+}
+
+/** "Block first: a.com (reason). Then: b.com (reason)." from focusFacts block facts; never an already blocked domain. */
+export function blockAnswer({ suggestions, trackers }) {
+  const lines = suggestions.length ? suggestions : trackers;
+  if (!lines.length) return 'Nothing to block in this data: no tracker or listed domain that is not blocked yet.';
+  const item = (l) => l.replace(/^([^:]+): (.*?)(?: \((high|medium|low)\))?$/, '$1 ($2)');
+  const [first, ...rest] = lines.slice(0, 3).map(item);
+  return `Block ${first} first.` + (rest.length ? ` Then: ${rest.join('; ')}.` : '') + ' Blocking works for every app on This phone.';
+}
+
+/** camelCase keys of the facts ("trackerLookups"): an answer that names one is echoing JSON. */
+const factKeys = (o, out = new Set()) => {
+  if (Array.isArray(o)) o.forEach((x) => factKeys(x, out));
+  else if (o && typeof o === 'object') for (const [k, x] of Object.entries(o)) { if (/[a-z][A-Z]/.test(k)) out.add(k); factKeys(x, out); }
+  return [...out];
+};
+
+/** Every HH:MM in the answer must be a time in the facts; no dates; "night" only when the facts have hours. */
+export function checkAnswer(v, facts) {
+  const src = JSON.stringify(facts);
+  if (typeof v !== 'string') return checkText(v, LIMITS_ASK.words, src);
+  if (DATE.test(v)) return { reason: 'date' };
+  const known = new Set(src.match(HHMM) ?? []);
+  const bad = (v.match(HHMM) ?? []).find((t) => !known.has(t));
+  if (bad) return { reason: `time not in the facts "${bad}"` };
+  if (/\bnight\b/i.test(v) && !facts.night) return { reason: 'says night, facts have no times' };
+  const field = factKeys(facts).find((k) => new RegExp(`\\b${k}\\b`, 'i').test(v));
+  if (field) return { reason: `field name "${field}"` };
+  // Domains that are in the facts are not checked for banned words ("upload.spy-upload.invalid" is a name, not a claim).
+  const masked = v.replace(/\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\b/gi, (d) => (src.toLowerCase().includes(d.toLowerCase()) ? 'site' : d));
+  const c = checkText(masked, LIMITS_ASK.words, src);
+  return c.text ? { text: trimWords(v, LIMITS_ASK.words) } : c;
 }
 
 /** {question, facts} -> {answer, ai, model, llm:{ms,status}}. Rejected text -> ASK_NOT_IN_DATA; failure -> ASK_BUSY. */
 export async function answer(question, facts, opts = {}) {
   const model = opts.model ?? MODEL;
+  facts = focusFacts(question, facts);
+  const rule = (text, status) => ({ answer: text, ai: false, model: RULES_ONLY, llm: { ms: 0, status } });
+  // Night question with nothing at night: a fixed, true answer (the small model often returns nothing here).
+  if (facts.night && facts.night.seen === false) return rule(ASK_NIGHT_NONE, 'nothing at night');
+  // Block advice must be exact (the small model skipped the top one and suggested unblocking): rules answer it.
+  if (facts.suggestions) return rule(blockAnswer(facts), 'block answer from rules');
   const r = await ask('answer', { question, facts }, { timeoutMs: LIMITS_ASK.timeoutMs, ...opts });
   if (!r.json) {
     console.error(`LLM answer ${r.why} in ${r.ms} ms (${model})`);
     return { answer: ASK_BUSY, ai: false, model: RULES_ONLY, llm: { ms: r.ms, status: r.why } };
   }
   const v = r.json.answer;
-  const src = JSON.stringify(facts);
-  const c = typeof v === 'string' && CLOCK.test(v) ? { reason: 'clock time or date' }
-    : typeof v === 'string' && /\bnight\b/i.test(v) && !/\bnight\b/i.test(src) ? { reason: 'says night, facts do not' }
-      : checkText(v, LIMITS_ASK.words, src);
+  const c = checkAnswer(v, facts);
   const status = c.text ? 'ok' : `rejected: ${c.reason}`;
   console[c.text ? 'log' : 'error'](`LLM answer ${status} in ${r.ms} ms (${model})${c.text ? '' : ` text ${shown(v)}`}`);
   return { answer: c.text ?? ASK_NOT_IN_DATA, ai: Boolean(c.text), model: c.text ? model : RULES_ONLY, llm: { ms: r.ms, status } };

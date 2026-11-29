@@ -65,7 +65,10 @@ export function validateAsk(b) {
   if (!isStr(b.question) || !b.question.trim()) return 'question must be a string';
   if (b.question.length > LIMITS_ASK.question) return `question over ${LIMITS_ASK.question} characters`;
   const err = validate(b.snapshot);
-  return err ? `snapshot: ${err}` : null;
+  if (err) return `snapshot: ${err}`;
+  const hhmm = (x) => x.hour === undefined || (isStr(x.hour) && /^\d{2}:\d{2}$/.test(x.hour));
+  if (!b.snapshot.lookups.every(hhmm) || !(b.snapshot.access ?? []).every(hhmm)) return 'hour must be "HH:MM"';
+  return null;
 }
 
 /** Rule findings (no LLM). Stores only the last snapshot's domains. */

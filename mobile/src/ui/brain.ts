@@ -1,4 +1,4 @@
-// Jetson brain client (tools/brain): build the snapshot, call /analyze and /explain, keep the address.
+// Jetson brain client (tools/brain): build the snapshot, call /analyze, /explain and /ask, keep the address.
 // No React here (tested with node --test). Web test mode stores the address in localStorage (secureStore.web.ts).
 import * as SecureStore from '../secureStore';
 import type { Contact } from '../types';
@@ -17,13 +17,16 @@ export interface BrainFinding {
 export interface BrainReply { summary: string; findings: BrainFinding[]; ai: boolean; model: string; generatedAt: string }
 export type ExplainKind = 'why' | 'fix';
 export interface ExplainReply { kind: ExplainKind; text: string[]; ai: boolean }
+export interface AskReply { answer: string; ai: boolean }
+export const ASK_CHIPS = ['What happened last night?', 'Which app tracks me most?', 'What should I block first?'] as const;
+export const MAX_QUESTION = 300;
 
 export interface Snapshot {
   device: string;
   window: string;
-  lookups: { domain: string; company: string | null; category: string | null; timestamp: string; status: string }[];
+  lookups: { domain: string; company: string | null; category: string | null; timestamp: string; status: string; hour?: string }[];
   apps: { app: string; domains: string[]; hits: number }[];
-  access: { app: string; permission: string; timestamp: string }[];
+  access: { app: string; permission: string; timestamp: string; hour?: string }[];
   blocked: string[];
 }
 
@@ -118,6 +121,28 @@ export async function explainFinding(base: string, finding: BrainFinding, kind: 
   const text = typeof v === 'string' ? [v] : Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
   if (!text.length) throw new Error('The Jetson brain sent an empty answer.');
   return { kind, text, ai: j.ai === true };
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** Phone local "HH:MM" of an ISO timestamp, or undefined. */
+export function localHour(ts: string): string | undefined {
+  const d = new Date(ts);
+  return Number.isNaN(d.getTime()) ? undefined : `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Snapshot + each lookup/access hour in phone local time, so the brain can answer night and time questions. */
+export const withHours = (snap: Snapshot): Snapshot => ({
+  ...snap,
+  lookups: snap.lookups.map((l) => ({ ...l, hour: localHour(l.timestamp) })),
+  access: snap.access.map((a) => ({ ...a, hour: localHour(a.timestamp) })),
+});
+
+export async function askBrain(base: string, question: string, snap: Snapshot, f: Fetch = fetch): Promise<AskReply> {
+  const q = question.trim().slice(0, MAX_QUESTION);
+  if (!q) throw new Error('Type a question first.');
+  const j = await post(base, '/ask', { question: q, snapshot: withHours(snap) }, f);
+  if (typeof j.answer !== 'string' || !j.answer.trim()) throw new Error('The Jetson brain sent an empty answer.');
+  return { answer: j.answer, ai: j.ai === true };
 }
 
 // Saved address, shared by Settings and Home.

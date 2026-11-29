@@ -6,7 +6,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { analyzeSnapshot, blockDomainsOf, buildSnapshot, explainFinding, loadBrainUrl, MAX_LOOKUPS, normalizeUrl, onBrainUrl, saveBrainUrl } from '../brain.ts';
+import { analyzeSnapshot, ASK_CHIPS, askBrain, blockDomainsOf, buildSnapshot, explainFinding, localHour, withHours, loadBrainUrl, MAX_LOOKUPS, normalizeUrl, onBrainUrl, saveBrainUrl } from '../brain.ts';
 import { mockContacts, mockReportContacts } from '../../mocks.ts';
 
 const { createServer } = await import('../../../../tools/brain/server.mjs');
@@ -84,4 +84,37 @@ test('clear errors: unreachable, bad request, not JSON', async () => {
   }
   const html = async () => new Response('<html>', { status: 502 });
   await assert.rejects(analyzeSnapshot('http://h', buildSnapshot([], { demo: true }), html), /not JSON \(HTTP 502\)/);
+});
+
+test('/ask snapshot adds each lookup hour in phone local time', () => {
+  const ts = '2026-11-29T02:40:00';
+  const d = new Date(ts);
+  const want = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  assert.equal(localHour(ts), want);
+  assert.equal(localHour('nope'), undefined);
+  const s = withHours({ ...buildSnapshot([], { demo: true }), lookups: [{ domain: 'a.com', company: null, category: null, timestamp: ts, status: 'allowed' }] });
+  assert.equal(s.lookups[0].hour, want);
+  assert.equal(ASK_CHIPS.length, 3);
+});
+
+test('askBrain: sends question + snapshot with hours; LLM off -> busy text; clear errors', async () => {
+  const b = await brain();
+  try {
+    const r = await askBrain(b.url, '  What happened last night?  ', buildSnapshot(mockContacts, { demo: true }));
+    assert.equal(r.answer, 'The Jetson is busy, try again.');
+    assert.equal(r.ai, false);
+    await assert.rejects(askBrain(b.url, '   ', buildSnapshot([], { demo: true })), /Type a question first/);
+  } finally {
+    await b.close();
+  }
+  let sent;
+  const fake = async (_u, init) => {
+    sent = JSON.parse(init.body);
+    return new Response(JSON.stringify({ answer: 'Google got most lookups.', ai: true }), { status: 200 });
+  };
+  const r = await askBrain('http://h', 'Who?', buildSnapshot(mockContacts, { demo: true }), fake);
+  assert.deepEqual(r, { answer: 'Google got most lookups.', ai: true });
+  assert.equal(sent.question, 'Who?');
+  assert.match(sent.snapshot.lookups[0].hour, /^\d{2}:\d{2}$/);
+  await assert.rejects(askBrain('http://127.0.0.1:1', 'Who?', buildSnapshot([], { demo: true })), /Could not reach the Jetson at http:\/\/127\.0\.0\.1:1/);
 });
