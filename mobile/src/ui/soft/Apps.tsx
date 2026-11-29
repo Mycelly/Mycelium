@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
@@ -42,6 +43,7 @@ export function SoftApps() {
   return (
     <SoftScreen title="Apps" subtitle={sub}>
       <SoftButton label="Choose report file" icon="doc.badge.plus" primary onPress={() => void pick()} />
+      <SoftButton label="Check one app now" icon="stopwatch" onPress={() => router.push('/app-check')} />
       {demo ? <SoftButton label="Try sample report" icon="doc.text" onPress={loadSample} /> : null}
       {state.kind === 'reading' ? (
         <Card style={styles.center}>

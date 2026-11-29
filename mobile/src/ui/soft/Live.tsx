@@ -86,6 +86,7 @@ export function SoftLive() {
       {feed.rows.length > SHOWN ? <Text style={[styles.metaText, { color: t.colors.muted }]}>{`Showing the newest ${SHOWN}.`}</Text> : null}
 
       <SoftButton label={feed.running ? 'Pause' : 'Resume'} icon={feed.running ? 'pause.fill' : 'play.fill'} onPress={feed.running ? stop : resume} />
+      <SoftButton label="Check one app" icon="stopwatch" onPress={() => router.push('/app-check')} />
       <Text style={[styles.notice, { color: t.colors.muted }]}>{noticeFor(src)}</Text>
     </SoftScreen>
   );

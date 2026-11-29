@@ -43,6 +43,7 @@ function ThemedStack() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
         <Stack.Screen name="company/[name]" options={{ headerBackTitle: 'Home' }} />
         <Stack.Screen name="setup" options={{ title: 'Start monitoring' }} />
+        <Stack.Screen name="app-check" options={{ title: 'App check' }} />
       </Stack>
       </ReportProvider>
       </BlockingProvider>
