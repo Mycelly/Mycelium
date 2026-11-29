@@ -1,6 +1,7 @@
 // Tools tab (Detailed and Pro): Block known trackers, App check, App Privacy Report, block list, export, monitoring.
 import { router } from 'expo-router';
-import { ActionSheetIOS, Alert, Platform, Share, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActionSheetIOS, Alert, Platform, Share, StyleSheet, View } from 'react-native';
+import { Text } from '../theme/Text';
 
 import { useTheme } from '../theme';
 import { SPACE, TYPE } from '../theme/soft';
@@ -10,7 +11,7 @@ import { domainTable, toCsv, toText } from './model';
 import { usePrefs } from './prefs';
 import { Card } from './soft/Card';
 import { DeviceLine, plural, useHomeStatus } from './soft/Home';
-import { ListCard, ListRow, Pill } from './soft/parts';
+import { ListCard, ListRow, Pill, SoftSwitch } from './soft/parts';
 import { SoftScreen } from './soft/Screen';
 
 export function ToolsScreen() {
@@ -29,7 +30,7 @@ export function ToolsScreen() {
         <View style={styles.head}>
           <Text style={[TYPE.headline, { color: c.text, flex: 1 }]}>Block known trackers</Text>
           {b.shield ? (
-            <Switch value={b.shield.on} disabled={b.shieldBusy} onValueChange={(on) => void b.setShield(on)} trackColor={{ true: c.accent }} accessibilityLabel="Block known trackers" />
+            <SoftSwitch value={b.shield.on} disabled={b.shieldBusy} onValueChange={(on) => void b.setShield(on)} label="Block known trackers" />
           ) : (
             <Pill label={src === 'demo' ? 'Demo' : 'Not available'} tone="neutral" dot={false} />
           )}

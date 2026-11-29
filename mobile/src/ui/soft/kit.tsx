@@ -3,7 +3,8 @@ import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, type TextStyle, View } from 'react-native';
+import { ActionSheetIOS, Alert, Platform, Pressable, StyleSheet, type TextStyle, View } from 'react-native';
+import { Text, TextInput } from '../../theme/Text';
 import Animated, { useAnimatedStyle, useReducedMotion } from 'react-native-reanimated';
 
 import { useTheme } from '../../theme';
@@ -44,12 +45,13 @@ export function CountUp({ value, style, suffix = '', maxScale = 1.3 }: { value: 
   );
 }
 
-/** Row of filter chips (one selected). Scrolls sideways when the labels don't fit. */
-export function Segmented<T extends string>({ value, options, onChange, dense }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void; dense?: boolean }) {
+/** iOS-style segmented control: equal segments that always fit, optional count under each label. */
+export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { id: T; label: string; count?: number }[]; onChange: (v: T) => void; dense?: boolean }) {
   const t = useTheme();
-  const k = softTokens(t.dark);
+  const k = softTokens(t);
+  const r = k.radius.control;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.segScroll} contentContainerStyle={styles.segRow} accessibilityRole="tablist">
+    <View style={[styles.seg, { backgroundColor: t.colors.track, borderRadius: r }]} accessibilityRole="tablist">
       {options.map((o) => {
         const on = o.id === value;
         return (
@@ -57,19 +59,44 @@ export function Segmented<T extends string>({ value, options, onChange, dense }:
             key={o.id}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
+            accessibilityLabel={o.count === undefined ? o.label : `${o.label}, ${o.count}`}
             onPress={() => onChange(o.id)}
             style={({ pressed }) => [
-              styles.seg,
-              dense && styles.segDense,
-              { backgroundColor: on ? t.colors.text : t.colors.surface, opacity: pressed ? 0.7 : 1 },
-              !on && k.border ? { borderWidth: StyleSheet.hairlineWidth, borderColor: k.border } : null,
+              styles.segItem,
+              { borderRadius: Math.max(2, r - 2), opacity: pressed ? 0.7 : 1 },
+              on && [{ backgroundColor: t.colors.surface }, k.shadow, k.border ? { borderWidth: StyleSheet.hairlineWidth, borderColor: k.border } : null],
             ]}
           >
-            <Text style={[dense ? styles.segTextDense : styles.segText, { color: on ? t.colors.bg : t.colors.text }]} numberOfLines={1}>{o.label}</Text>
+            <Text style={[styles.segText, { color: t.colors.text, fontWeight: on ? '600' : '500' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{o.label}</Text>
+            {o.count !== undefined ? <Text style={[styles.segCount, { color: on ? t.colors.text : t.colors.muted }]} numberOfLines={1}>{o.count.toLocaleString('en-US')}</Text> : null}
           </Pressable>
         );
       })}
-    </ScrollView>
+    </View>
+  );
+}
+
+/** "Sort: Lookups" button that opens an action sheet (iOS) or a simple dialog (Android). */
+export function SortMenu<T extends string>({ value, options, onChange }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) {
+  const t = useTheme();
+  const k = softTokens(t);
+  const current = options.find((o) => o.id === value)?.label ?? '';
+  const open = () => {
+    const labels = options.map((o) => o.label);
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions({ title: 'Sort by', options: [...labels, 'Cancel'], cancelButtonIndex: labels.length }, (i) => {
+        if (i < labels.length) onChange(options[i].id);
+      });
+    } else {
+      Alert.alert('Sort by', undefined, [...options.map((o) => ({ text: o.label, onPress: () => onChange(o.id) })), { text: 'Cancel', style: 'cancel' as const }]);
+    }
+  };
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Sort by ${current}`} accessibilityHint="Opens sort options" onPress={open} hitSlop={6}
+      style={({ pressed }) => [styles.sort, { borderRadius: k.radius.control, backgroundColor: t.colors.track, opacity: pressed ? 0.6 : 1 }]}>
+      <SymbolView name="arrow.up.arrow.down" size={13} tintColor={t.colors.accent} fallback={<Text style={{ color: t.colors.accent }}>⇅</Text>} />
+      <Text style={[styles.sortText, { color: t.colors.text }]} numberOfLines={1}>{current}</Text>
+    </Pressable>
   );
 }
 
@@ -77,7 +104,7 @@ export function SearchField({ value, onChange, placeholder }: { value: string; o
   const t = useTheme();
   const c = t.colors;
   return (
-    <View style={[styles.search, { backgroundColor: c.track }]}>
+    <View style={[styles.search, { backgroundColor: c.track, borderRadius: softTokens(t).radius.control }]}>
       <SymbolView name="magnifyingglass" size={15} tintColor={c.muted} fallback={<Text style={{ color: c.muted }}>⌕</Text>} />
       <TextInput
         value={value}
@@ -88,7 +115,7 @@ export function SearchField({ value, onChange, placeholder }: { value: string; o
         autoCorrect={false}
         clearButtonMode="while-editing"
         returnKeyType="search"
-        style={[styles.searchInput, { color: c.text, fontFamily: t.fonts.mono }]}
+        style={[styles.searchInput, { color: c.text }]}
         accessibilityLabel={placeholder}
       />
     </View>
@@ -111,9 +138,9 @@ export function StackedHours({ hours, height = 96 }: { hours: { other: number; b
     <Animated.View style={[styles.stack, { height, transformOrigin: 'bottom' }, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {hours.map((h, i) => (
         <View key={i} style={styles.stackCol}>
-          {h.other > 0 ? <View style={{ height: (h.other / max) * height, backgroundColor: otherColor(t.dark), borderRadius: 1 }} /> : null}
+          {h.other > 0 ? <View style={{ height: (h.other / max) * height, backgroundColor: otherColor(t), borderRadius: 1 }} /> : null}
           {Object.entries(h.byCategory).map(([cat, n]) => (
-            <View key={cat} style={{ height: Math.max(2, (n / max) * height), backgroundColor: categoryColor(cat, t.dark), borderRadius: 1 }} />
+            <View key={cat} style={{ height: Math.max(2, (n / max) * height), backgroundColor: categoryColor(cat, t), borderRadius: 1 }} />
           ))}
         </View>
       ))}
@@ -163,13 +190,13 @@ export function useToast(): [string | null, (s: string) => void] {
 }
 
 const styles = StyleSheet.create({
-  segScroll: { flexGrow: 0, flexShrink: 1 },
-  segRow: { gap: SPACE.s, paddingVertical: 2 },
-  seg: { borderRadius: 999, borderCurve: 'continuous', paddingHorizontal: 14, minHeight: 36, justifyContent: 'center' },
-  segDense: { paddingHorizontal: 10, minHeight: 30 },
-  segText: { fontSize: 15, fontWeight: '600' },
-  segTextDense: { fontSize: 13, fontWeight: '600' },
-  search: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s, borderRadius: 10, borderCurve: 'continuous', paddingHorizontal: 10, minHeight: 40 },
+  seg: { flexDirection: 'row', padding: 2, gap: 2 },
+  segItem: { flex: 1, minHeight: 34, paddingHorizontal: 4, paddingVertical: 4, alignItems: 'center', justifyContent: 'center' },
+  segText: { fontSize: 13, lineHeight: 17 },
+  segCount: { fontSize: 11, lineHeight: 13, fontVariant: ['tabular-nums'] },
+  sort: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 36, alignSelf: 'flex-start' },
+  sortText: { fontSize: 13, fontWeight: '600' },
+  search: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s, borderCurve: 'continuous', paddingHorizontal: 10, minHeight: 40 },
   searchInput: { flex: 1, fontSize: 15, paddingVertical: 8 },
   stack: { flexDirection: 'row', alignItems: 'flex-end', gap: 3 },
   stackCol: { flex: 1, justifyContent: 'flex-end', gap: 1 },

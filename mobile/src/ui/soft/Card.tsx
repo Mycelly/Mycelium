@@ -21,10 +21,10 @@ interface Props {
 /** Large rounded card with a very soft shadow (light) or hairline border (dark). */
 export function Card({ children, index, onPress, accessibilityLabel, padded = true, hero, style }: Props) {
   const t = useTheme();
-  const k = softTokens(t.dark);
+  const k = softTokens(t);
   const press = usePressScale();
   const look: StyleProp<ViewStyle> = [
-    { backgroundColor: hero ? k.heroCard.bg : t.colors.surface, borderRadius: k.radius.card, borderCurve: 'continuous', padding: padded ? 16 : 0 },
+    { backgroundColor: hero ? k.heroCard.bg : t.colors.surface, borderRadius: k.radius.card, borderCurve: 'continuous', padding: padded ? k.pad : 0 },
     k.shadow,
     k.border && !hero ? { borderWidth: StyleSheet.hairlineWidth, borderColor: k.border } : null,
     style,

@@ -1,6 +1,7 @@
 // Lookups per clock hour, last 24 hours: 24 equal slots on a baseline, stacked by tracker category with
 // "Other" on top, whole-pixel segments (no gaps, no slivers), time labels, tap a bar for that hour.
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../theme/Text';
 
 import { useTheme } from '../theme';
 import { categoryColor, otherColor } from '../theme/soft';
@@ -30,7 +31,7 @@ export function HourChart({ slots, selected, onSelect, marked = [], height = 112
           const px = s.total > 0 ? Math.max(2, Math.round((s.total / max) * height)) : 0;
           const values = [...STACK.map((k) => s.byCategory[k] ?? 0), s.other];
           const parts = stackPx(values, px);
-          const colors = [...STACK.map((k) => categoryColor(k, t.dark)), otherColor(t.dark)];
+          const colors = [...STACK.map((k) => categoryColor(k, t)), otherColor(t)];
           const dim = selected !== null && selected !== i;
           return (
             <Pressable
@@ -60,7 +61,7 @@ export function HourChart({ slots, selected, onSelect, marked = [], height = 112
         {slots.map((s, i) => (
           <View key={s.start} style={styles.slot}>
             {s.hour % 6 === 0 ? (
-              <Text style={[styles.label, i > 20 && styles.labelEnd, { color: c.muted, fontFamily: t.fonts.mono }]} numberOfLines={1}>{hourLabel(s.hour)}</Text>
+              <Text style={[styles.label, i > 20 && styles.labelEnd, { color: c.muted, fontVariant: ['tabular-nums'] }]} numberOfLines={1}>{hourLabel(s.hour)}</Text>
             ) : null}
           </View>
         ))}
@@ -75,8 +76,8 @@ export function HourLegend({ slots }: { slots: HourSlot[] }) {
   const c = t.colors;
   const sum = (f: (s: HourSlot) => number) => slots.reduce((a, s) => a + f(s), 0);
   const items = [
-    ...STACK.map((k) => ({ key: k, label: categoryLabel(k), n: sum((s) => s.byCategory[k] ?? 0), color: categoryColor(k, t.dark) })),
-    { key: 'other', label: 'Other', n: sum((s) => s.other), color: otherColor(t.dark) },
+    ...STACK.map((k) => ({ key: k, label: categoryLabel(k), n: sum((s) => s.byCategory[k] ?? 0), color: categoryColor(k, t) })),
+    { key: 'other', label: 'Other', n: sum((s) => s.other), color: otherColor(t) },
   ].filter((x) => x.n > 0 || x.key === 'other');
   return (
     <View style={styles.legend}>
@@ -84,7 +85,7 @@ export function HourLegend({ slots }: { slots: HourSlot[] }) {
         <View key={x.key} style={styles.legendItem} accessible accessibilityLabel={`${x.label}: ${num(x.n)}`}>
           <View style={[styles.swatch, { backgroundColor: x.color }]} />
           <Text style={[styles.legendText, { color: c.muted }]}>{x.label}</Text>
-          <Text style={[styles.legendText, { color: c.text, fontFamily: t.fonts.mono }]}>{num(x.n)}</Text>
+          <Text style={[styles.legendText, { color: c.text, fontVariant: ['tabular-nums'] }]}>{num(x.n)}</Text>
         </View>
       ))}
     </View>

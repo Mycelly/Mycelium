@@ -1,5 +1,6 @@
 // Shown while saved settings load: the chosen design (Soft or Pixel) in light or dark, instead of a white screen.
-import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
+import { Text } from '../theme/Text';
 
 import type { Theme } from '../theme';
 import { Sprite } from './pixel/Sprite';

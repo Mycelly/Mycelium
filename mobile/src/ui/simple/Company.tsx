@@ -1,7 +1,8 @@
 // Simple company page: what this company does, how often, its status in plain words. Domains and per-domain
 // Block / Allow / Undo sit behind "Show details".
 import { useMemo, useState } from 'react';
-import { Alert, Linking, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, StyleSheet, View } from 'react-native';
+import { Text } from '../../theme/Text';
 
 import { actionsFor } from '../../capture/companyActions';
 import { DEMO_LABEL } from '../../mocks';

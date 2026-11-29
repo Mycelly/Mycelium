@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../theme/Text';
 
 import { sourceName } from '../capture';
 import { useTheme } from '../theme';

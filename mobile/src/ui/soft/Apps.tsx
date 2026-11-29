@@ -1,6 +1,7 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Text } from '../../theme/Text';
 
 import { DEMO_LABEL } from '../../mocks';
 import { useTheme } from '../../theme';

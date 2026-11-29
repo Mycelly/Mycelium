@@ -1,7 +1,8 @@
 // Block list (Tools > Block list): your own entries with Undo, add a domain by hand, and Allow exceptions.
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../../theme/Text';
 
 import { useTheme } from '../../theme';
 import { SPACE, TYPE } from '../../theme/soft';

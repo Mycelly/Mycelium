@@ -1,15 +1,17 @@
 // Simple Activity: what This phone looks up right now, in plain words. Domains only behind "Show details".
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../../theme/Text';
 import Animated from 'react-native-reanimated';
 
-import { HOTSPOT_NOTICE } from '../../capture';
 import { DEMO_LABEL } from '../../mocks';
 import { useTheme } from '../../theme';
 import { SPACE, TYPE } from '../../theme/soft';
 import type { Contact } from '../../types';
-import { noticeFor, timeAgo } from '../data';
+import { timeAgo } from '../data';
+import { InfoNote } from '../soft/InfoNote';
+import { clock, feedLine, rowKey, useNewRows } from '../soft/Live';
 import { useSource } from '../live';
 import { useLiveFeed } from '../liveFeed';
 import { Card } from '../soft/Card';
@@ -27,6 +29,7 @@ export function SimpleActivity() {
   const src = useSource();
   const { feed, stop, resume, canRun } = useLiveFeed();
   const [details, setDetails] = useState(false);
+  const isNew = useNewRows(feed.rows);
 
   useFocusEffect(
     useCallback(() => {
@@ -48,7 +51,7 @@ export function SimpleActivity() {
       <SoftScreen title="Activity" subtitle={<DeviceLine status="Not set up" tone="neutral" />}>
         <Card index={0} style={styles.card}>
           <Text style={[TYPE.headline, { color: c.text }]}>See lookups as they happen</Text>
-          <Text style={[TYPE.body, { color: c.muted }]}>Start monitoring once. Then this page shows the tracking companies This phone contacts, a few seconds after it happens.</Text>
+          <Text style={[TYPE.body, { color: c.muted }]}>Start monitoring once. Then this page shows the tracking companies This phone contacts.</Text>
           <SoftButton label="Start monitoring" icon="play.fill" primary onPress={() => router.push('/setup')} />
         </Card>
         {tools}
@@ -63,24 +66,24 @@ export function SimpleActivity() {
   return (
     <SoftScreen title="Activity" subtitle={<DeviceLine status={status[0]} tone={status[1]} />}>
       {feed.demo ? <Text style={[TYPE.footnote, { color: c.demoText }]}>{DEMO_LABEL}</Text> : null}
-      {feed.error ? <Text style={[TYPE.footnote, { color: c.danger }]}>{feed.running ? `${feed.error} Trying again in ${feed.retryInSec} s.` : feed.error}</Text> : null}
+      {feed.error ? <Text style={[TYPE.footnote, { color: c.danger }]}>{feedLine(feed)}</Text> : null}
 
       <Card index={0} hero style={styles.card}>
-        <Text style={[TYPE.callout, { color: c.muted }]}>Tracker lookups since you opened this page</Text>
+        <Text style={[TYPE.callout, { color: c.muted }]}>{feed.startedAt ? `Tracker lookups since ${clock(feed.startedAt).slice(0, 5)}` : 'Tracker lookups'}</Text>
         <CountUp value={feed.trackers} style={[TYPE.display, { color: c.text }]} />
-        <Text style={[TYPE.body, { color: c.muted }]}>{`of ${plural(feed.total, 'lookup', 'lookups')}. Checks every 5 seconds while this page is open.`}</Text>
+        <Text style={[TYPE.body, { color: c.muted }]}>{`of ${plural(feed.total, 'lookup', 'lookups')}. New ones appear at the top.`}</Text>
       </Card>
 
       {rows.length === 0 ? (
         <Card index={1}>
           <Text style={[TYPE.body, { color: c.muted }]}>
-            {details || feed.total === 0 ? 'Nothing new yet. Use another app for a moment, then come back.' : 'No tracking companies since you opened this page.'}
+            {!feed.checkedAt ? 'Loading…' : details || feed.total === 0 ? 'Nothing yet. Use another app for a moment, then come back.' : 'No tracking companies in this time.'}
           </Text>
         </Card>
       ) : (
         <Card index={1} padded={false}>
           {rows.map((r, i) => (
-            <Animated.View key={`${r.timestamp}|${r.domain}|${r.status}`} entering={i === 0 ? enter(0) : undefined} layout={listLayout}>
+            <Animated.View key={rowKey(r)} entering={isNew(r) ? enter(0) : undefined} layout={listLayout}>
               {i > 0 ? <View style={[styles.sep, { backgroundColor: c.separator }]} /> : null}
               <Row c={r} details={details} />
             </Animated.View>
@@ -88,11 +91,9 @@ export function SimpleActivity() {
         </Card>
       )}
       <SoftButton label={details ? 'Hide details' : 'Show details'} icon={details ? 'eye.slash' : 'eye'} onPress={() => setDetails((v) => !v)} />
-      {details ? <Text style={[TYPE.footnote, { color: c.muted }]}>Details show every domain, also the ones that are not trackers.</Text> : null}
 
       {tools}
-      {src === 'mycelium' && !feed.demo ? <Text style={[TYPE.footnote, { color: c.muted }]}>{HOTSPOT_NOTICE}</Text> : null}
-      <Text style={[TYPE.footnote, { color: c.muted }]}>{noticeFor(src)}</Text>
+      <InfoNote src={src} />
     </SoftScreen>
   );
 }
@@ -104,12 +105,12 @@ function Row({ c, details }: { c: Contact; details: boolean }) {
   const what = tracker ? c.company! : 'Not a tracker';
   return (
     <View style={styles.row} accessible accessibilityLabel={`${what}${details ? `, ${c.domain}` : ''}${blocked ? ', refused' : ''}, ${timeAgo(c.timestamp)}`}>
-      <View style={[styles.dot, { backgroundColor: blocked ? t.colors.good : tracker ? t.colors.danger : t.colors.faint }]} />
+      <View style={[styles.dot, { backgroundColor: tracker && !blocked ? t.colors.danger : t.colors.faint }]} />
       <View style={styles.rowText}>
-        <Text style={[TYPE.headline, { color: tracker ? t.colors.text : t.colors.muted }]} numberOfLines={1}>{what}</Text>
+        <Text style={[TYPE.headline, { color: t.colors.text }]} numberOfLines={1}>{what}</Text>
         {details ? <Text style={[TYPE.mono, { color: t.colors.muted, fontFamily: t.fonts.mono }]} numberOfLines={1}>{c.domain}</Text> : null}
       </View>
-      <Text style={[TYPE.footnote, { color: blocked ? t.colors.good : t.colors.muted }]}>{blocked ? 'Refused' : timeAgo(c.timestamp)}</Text>
+      <Text style={[TYPE.footnote, { color: t.colors.muted }]}>{blocked ? 'Refused' : timeAgo(c.timestamp)}</Text>
     </View>
   );
 }

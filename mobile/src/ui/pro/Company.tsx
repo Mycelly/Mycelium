@@ -1,6 +1,7 @@
 // Pro company page: counts, first and last seen, every domain with its status and control, actions.
 import { useMemo } from 'react';
-import { Alert, Linking, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, StyleSheet, View } from 'react-native';
+import { Text } from '../../theme/Text';
 
 import { actionsFor } from '../../capture/companyActions';
 import { DEMO_LABEL } from '../../mocks';
@@ -34,7 +35,7 @@ export function ProCompany({ company, contacts, demo }: Props) {
     <View style={{ flex: 1 }}>
       <SoftPushedScreen>
         {demo ? <Text style={[TYPE.footnote, { color: c.demoText }]}>{DEMO_LABEL}</Text> : null}
-        <Text style={[TYPE.footnote, { color: c.muted, fontFamily: t.fonts.mono }]}>{`${categoryLabel(company.category).toLowerCase()} · ${categoryBlurb(company.category)}`}</Text>
+        <Text style={[TYPE.footnote, { color: c.muted, fontVariant: ['tabular-nums'] }]}>{`${categoryLabel(company.category).toLowerCase()} · ${categoryBlurb(company.category)}`}</Text>
         <StatGrid
           items={[
             { label: 'lookups', value: company.hits },

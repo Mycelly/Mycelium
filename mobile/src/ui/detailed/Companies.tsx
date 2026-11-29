@@ -1,7 +1,8 @@
 // Detailed Companies: every tracker company with search, category filter and sort.
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../../theme/Text';
 
 import { DEMO_LABEL } from '../../mocks';
 import { useTheme } from '../../theme';
@@ -11,13 +12,13 @@ import { Refresh } from '../common';
 import { categoryLabel, timeAgo } from '../data';
 import { DeviceLine, HomeNotReady, plural, useHomeStatus } from '../soft/Home';
 import { Card } from '../soft/Card';
-import { SearchField, Segmented } from '../soft/kit';
+import { SearchField, Segmented, SortMenu } from '../soft/kit';
 import { SoftButton } from '../soft/parts';
 import { SoftScreen } from '../soft/Screen';
 import { CompanyBar } from './Home';
 
 type Filter = 'all' | 'needs' | 'ads' | 'analytics' | 'social' | 'fingerprinting';
-type Sort = 'hits' | 'recent' | 'name';
+type Sort = 'hits' | 'recent' | 'name' | 'needs';
 
 export function DetailedCompanies() {
   const t = useTheme();
@@ -37,14 +38,20 @@ export function DetailedCompanies() {
       if (filter !== 'all' && filter !== 'needs' && co.category !== filter) return false;
       return !query || co.company.toLowerCase().includes(query) || co.domains.some((d) => d.includes(query));
     });
-    return list.sort((a, z) => (sort === 'name' ? a.company.localeCompare(z.company) : sort === 'recent' ? (a.lastSeen < z.lastSeen ? 1 : -1) : z.hits - a.hits));
+    const needs = (x: string) => (b.available ? needsBy.get(x) ?? 0 : 0);
+    return list.sort((a, z) => (sort === 'name' ? a.company.localeCompare(z.company) : sort === 'recent' ? (a.lastSeen < z.lastSeen ? 1 : -1) : sort === 'needs' ? needs(z.company) - needs(a.company) || z.hits - a.hits : z.hits - a.hits));
   }, [companies, filter, q, sort, b.available, needsBy]);
 
   const cats = [...new Set(companies.map((co) => co.category))];
-  const filters: { id: Filter; label: string }[] = [
-    { id: 'all', label: `All ${companies.length}` },
-    ...(b.available ? [{ id: 'needs' as const, label: 'Not blocked' }] : []),
-    ...cats.map((x) => ({ id: x as Filter, label: categoryLabel(x) })),
+  const filters: { id: Filter; label: string; count: number }[] = [
+    { id: 'all', label: 'All', count: companies.length },
+    ...cats.map((x) => ({ id: x as Filter, label: x === 'fingerprinting' ? 'Fingerprint' : categoryLabel(x), count: companies.filter((co) => co.category === x).length })),
+  ];
+  const sorts: { id: Sort; label: string }[] = [
+    { id: 'hits', label: 'Most lookups' },
+    ...(b.available ? [{ id: 'needs' as const, label: 'Not blocked first' }] : []),
+    { id: 'recent', label: 'Recent' },
+    { id: 'name', label: 'A–Z' },
   ];
   const max = Math.max(1, ...companies.map((co) => co.hits));
 
@@ -58,10 +65,7 @@ export function DetailedCompanies() {
           {state.demo ? <Text style={[TYPE.footnote, { color: c.demoText }]}>{DEMO_LABEL}</Text> : null}
           <SearchField value={q} onChange={setQ} placeholder="Search companies or domains" />
           <Segmented value={filter} options={filters} onChange={setFilter} />
-          <View style={styles.sortRow}>
-            <Text style={[TYPE.footnote, { color: c.muted }]}>Sort</Text>
-            <Segmented dense value={sort} onChange={setSort} options={[{ id: 'hits', label: 'Most lookups' }, { id: 'recent', label: 'Recent' }, { id: 'name', label: 'A–Z' }]} />
-          </View>
+          <SortMenu value={sort} onChange={setSort} options={sorts} />
           {shown.length === 0 ? (
             <Card><Text style={[TYPE.body, { color: c.muted }]}>{companies.length === 0 ? 'No tracker lookups in the last 24 hours.' : 'Nothing matches. Clear the search or pick All.'}</Text></Card>
           ) : (

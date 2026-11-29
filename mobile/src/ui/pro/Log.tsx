@@ -1,25 +1,27 @@
 // Pro Log: live lookups as a dense, searchable, filterable list (virtualised). Long-press copies a domain.
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../../theme/Text';
 
-import { HOTSPOT_NOTICE } from '../../capture';
 import { DEMO_LABEL } from '../../mocks';
 import { useTheme } from '../../theme';
 import { SPACE, TYPE } from '../../theme/soft';
 import type { Contact } from '../../types';
-import { noticeFor } from '../data';
+import { InfoNote } from '../soft/InfoNote';
+import { clock, feedLine, rowKey, useNewRows } from '../soft/Live';
+import { enter } from '../soft/motion';
+import Animated from 'react-native-reanimated';
 import { useSource } from '../live';
-import { useLiveFeed } from '../liveFeed';
+import { RECENT_MIN, useLiveFeed } from '../liveFeed';
 import { filterLive, type LiveFilter } from '../model';
 import { Card } from '../soft/Card';
 import { DeviceLine } from '../soft/Home';
 import { copyText, SearchField, Segmented, useToast } from '../soft/kit';
 import { SoftButton } from '../soft/parts';
 import { SoftListScreen, SoftScreen } from '../soft/Screen';
-import { Copied, StatGrid } from './parts';
+import { Copied } from './parts';
 
-const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 export function ProLog() {
   const t = useTheme();
@@ -38,12 +40,13 @@ export function ProLog() {
     }, [canRun, resume, stop]),
   );
   const rows = useMemo(() => filterLive(feed.rows, filter, q), [feed.rows, filter, q]);
+  const isNew = useNewRows(feed.rows);
 
   if (!canRun) {
     return (
       <SoftScreen title="Log" subtitle={<DeviceLine status="Not set up" tone="neutral" />}>
         <Card style={{ gap: SPACE.m, padding: SPACE.l }}>
-          <Text style={[TYPE.body, { color: c.muted }]}>The log polls every 5 seconds while this tab is open. Start monitoring first.</Text>
+          <Text style={[TYPE.body, { color: c.muted }]}>Start monitoring to see lookups as they happen.</Text>
           <SoftButton label="Start monitoring" icon="play.fill" primary onPress={() => router.push('/setup')} />
         </Card>
       </SoftScreen>
@@ -55,19 +58,14 @@ export function ProLog() {
   const header = (
     <>
       {feed.demo ? <Text style={[TYPE.footnote, { color: c.demoText }]}>{DEMO_LABEL}</Text> : null}
-      <Text style={[TYPE.footnote, { color: feed.error ? c.danger : c.muted, fontFamily: t.fonts.mono }]}>
-        {feed.error ? `${feed.error}${feed.running ? ` Retry in ${feed.retryInSec} s.` : ''}` : `poll 5 s · since ${feed.startedAt ? clock(new Date(feed.startedAt).toISOString()) : '–'} · last ${feed.checkedAt ? clock(new Date(feed.checkedAt).toISOString()) : '–'}`}
-      </Text>
-      <StatGrid items={[{ label: 'lookups', value: feed.total }, { label: 'tracker', value: feed.trackers, tone: feed.trackers ? 'danger' : undefined }, { label: 'companies', value: feed.companies }]} />
-      <SearchField value={q} onChange={setQ} placeholder="Filter domain or company" />
       <View style={styles.bar}>
-        <View style={{ flex: 1 }}>
-          <Segmented dense value={filter} onChange={setFilter} options={[{ id: 'all', label: `All ${feed.rows.length}` }, { id: 'trackers', label: `Trackers ${feed.rows.filter((r) => r.company).length}` }, { id: 'blocked', label: `Refused ${blocked}` }]} />
-        </View>
-        <Pressable accessibilityRole="button" onPress={feed.running ? stop : resume} hitSlop={8} style={({ pressed }) => [styles.pause, { borderColor: c.separator, opacity: pressed ? 0.6 : 1 }]}>
+        <Text style={[TYPE.footnote, { flex: 1, color: feed.error ? c.danger : c.muted }]}>{feedLine(feed)}</Text>
+        <Pressable accessibilityRole="button" onPress={feed.running ? stop : resume} hitSlop={8}>
           <Text style={[TYPE.footnote, { color: c.accent, fontWeight: '600' }]}>{feed.running ? 'Pause' : 'Resume'}</Text>
         </Pressable>
       </View>
+      <SearchField value={q} onChange={setQ} placeholder="Filter domain or company" />
+      <Segmented value={filter} onChange={setFilter} options={[{ id: 'all', label: 'All', count: feed.rows.length }, { id: 'trackers', label: 'Trackers', count: feed.rows.filter((r) => r.company).length }, { id: 'blocked', label: 'Refused', count: blocked }]} />
     </>
   );
 
@@ -78,14 +76,17 @@ export function ProLog() {
         subtitle={<DeviceLine status={status[0]} tone={status[1]} />}
         header={header}
         data={rows}
-        keyExtractor={(r) => `${r.timestamp}|${r.domain}|${r.status}`}
-        renderItem={({ item, index }) => <LogRow c={item} first={index === 0} last={index === rows.length - 1} onCopied={setCopied} />}
-        empty={<Card><Text style={[TYPE.body, { color: c.muted }]}>{feed.rows.length ? 'Nothing matches the filter.' : 'No new lookups yet. Use another app, then come back.'}</Text></Card>}
+        keyExtractor={rowKey}
+        renderItem={({ item, index }) => (
+          <Animated.View entering={isNew(item) ? enter(0) : undefined}>
+            <LogRow c={item} first={index === 0} last={index === rows.length - 1} onCopied={setCopied} />
+          </Animated.View>
+        )}
+        empty={<Card><Text style={[TYPE.body, { color: c.muted }]}>{!feed.checkedAt ? 'Loading…' : feed.rows.length ? 'Nothing matches the filter.' : `No lookups in the last ${RECENT_MIN} minutes. New ones appear at the top.`}</Text></Card>}
         footer={
           <>
-            <Text style={[TYPE.footnote, { color: c.muted }]}>Newest first, last 200 kept. Long-press to copy. DNS does not say which app made a lookup.</Text>
-            {src === 'mycelium' && !feed.demo ? <Text style={[TYPE.footnote, { color: c.muted }]}>{HOTSPOT_NOTICE}</Text> : null}
-            <Text style={[TYPE.footnote, { color: c.muted }]}>{noticeFor(src)}</Text>
+            <Text style={[TYPE.footnote, { color: c.muted }]}>Newest first, last 200 kept. Long-press a row to copy the domain.</Text>
+            <InfoNote src={src} />
           </>
         }
       />
@@ -107,17 +108,17 @@ function LogRow({ c, first, last, onCopied }: { c: Contact; first: boolean; last
       style={({ pressed }) => [
         styles.row,
         { backgroundColor: pressed ? k.separator : k.surface, borderColor: k.separator },
-        first && styles.first,
-        last && styles.last,
+        first && { borderTopLeftRadius: t.radius, borderTopRightRadius: t.radius },
+        last && { borderBottomLeftRadius: t.radius, borderBottomRightRadius: t.radius },
         !first && { borderTopWidth: StyleSheet.hairlineWidth },
       ]}
     >
-      <Text style={[styles.time, { color: k.muted, fontFamily: t.fonts.mono }]}>{clock(c.timestamp)}</Text>
-      <View style={[styles.flag, { backgroundColor: blocked ? k.good : c.company ? k.danger : 'transparent' }]} />
+      <Text style={[styles.time, { color: k.muted, fontVariant: ['tabular-nums'] }]}>{clock(c.timestamp)}</Text>
+      <View style={[styles.flag, { backgroundColor: c.company && !blocked ? k.danger : 'transparent' }]} />
       <View style={styles.main}>
-        <Text style={[TYPE.mono, { color: c.company ? k.text : k.muted, fontFamily: t.fonts.mono }]} numberOfLines={1} ellipsizeMode="middle">{c.domain}</Text>
+        <Text style={[TYPE.mono, { color: k.text, fontFamily: t.fonts.mono }]} numberOfLines={1} ellipsizeMode="middle">{c.domain}</Text>
         {c.company || blocked ? (
-          <Text style={[styles.sub, { color: blocked ? k.good : k.muted, fontFamily: t.fonts.mono }]} numberOfLines={1}>
+          <Text style={[styles.sub, { color: k.muted }]} numberOfLines={1}>
             {[c.company, c.category, blocked ? 'refused' : null].filter(Boolean).join(' · ')}
           </Text>
         ) : null}

@@ -5,7 +5,17 @@ import * as SystemUI from 'expo-system-ui';
 import { useEffect, useMemo } from 'react';
 import { useColorScheme } from 'react-native';
 
+import { IBMPlexMono_400Regular } from '@expo-google-fonts/ibm-plex-mono/400Regular';
+import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono/500Medium';
+import { IBMPlexMono_600SemiBold } from '@expo-google-fonts/ibm-plex-mono/600SemiBold';
+import { IBMPlexSans_400Regular } from '@expo-google-fonts/ibm-plex-sans/400Regular';
+import { IBMPlexSans_500Medium } from '@expo-google-fonts/ibm-plex-sans/500Medium';
+import { IBMPlexSans_600SemiBold } from '@expo-google-fonts/ibm-plex-sans/600SemiBold';
+import { IBMPlexSans_700Bold } from '@expo-google-fonts/ibm-plex-sans/700Bold';
+import { Newsreader_600SemiBold } from '@expo-google-fonts/newsreader/600SemiBold';
+
 import { makeTheme, ThemeContext } from '../theme';
+import { headerFont } from '../theme/Text';
 import { PIXEL_FONT } from '../theme/pixel';
 import { BlockingProvider } from '../ui/blocking';
 import { BootScreen } from '../ui/BootScreen';
@@ -15,10 +25,17 @@ import { ReportProvider } from '../ui/privacyReport';
 import { ViewChooserScreen } from '../ui/ViewChooser';
 
 function ThemedStack() {
-  const { ready, design, viewChosen } = usePrefs();
+  const { ready, design, viewChosen, theme, font, density, corners } = usePrefs();
   const scheme = useColorScheme();
   const [fontReady, fontError] = useFonts({ [PIXEL_FONT]: require('../../assets/pixel/PixelifySans.ttf') });
-  const t = useMemo(() => makeTheme(design, scheme === 'dark', fontReady), [design, scheme, fontReady]);
+  const [textFonts] = useFonts({
+    IBMPlexSans_400Regular, IBMPlexSans_500Medium, IBMPlexSans_600SemiBold, IBMPlexSans_700Bold,
+    IBMPlexMono_400Regular, IBMPlexMono_500Medium, IBMPlexMono_600SemiBold, Newsreader_600SemiBold,
+  });
+  const t = useMemo(
+    () => makeTheme({ design, choice: theme, systemDark: scheme === 'dark', font, density, corners, fontsReady: textFonts, pixelFontReady: fontReady }),
+    [design, theme, scheme, font, density, corners, textFonts, fontReady],
+  );
   // Root view colour behind every screen and transition, so nothing flashes white in dark mode.
   useEffect(() => { void SystemUI.setBackgroundColorAsync(t.colors.bg); }, [t.colors.bg]);
   // Pixel waits for its font too, so text does not jump from the system font.
@@ -44,7 +61,8 @@ function ThemedStack() {
         screenOptions={{
           headerStyle: { backgroundColor: c.bg },
           headerTintColor: c.accent,
-          headerTitleStyle: { color: c.text, fontFamily: t.fonts.display },
+          headerTitleStyle: { color: c.text, fontFamily: headerFont(t) },
+          headerLargeTitleStyle: { color: c.text, fontFamily: headerFont(t, true) },
           headerShadowVisible: false,
           contentStyle: { backgroundColor: c.bg },
           headerLargeTitleShadowVisible: false,

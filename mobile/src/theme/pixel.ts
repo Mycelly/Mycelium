@@ -3,7 +3,7 @@ import type { Theme } from './index';
 
 export const PIXEL_FONT = 'PixelifySans';
 
-export const pixelColors = (dark: boolean): Theme['colors'] =>
+export const pixelColors = (dark: boolean): Omit<Theme['colors'], 'switchOff'> =>
   dark
     ? {
         bg: '#1f1622', surface: '#2f2234', text: '#fff7e6', muted: '#c9b8a6', faint: '#6e5a66',

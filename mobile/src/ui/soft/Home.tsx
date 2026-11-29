@@ -1,18 +1,20 @@
-import { type SFSymbol, SymbolView } from 'expo-symbols';
+import { type SFSymbol } from 'expo-symbols';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Text } from '../../theme/Text';
 
 import { sourceName } from '../../capture';
 import { useTheme } from '../../theme';
 import { type NotReadyState, notReadyCopy } from '../common';
-import { noticeFor, sourceTitle } from '../data';
+import { sourceTitle } from '../data';
 import { useShownDevice } from '../device';
 import { useData, useSource } from '../live';
 import { usePrefs } from '../prefs';
 import { Card } from './Card';
 import { DotMatrix } from './DotMatrix';
-import { Pill, SoftButton, type Tone } from './parts';
+import { SoftButton, type Tone } from './parts';
+import { InfoNote } from './InfoNote';
 
 export const CATEGORY_ICON: Record<string, { icon: SFSymbol; glyph: string }> = {
   ads: { icon: 'megaphone.fill', glyph: 'A' },
@@ -24,15 +26,15 @@ export const iconFor = (category: string) => CATEGORY_ICON[category] ?? { icon: 
 export const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 export const openCompany = (name: string) => router.push({ pathname: '/company/[name]', params: { name } });
 
-/** Device + monitoring status under the title. */
+/** Device + monitoring status on the title row: a small dot (accent = on, signal = not reachable, grey = off). */
 export function DeviceLine({ status, tone }: { status: string; tone: Tone }) {
   const t = useTheme();
   const device = useShownDevice();
+  const dot = tone === 'danger' ? t.colors.danger : tone === 'good' ? t.colors.accent : t.colors.faint;
   return (
-    <View style={styles.deviceLine}>
-      <SymbolView name={device.self ? 'iphone' : device.name === 'Demo data' ? 'theatermasks.fill' : device.name === 'NextDNS profile' ? 'network' : 'desktopcomputer'} size={17} tintColor={t.colors.text} />
-      <Text style={[styles.device, { color: t.colors.text }]} numberOfLines={1}>{device.name}</Text>
-      <Pill label={status} tone={tone} />
+    <View style={styles.deviceLine} accessible accessibilityLabel={`${device.name}, ${status}`}>
+      <View style={[styles.dot, { backgroundColor: dot }]} />
+      <Text style={[styles.device, { color: t.colors.muted }]} numberOfLines={1}>{device.name}</Text>
     </View>
   );
 }
@@ -76,19 +78,20 @@ export function HomeNotReady({ state }: { state: NotReadyState }) {
         <Text style={[styles.stateTitle, { color: t.colors.text }]}>{state.kind === 'needs-setup' ? 'See what This phone looks up' : title}</Text>
         <Text style={[styles.body, { color: state.kind === 'error' ? t.colors.text : t.colors.muted }]}>
           {state.kind === 'error' ? state.message
-            : state.kind === 'needs-setup' ? 'Start monitoring to see which domains and tracking companies This phone contacts. Demo mode in Settings shows example data.'
+            : state.kind === 'needs-setup' ? 'See which domains and tracking companies This phone contacts.'
             : body}
         </Text>
         {state.kind === 'error' ? <SoftButton label="Try again" icon="arrow.clockwise" primary onPress={() => void refresh()} /> : null}
       </Card>
-      <Text style={[styles.notice, { color: t.colors.muted }]}>{noticeFor(src)}</Text>
+      <InfoNote src={src} />
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  deviceLine: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  device: { fontSize: 17, fontWeight: '600', flexShrink: 1 },
+  deviceLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  device: { fontSize: 13, fontWeight: '500', flexShrink: 1 },
   meta: { gap: 4 },
   metaText: { fontSize: 13, lineHeight: 18 },
   body: { fontSize: 17, lineHeight: 22 },

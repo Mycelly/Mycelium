@@ -3,9 +3,10 @@ import { createContext, type ReactNode, useContext, useEffect, useState } from '
 import { Appearance } from 'react-native';
 
 import { DEFAULT_DESIGN, DEFAULT_VIEW, type DesignId, isSelectable, isView, type ViewId } from '../theme';
+import { type Corners, type Density, type FontId, isCorners, isDensity, isFont, isThemeChoice, PALETTES, type ThemeChoice } from '../theme/palettes';
 import type { CaptureConfig } from '../types';
 
-const K = { design: 'design', demo: 'demoMode', profile: 'nextdnsProfileId', key: 'nextdnsApiKey', appearance: 'appearance', view: 'uiView' };
+const K = { design: 'design', demo: 'demoMode', profile: 'nextdnsProfileId', key: 'nextdnsApiKey', view: 'uiView', theme: 'uiTheme', font: 'uiFont', density: 'uiDensity', corners: 'uiCorners' };
 
 /** Light / dark for the whole app (also switches, alerts and the status bar). 'system' follows the iPhone. */
 export type AppearanceChoice = 'system' | 'light' | 'dark';
@@ -14,8 +15,10 @@ export const APPEARANCES: { id: AppearanceChoice; label: string }[] = [
   { id: 'light', label: 'Light' },
   { id: 'dark', label: 'Dark' },
 ];
-const isAppearance = (v: string | null): v is AppearanceChoice => v === 'system' || v === 'light' || v === 'dark';
-const applyAppearance = (a: AppearanceChoice) => Appearance.setColorScheme(a === 'system' ? 'auto' : a);
+/** Forces light/dark for switches, alerts and the status bar to match the theme; 'system' follows the iPhone. */
+const applyTheme = (c: ThemeChoice) => Appearance.setColorScheme(c === 'system' ? 'auto' : PALETTES[c].dark ? 'dark' : 'light');
+const toAppearance = (c: ThemeChoice): AppearanceChoice => (c === 'system' ? 'system' : PALETTES[c].dark ? 'dark' : 'light');
+export const LOOK_DEFAULTS = { theme: 'system' as ThemeChoice, font: 'plex' as FontId, density: 'comfortable' as Density, corners: 'soft' as Corners };
 
 /** Synchronous first read, so the loading screen already has the saved design and light/dark. */
 function readNow(key: string): string | null {
@@ -30,7 +33,18 @@ interface Prefs {
   ready: boolean;
   design: DesignId;
   demo: boolean;
+  /** Derived from the theme (kept for the hidden Pixel settings). */
   appearance: AppearanceChoice;
+  theme: ThemeChoice;
+  font: FontId;
+  density: Density;
+  corners: Corners;
+  setTheme: (c: ThemeChoice) => void;
+  setFont: (f: FontId) => void;
+  setDensity: (d: Density) => void;
+  setCorners: (c: Corners) => void;
+  /** Back to Match system, Plex, Comfortable, Soft. */
+  resetLook: () => void;
   /** Simple / Detailed / Pro. Presentation only: changing it never touches data. */
   view: ViewId;
   /** false until the person picks a view once (the chooser shows on first open, also for existing users). */
@@ -59,12 +73,15 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     return isSelectable(d) ? d : DEFAULT_DESIGN;
   });
   const [demo, setDemoState] = useState(true);
-  const [appearance, setAppearanceState] = useState<AppearanceChoice>(() => {
-    const a = readNow(K.appearance);
-    if (!isAppearance(a)) return 'system';
-    if (a !== 'system') applyAppearance(a);
-    return a;
+  const [theme, setThemeState] = useState<ThemeChoice>(() => {
+    const v = readNow(K.theme);
+    const c = isThemeChoice(v) ? v : LOOK_DEFAULTS.theme;
+    applyTheme(c);
+    return c;
   });
+  const [font, setFontState] = useState<FontId>(() => { const v = readNow(K.font); return isFont(v) ? v : LOOK_DEFAULTS.font; });
+  const [density, setDensityState] = useState<Density>(() => { const v = readNow(K.density); return isDensity(v) ? v : LOOK_DEFAULTS.density; });
+  const [corners, setCornersState] = useState<Corners>(() => { const v = readNow(K.corners); return isCorners(v) ? v : LOOK_DEFAULTS.corners; });
   const [view, setViewState] = useState<ViewId>(() => {
     const v = readNow(K.view);
     return isView(v) ? v : DEFAULT_VIEW;
@@ -75,14 +92,10 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
-        const [d, m, profileId, apiKey, a, v] = await Promise.all([K.design, K.demo, K.profile, K.key, K.appearance, K.view].map((k) => SecureStore.getItemAsync(k)));
+        const [d, m, profileId, apiKey, v] = await Promise.all([K.design, K.demo, K.profile, K.key, K.view].map((k) => SecureStore.getItemAsync(k)));
         if (isView(v)) {
           setViewState(v);
           setViewChosen(true);
-        }
-        if (isAppearance(a) && a !== 'system') {
-          setAppearanceState(a);
-          applyAppearance(a);
         }
         if (isSelectable(d)) setDesignState(d);
         else if (d) void SecureStore.setItemAsync(K.design, DEFAULT_DESIGN); // old Native/Report/Console or unknown -> Soft
@@ -98,7 +111,27 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     ready,
     design,
     demo,
-    appearance,
+    appearance: toAppearance(theme),
+    theme,
+    font,
+    density,
+    corners,
+    setTheme: (v) => {
+      setThemeState(v);
+      applyTheme(v);
+      void SecureStore.setItemAsync(K.theme, v);
+    },
+    setFont: (v) => { setFontState(v); void SecureStore.setItemAsync(K.font, v); },
+    setDensity: (v) => { setDensityState(v); void SecureStore.setItemAsync(K.density, v); },
+    setCorners: (v) => { setCornersState(v); void SecureStore.setItemAsync(K.corners, v); },
+    resetLook: () => {
+      setThemeState(LOOK_DEFAULTS.theme);
+      applyTheme(LOOK_DEFAULTS.theme);
+      setFontState(LOOK_DEFAULTS.font);
+      setDensityState(LOOK_DEFAULTS.density);
+      setCornersState(LOOK_DEFAULTS.corners);
+      for (const k of [K.theme, K.font, K.density, K.corners]) void SecureStore.deleteItemAsync(k);
+    },
     view,
     viewChosen,
     config,
@@ -111,9 +144,10 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
       void SecureStore.setItemAsync(K.demo, String(on));
     },
     setAppearance: (a) => {
-      setAppearanceState(a);
-      applyAppearance(a);
-      void SecureStore.setItemAsync(K.appearance, a);
+      const c: ThemeChoice = a === 'system' ? 'system' : a === 'dark' ? 'graphite' : 'paper';
+      setThemeState(c);
+      applyTheme(c);
+      void SecureStore.setItemAsync(K.theme, c);
     },
     setView: (v) => {
       setViewState(v);

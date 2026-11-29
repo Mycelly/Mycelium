@@ -1,6 +1,16 @@
 # Status — koiafk (Sun Nov 29)
 
 ## Now
+- UI Step 1 (Nov 29 ~08:40, NOT tested on a phone yet): design system + screenshot fixes. Settings > Appearance:
+  theme (Match system = Graphite dark / Paper light, Graphite, Paper, Midnight, Terminal; palettes in
+  `theme/palettes.ts`, no green, refused neutral), font (Plex default, Editorial, System; `theme/Text.tsx` maps
+  weights, Plex Mono only for domains), density, corners, preview, Reset; keys `uiTheme/uiFont/uiDensity/uiCorners`.
+  Solid compact header that collapses on scroll, status as a dot (`soft/Screen.tsx`, `DeviceLine`). Themed switches
+  (`SoftSwitch`). One segmented filter + sort menu. Domain rows count refused in the same range (`domainTable`, test).
+  Non-tracker domains full contrast. One-line notice + info sheet (`soft/InfoNote.tsx`). Live/Log open with the last
+  15 min, new rows animate in, no zero tiles, no "poll 5 s". Settings: view cards in a row, no giant button.
+  Packages (npx expo install): react-native-svg, @expo-google-fonts/ibm-plex-sans, ibm-plex-mono, newsreader.
+  Tests: mobile 77/77, server 70/70, server check, tsc, export ios.
 - Three views (Nov 29 morning, app only, NOT tested on a phone yet): Simple (default: big number, plain words, tabs
   Home / Activity / Settings), Detailed (category chart, filters; + Companies, Tools) and Pro (Overview, Log,
   Domains table with search/filter/sort/first-last seen, block list, CSV/text export, long-press copy). Chooser

@@ -1,7 +1,8 @@
 // Small Soft parts: Pill, IconButton, StatTile, SectionHeader, ListCard + ListRow.
 import { type SFSymbol, SymbolView } from 'expo-symbols';
 import { Children, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, useWindowDimensions, View } from 'react-native';
+import { Text } from '../../theme/Text';
 import Animated from 'react-native-reanimated';
 
 import { useTheme } from '../../theme';
@@ -19,7 +20,7 @@ export const useLargeText = () => useWindowDimensions().fontScale >= 1.5;
 
 function useTone(tone: Tone) {
   const t = useTheme();
-  const k = softTokens(t.dark);
+  const k = softTokens(t);
   return {
     danger: { fg: t.colors.danger, bg: k.dangerBg },
     good: { fg: t.colors.good, bg: k.goodBg },
@@ -31,8 +32,9 @@ function useTone(tone: Tone) {
 /** Small pill badge. Red = needs blocking, green = blocked / good. */
 export function Pill({ label, tone = 'neutral', dot = true }: { label: string; tone?: Tone; dot?: boolean }) {
   const c = useTone(tone);
+  const t = useTheme();
   return (
-    <View style={[styles.pill, { backgroundColor: c.bg }]}>
+    <View style={[styles.pill, { backgroundColor: c.bg, borderRadius: softTokens(t).radius.pill }]}>
       {dot ? <View style={[styles.dot, { backgroundColor: c.fg }]} /> : null}
       <Text style={[styles.pillText, { color: c.fg }]}>{label}</Text>
     </View>
@@ -49,7 +51,7 @@ interface IconProps { icon: SFSymbol; glyph: string; label: string; onPress: () 
 /** Round icon button (SF Symbol). `glyph` is the fallback on Android. */
 export function IconButton({ icon, glyph, label, onPress, variant = 'surface', size = 44 }: IconProps) {
   const t = useTheme();
-  const k = softTokens(t.dark);
+  const k = softTokens(t);
   const press = usePressScale(0.92);
   const bg = variant === 'dark' ? k.hero : variant === 'accent' ? t.colors.accent : t.colors.surface;
   const fg = variant === 'surface' ? t.colors.text : variant === 'accent' ? t.colors.onAccent : k.heroText;
@@ -75,9 +77,9 @@ export function IconButton({ icon, glyph, label, onPress, variant = 'surface', s
 }
 
 /** Pill-shaped text button. Primary = accent fill (iOS style), secondary = surface. */
-export function SoftButton({ label, onPress, primary, icon }: { label: string; onPress: () => void; primary?: boolean; icon?: SFSymbol }) {
+export function SoftButton({ label, onPress, primary, icon, small }: { label: string; onPress: () => void; primary?: boolean; icon?: SFSymbol; /** Fits its label instead of the full width. */ small?: boolean }) {
   const t = useTheme();
-  const k = softTokens(t.dark);
+  const k = softTokens(t);
   const press = usePressScale(0.96);
   return (
     <AnimatedPressable
@@ -87,7 +89,8 @@ export function SoftButton({ label, onPress, primary, icon }: { label: string; o
       onPressOut={press.onPressOut}
       style={[
         styles.btn,
-        { backgroundColor: primary ? t.colors.accent : t.colors.surface },
+        small && styles.btnSmall,
+        { backgroundColor: primary ? t.colors.accent : t.colors.surface, borderRadius: k.radius.control + 2 },
         !primary && k.border ? { borderWidth: StyleSheet.hairlineWidth, borderColor: k.border } : null,
         !primary ? k.shadow : null,
         press.style,
@@ -95,7 +98,7 @@ export function SoftButton({ label, onPress, primary, icon }: { label: string; o
     >
       <View style={styles.btnInner}>
         {icon ? <SymbolView name={icon} size={17} tintColor={primary ? t.colors.onAccent : t.colors.text} weight="semibold" /> : null}
-        <Text style={[styles.btnText, { color: primary ? t.colors.onAccent : t.colors.text }]}>{label}</Text>
+        <Text style={[styles.btnText, small && styles.btnTextSmall, { color: primary ? t.colors.onAccent : t.colors.text }]}>{label}</Text>
       </View>
     </AnimatedPressable>
   );
@@ -104,7 +107,7 @@ export function SoftButton({ label, onPress, primary, icon }: { label: string; o
 /** Small stat tile: number (counts up), label, optional tone for the number. */
 export function StatTile({ value, label, tone, index, suffix }: { value: number; label: string; tone?: Tone; index?: number; suffix?: string }) {
   const t = useTheme();
-  const k = softTokens(t.dark);
+  const k = softTokens(t);
   const c = useTone(tone ?? 'neutral');
   return (
     <Card index={index} padded={false} style={[styles.tile, { borderRadius: k.radius.tile, borderCurve: 'continuous' }]} accessibilityLabel={`${value.toLocaleString()}${suffix ?? ''} ${label}`}>
@@ -174,15 +177,16 @@ export function ListRow({ title, subtitle, icon, glyph = '•', tone = 'neutral'
   const text = (
     // Pressable rows are read as one button; plain rows group icon + text so controls on the right stay reachable.
     <View style={styles.rowText} accessible={!onPress} accessibilityLabel={onPress ? undefined : label} accessibilityState={!onPress && selected ? { selected } : undefined}>
-      <Text numberOfLines={large ? 4 : 1} style={[styles.rowTitle, big && styles.rowTitleBig, { color: t.colors.text }]}>{title}</Text>
+      <Text numberOfLines={large ? 4 : 2} style={[styles.rowTitle, big && styles.rowTitleBig, { color: t.colors.text }]}>{title}</Text>
       {subtitle ? <Text numberOfLines={large ? 6 : 2} style={[styles.rowSub, { color: t.colors.muted }]}>{subtitle}</Text> : null}
       {large && right ? <View style={styles.rowRightLarge}>{right}</View> : null}
     </View>
   );
+  const k = softTokens(t);
   const body = (
-    <View style={[styles.row, big && styles.rowBig]}>
+    <View style={[styles.row, { minHeight: k.row }, big && styles.rowBig]}>
       {icon && !large ? (
-        <View style={[styles.rowIcon, { backgroundColor: c.bg }]}>
+        <View style={[styles.rowIcon, { backgroundColor: c.bg, borderRadius: Math.min(10, k.radius.control) }]}>
           <SymbolView name={icon} size={17} tintColor={c.fg} fallback={<Glyph text={glyph} color={c.fg} size={17} />} />
         </View>
       ) : null}
@@ -206,7 +210,9 @@ const styles = StyleSheet.create({
   dot: { width: 6, height: 6, borderRadius: 3 },
   pillText: { fontSize: 13, fontWeight: '600' },
   icon: { alignItems: 'center', justifyContent: 'center' },
-  btn: { borderRadius: 999, borderCurve: 'continuous', paddingHorizontal: 24, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  btn: { borderCurve: 'continuous', paddingHorizontal: 20, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  btnSmall: { alignSelf: 'flex-start', minHeight: 36, paddingHorizontal: 14 },
+  btnTextSmall: { fontSize: 15 },
   btnText: { fontSize: 17, fontWeight: '600' },
   btnInner: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tile: { flex: 1, paddingHorizontal: 16, paddingVertical: 16, justifyContent: 'flex-start' },
@@ -226,3 +232,19 @@ const styles = StyleSheet.create({
   rowSub: { fontSize: 13, lineHeight: 18 },
   rowRightLarge: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
 });
+
+/** iOS switch in theme colours: on = accent, off = a visible neutral, white knob. */
+export function SoftSwitch({ value, onValueChange, disabled, label }: { value: boolean; onValueChange: (v: boolean) => void; disabled?: boolean; label: string }) {
+  const t = useTheme();
+  return (
+    <Switch
+      value={value}
+      onValueChange={onValueChange}
+      disabled={disabled}
+      trackColor={{ true: t.colors.accent, false: t.colors.switchOff }}
+      ios_backgroundColor={t.colors.switchOff}
+      thumbColor="#FFFFFF"
+      accessibilityLabel={label}
+    />
+  );
+}

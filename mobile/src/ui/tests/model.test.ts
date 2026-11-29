@@ -19,6 +19,17 @@ test('domain table: every domain once, counts, first/last seen, tracker status f
   assert.ok(by['graph.facebook.com'].firstSeen <= by['graph.facebook.com'].lastSeen);
 });
 
+test('a row counts only the lookups it is given: refused never comes from a wider range', () => {
+  const t = (m, status) => ({ timestamp: new Date(Date.parse('2026-11-28T10:00:00Z') + m * 60_000).toISOString(), domain: 'x.tracker.example', company: 'X', category: 'ads', status });
+  const day = [t(0, 'blocked'), t(1, 'blocked'), t(2, 'blocked'), t(70, 'blocked'), t(71, 'allowed')];
+  const hour = day.slice(3);
+  const yours = new Set(['tracker.example']);
+  const r = domainTable(hour, blockingView(day, yours, none).domains, yours)[0];
+  assert.equal(r.hits, 2);
+  assert.equal(r.refused, 1);
+  assert.equal(r.status, 'yours');
+});
+
 test('a non-tracker domain on your list shows as yours (Pro block list)', () => {
   const rows = table(new Set(['weather.com']));
   const r = rows.find((x) => x.domain === 'api.weather.com');

@@ -1,7 +1,8 @@
 // Simple Home: one very large number, plain words, a 24-hour chart, top companies, one clear main action.
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Text } from '../../theme/Text';
 
 import { DEMO_LABEL } from '../../mocks';
 import { useTheme } from '../../theme';
@@ -9,7 +10,7 @@ import { SPACE, TYPE } from '../../theme/soft';
 import type { Contact, Summary } from '../../types';
 import { useBlocking } from '../blocking';
 import { Refresh } from '../common';
-import { greeting, noticeFor, timeAgo, trackerHours } from '../data';
+import { greeting, timeAgo, trackerHours } from '../data';
 import { useSource } from '../live';
 import { isBlockedStatus, trackerShare } from '../model';
 import { Card } from '../soft/Card';
@@ -17,6 +18,7 @@ import { HeroCard } from '../soft/HeroCard';
 import { DeviceLine, HomeNotReady, iconFor, openCompany, plural, useHomeStatus } from '../soft/Home';
 import { ListCard, ListRow, Pill, SoftButton } from '../soft/parts';
 import { SoftScreen } from '../soft/Screen';
+import { InfoNote } from '../soft/InfoNote';
 
 const TOP = 5;
 
@@ -104,7 +106,7 @@ function Ready({ summary, contacts, demo, error }: { summary: Summary; contacts:
         </>
       ) : null}
 
-      <Text style={[TYPE.footnote, { color: c.muted }]}>{noticeFor(src)}</Text>
+      <InfoNote src={src} />
     </>
   );
 }
@@ -120,7 +122,7 @@ function MainAction() {
     return (
       <Card index={1} style={styles.action}>
         <Text style={[TYPE.headline, { color: c.text }]}>This is example data</Text>
-        <Text style={[TYPE.body, { color: c.muted }]}>Start monitoring to see your own lookups and block trackers. Demo data never blocks anything.</Text>
+        <Text style={[TYPE.body, { color: c.muted }]}>Start monitoring to see your own lookups.</Text>
       </Card>
     );
   }
@@ -136,7 +138,7 @@ function MainAction() {
             <Pill label="On" tone="good" />
             <Text style={[TYPE.headline, { color: c.text, flex: 1 }]}>Block known trackers</Text>
           </View>
-          <Text style={[TYPE.body, { color: c.muted }]}>Tracker domains on our list are refused from their next lookup. Apps that are already connected can keep going until they reconnect.</Text>
+          <Text style={[TYPE.body, { color: c.muted }]}>Tracker domains on our list are refused from their next lookup.</Text>
           {b.error ? <Text style={[TYPE.footnote, { color: c.danger }]}>{b.error}</Text> : null}
         </Card>
       );
@@ -144,7 +146,7 @@ function MainAction() {
     return (
       <Card index={1} style={styles.action}>
         <Text style={[TYPE.headline, { color: c.text }]}>Block known trackers</Text>
-        <Text style={[TYPE.body, { color: c.muted }]}>Refuse every tracker domain on our list from its next lookup. You can allow one again on its company page.</Text>
+        <Text style={[TYPE.body, { color: c.muted }]}>Refuses every tracker domain on our list. You can allow one again.</Text>
         {b.shieldBusy ? <ActivityIndicator color={c.muted} /> : <SoftButton label="Turn on" icon="shield.lefthalf.filled" primary onPress={() => void b.setShield(true)} />}
         {b.error ? <Text style={[TYPE.footnote, { color: c.danger }]}>{b.error}</Text> : null}
       </Card>
@@ -155,7 +157,7 @@ function MainAction() {
     return (
       <Card index={1} style={styles.action}>
         <Text style={[TYPE.headline, { color: c.text }]}>{`${plural(b.needsCompanies, 'company is', 'companies are')} not blocked`}</Text>
-        <Text style={[TYPE.body, { color: c.muted }]}>Open a company to block its domains. Blocking can break features that need them; you can undo it.</Text>
+        <Text style={[TYPE.body, { color: c.muted }]}>Blocking can break a feature; you can undo it.</Text>
         {first ? <SoftButton label={`Start with ${first.company}`} primary onPress={() => openCompany(first.company)} /> : null}
       </Card>
     );
@@ -163,7 +165,7 @@ function MainAction() {
   return (
     <Card index={1} style={styles.action}>
       <Text style={[TYPE.headline, { color: c.text }]}>Curious about one app?</Text>
-      <Text style={[TYPE.body, { color: c.muted }]}>Start a check, use the app for a minute, then stop. You see the tracking companies looked up in that time.</Text>
+      <Text style={[TYPE.body, { color: c.muted }]}>Start, use the app for a minute, then stop.</Text>
       <SoftButton label="Check one app" icon="stopwatch" primary onPress={() => router.push('/app-check')} />
     </Card>
   );

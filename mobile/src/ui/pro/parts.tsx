@@ -1,6 +1,7 @@
 // Pro building blocks: dense stat grid, monospace domain row with long-press copy and an inline block control.
 import { router } from 'expo-router';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../../theme/Text';
 
 import { useTheme } from '../../theme';
 import { TYPE } from '../../theme/soft';
@@ -20,7 +21,7 @@ export function StatGrid({ items }: { items: { label: string; value: string | nu
     <Card padded={false} style={styles.grid}>
       {items.map((it) => (
         <View key={it.label} style={[styles.cell, { borderColor: c.separator }]} accessible accessibilityLabel={`${it.label}: ${it.value}`}>
-          <Text style={[styles.cellNum, { color: it.tone === 'danger' ? c.danger : it.tone === 'good' ? c.good : c.text, fontFamily: t.fonts.mono }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}>
+          <Text style={[styles.cellNum, { color: it.tone === 'danger' ? c.danger : it.tone === 'good' ? c.good : c.text, fontVariant: ['tabular-nums'] }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}>
             {typeof it.value === 'number' ? num(it.value) : it.value}
           </Text>
           <Text style={[TYPE.footnote, { color: c.muted }]} numberOfLines={2}>{it.label}</Text>
@@ -40,7 +41,7 @@ export function DomainLine({ r, onCopied, showCompany = true, flush }: { r: Tabl
   const b = useBlocking();
   const st = statusLabel(r.status, b.available);
   const stColor = isBlockedStatus(r.status) ? c.good : r.status === 'needs' && b.available ? c.danger : c.muted;
-  const mono = { fontFamily: t.fonts.mono, color: c.text };
+  const mono = { fontVariant: ['tabular-nums' as const], color: c.text };
   const open = showCompany && r.company ? () => router.push({ pathname: '/company/[name]', params: { name: r.company! } }) : undefined;
   return (
     <Pressable
@@ -53,7 +54,7 @@ export function DomainLine({ r, onCopied, showCompany = true, flush }: { r: Tabl
       style={({ pressed }) => [styles.line, !flush && styles.inset, { backgroundColor: pressed ? c.track : 'transparent' }]}
     >
       <View style={styles.top}>
-        <Text style={[styles.domain, { color: r.company ? c.text : c.muted, fontFamily: t.fonts.mono }]}>{r.domain}</Text>
+        <Text style={[styles.domain, { color: c.text, fontFamily: t.fonts.mono }]}>{r.domain}</Text>
         <Action r={r} />
       </View>
       {showCompany && r.company ? (
@@ -67,7 +68,7 @@ export function DomainLine({ r, onCopied, showCompany = true, flush }: { r: Tabl
       {st ? (
         <Text style={[styles.meta, { color: stColor }]}>
           {st}
-          {r.refused > 0 && isBlockedStatus(r.status) ? ` · ${num(r.refused)} refused` : ''}
+          {r.refused > 0 ? ` · ${num(r.refused)} refused` : ''}
         </Text>
       ) : null}
     </Pressable>

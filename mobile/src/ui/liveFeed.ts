@@ -11,10 +11,13 @@ const MAX_DELAY_MS = 60_000;
 // The log can get an entry a little late; ask again for the last 30 s and drop what we already have.
 const OVERLAP_MS = 30_000;
 const MAX_ROWS = 200;
+/** On open, show the lookups of the last 15 minutes at once; new ones then arrive on top. */
+export const RECENT_MIN = 15;
 
 export interface Feed {
   running: boolean;
   demo: boolean;
+  /** Start of the window: RECENT_MIN minutes before Live opened. Counts cover startedAt..now. */
   startedAt: number | null;
   rows: Contact[];
   total: number;
@@ -56,6 +59,12 @@ export function useLiveFeed() {
 
   const nextDemo = (): Contact[] => {
     const s = r.current;
+    if (s.demoIdx === 0) {
+      // First demo read: a few recent rows spread over the last minutes, like a real catch-up.
+      const out = mockContacts.slice(0, 12).map((c, i) => ({ ...c, timestamp: new Date(Date.now() - (i + 1) * 47_000).toISOString() }));
+      s.demoIdx = 12;
+      return out;
+    }
     const now = new Date().toISOString();
     const n = 1 + (s.demoIdx % 2);
     const out: Contact[] = [];
@@ -123,14 +132,14 @@ export function useLiveFeed() {
     const gen = ++s.gen;
     clearTimer();
     s.busy = false;
-    s.startMs = Date.now() - 2_000;
+    s.startMs = Date.now() - RECENT_MIN * 60_000;
     s.newestMs = 0;
     s.seen.clear();
     s.companies.clear();
     s.fails = 0;
     s.demoIdx = 0;
     s.source = sourceKey;
-    setFeed({ ...IDLE, running: true, demo, startedAt: Date.now() });
+    setFeed({ ...IDLE, running: true, demo, startedAt: s.startMs });
     void tick(gen);
   }, [demo, tick, sourceKey]);
 

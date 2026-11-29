@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../../theme/Text';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import { useTheme } from '../../theme';
@@ -33,7 +34,7 @@ const CHART_H = 64;
 /** One hero card per screen (white in light mode, dark in dark mode): key number, caption and a thin bar chart. */
 export function HeroCard({ label, value, suffix, caption, series = [], highlight = [], alert = [], right, big, footer, index, onPress }: Props) {
   const t = useTheme();
-  const k = softTokens(t.dark);
+  const k = softTokens(t);
   const grow = useGrow();
   const chartStyle = useAnimatedStyle(() => ({ transform: [{ scaleY: grow.get() }] }));
   const max = Math.max(1, ...series);

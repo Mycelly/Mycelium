@@ -2,7 +2,8 @@
 // insights from the last 24 hours (each opens its list), one protection summary, top tracker domains.
 import { router } from 'expo-router';
 import { type ReactNode, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../theme/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { sourceName } from '../../capture';
@@ -11,7 +12,7 @@ import { useTheme } from '../../theme';
 import type { Contact, Summary } from '../../types';
 import { useBlocking } from '../blocking';
 import { Refresh } from '../common';
-import { categoryLabel, noticeFor, timeAgo } from '../data';
+import { categoryLabel, timeAgo } from '../data';
 import { HourChart, HourLegend, STACK } from '../HourChart';
 import { useSource } from '../live';
 import { domainTable, hourLabel, hourRanges, hourSlots, insights, num, protectionParts, sortRows, trackerShare } from '../model';
@@ -20,6 +21,7 @@ import { useToast } from '../soft/kit';
 import { SoftButton } from '../soft/parts';
 import { useTabBarSpace } from '../soft/Screen';
 import { Copied, DomainLine } from './parts';
+import { InfoNote } from '../soft/InfoNote';
 
 export function ProOverview() {
   const t = useTheme();
@@ -56,7 +58,7 @@ function Ready({ summary, contacts, demo, error, onCopied }: { summary: Summary;
   const top = useMemo(() => sortRows(rows.filter((r) => r.company), 'hits').slice(0, 8), [rows]);
   const { trackerRequests: hits, totalRequests: total } = summary;
   const from = demo ? DEMO_LABEL : `${src && src !== 'demo' ? capital(sourceName(src).replace(/^the /, '')) : 'Monitoring'} · last 24 hours · updated ${timeAgo(summary.updatedAt)}`;
-  const mono = { fontFamily: t.fonts.mono, color: c.text };
+  const mono = { fontVariant: ['tabular-nums' as const], color: c.text };
   const sel = selected === null ? null : slots[selected];
   const protection = protectionParts({ available: b.available, loaded: b.loaded, reason: b.reason, shield: b.shield, needs: b.needsDomains, list: b.list.length });
 
@@ -80,7 +82,7 @@ function Ready({ summary, contacts, demo, error, onCopied }: { summary: Summary;
               {sel.total === 0 ? ' · no lookups recorded' : ' · '}
               {sel.total > 0 ? <><Text style={mono}>{num(sel.total)}</Text>{' lookups, '}<Text style={mono}>{num(sel.trackers)}</Text>{' tracker'}</> : null}
               {sel.trackers > 0 ? `: ${STACK.filter((k) => sel.byCategory[k]).map((k) => `${categoryLabel(k).toLowerCase()} ${num(sel.byCategory[k])}`).join(', ')}` : ''}
-              {sel.refused > 0 ? <>{' · '}<Text style={{ color: c.good, fontFamily: t.fonts.mono }}>{num(sel.refused)}</Text>{' refused'}</> : null}
+              {sel.refused > 0 ? <>{' · '}<Text style={{ color: c.good, fontVariant: ['tabular-nums'] }}>{num(sel.refused)}</Text>{' refused'}</> : null}
             </>
           ) : marked.length ? (
             `Marked: hours with no lookups recorded. Tap a bar for that hour.`
@@ -102,11 +104,11 @@ function Ready({ summary, contacts, demo, error, onCopied }: { summary: Summary;
           <>
             <Row label="Tracker lookups refused" onPress={() => domainsTab({ filter: 'trackers' })}>
               <Text style={[styles.value, { color: c.muted }]}>
-                <Text style={{ fontFamily: t.fonts.mono, color: c.good }}>{num(ins.refused)}</Text>
+                <Text style={{ fontVariant: ['tabular-nums'], color: c.good }}>{num(ins.refused)}</Text>
                 {` of `}
                 <Text style={mono}>{num(ins.trackers)}</Text>
                 {` (${ins.refusedPct}%) · `}
-                <Text style={{ fontFamily: t.fonts.mono, color: c.danger }}>{num(ins.through)}</Text>
+                <Text style={{ fontVariant: ['tabular-nums'], color: c.danger }}>{num(ins.through)}</Text>
                 {' got through'}
               </Text>
             </Row>
@@ -125,7 +127,7 @@ function Ready({ summary, contacts, demo, error, onCopied }: { summary: Summary;
             {ins.topDomain ? (
               <Row label="Top tracker domain" onPress={() => domainsTab({ q: ins.topDomain!.domain, filter: 'all' })}>
                 <Text style={[styles.value, { color: c.muted }]}>
-                  <Text style={mono}>{ins.topDomain.domain}</Text>
+                  <Text style={{ color: c.text, fontFamily: t.fonts.mono }}>{ins.topDomain.domain}</Text>
                   {` · ${ins.topDomain.company} · `}
                   <Text style={mono}>{num(ins.topDomain.hits)}</Text>
                   {ins.topDomain.hits === 1 ? ' lookup' : ' lookups'}
@@ -175,7 +177,7 @@ function Ready({ summary, contacts, demo, error, onCopied }: { summary: Summary;
       </Section>
 
       <Text style={[styles.meta, { color: c.muted }]}>Tap a domain for its company; long-press to copy it.</Text>
-      <Text style={[styles.meta, { color: c.muted }]}>{noticeFor(src)}</Text>
+      <InfoNote src={src} />
     </>
   );
 }
@@ -187,7 +189,7 @@ function Key({ label, value, sub, border }: { label: string; value: string; sub?
   const c = t.colors;
   return (
     <View style={[styles.key, border && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: c.separator }]} accessible accessibilityLabel={`${label}: ${value}${sub ? `, ${sub}` : ''}`}>
-      <Text style={[styles.keyNum, { color: c.text, fontFamily: t.fonts.mono }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}>{value}</Text>
+      <Text style={[styles.keyNum, { color: c.text, fontVariant: ['tabular-nums'] }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}>{value}</Text>
       <Text style={[styles.keyLabel, { color: c.muted }]}>{label}</Text>
       {sub ? <Text style={[styles.keyLabel, { color: c.muted }]}>{sub}</Text> : null}
     </View>

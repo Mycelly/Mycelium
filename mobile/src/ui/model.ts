@@ -18,17 +18,21 @@ export interface TableRow {
   refused: number;
 }
 
-/** Every domain in the data (trackers and others) with counts, first and last seen, and its blocking status. */
+/**
+ * Every domain in the data (trackers and others) with counts, first and last seen, and its blocking status.
+ * Every number (hits, refused, first/last) comes from `contacts`, so a row never mixes time ranges.
+ */
 export function domainTable(contacts: Contact[], tracked: BlockDomain[], yours: ReadonlySet<string>): TableRow[] {
   const known = new Map(tracked.map((d) => [d.domain, d]));
   const by = new Map<string, TableRow>();
   for (const c of contacts) {
     const r = by.get(c.domain);
     if (!r) {
-      by.set(c.domain, { domain: c.domain, company: c.company, category: c.category, hits: 1, firstSeen: c.timestamp, lastSeen: c.timestamp, status: 'other', blockedBy: null, allowedBy: null, refused: 0 });
+      by.set(c.domain, { domain: c.domain, company: c.company, category: c.category, hits: 1, firstSeen: c.timestamp, lastSeen: c.timestamp, status: 'other', blockedBy: null, allowedBy: null, refused: c.status === 'blocked' ? 1 : 0 });
       continue;
     }
     r.hits++;
+    if (c.status === 'blocked') r.refused++;
     if (c.timestamp < r.firstSeen) r.firstSeen = c.timestamp;
     if (c.timestamp > r.lastSeen) r.lastSeen = c.timestamp;
   }
@@ -38,7 +42,6 @@ export function domainTable(contacts: Contact[], tracked: BlockDomain[], yours: 
       r.status = d.status;
       r.blockedBy = d.blockedBy;
       r.allowedBy = d.allowedBy;
-      r.refused = d.refused;
     } else {
       r.blockedBy = coveredBy(r.domain, yours);
       if (r.blockedBy) r.status = 'yours';
