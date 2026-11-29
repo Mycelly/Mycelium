@@ -1,10 +1,10 @@
-// Jetson brain HTTP server (B2 rules + B3d local LLM: summary on /analyze, why/fix on /explain; env LLM=off for rules
+// Jetson brain HTTP server (B2 rules + B3d local LLM: summary on /analyze, why/fix on /explain, A1 answers on /ask; env LLM=off for rules
 // only, /analyze?fast=1 skips the summary). Node 20+, no deps.
 //   node tools/brain/server.mjs   (PORT env, default 8787)
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { analyze, loadBadlists, loadState, loadTrackers, saveState, STATE_FILE } from './rules.mjs';
-import { MODEL, RULES_ONLY, TOP_N, explain, ruleExplain, summarize, warmup } from './llm.mjs';
+import { ASK_BUSY, LIMITS_ASK, MODEL, RULES_ONLY, TOP_N, answer, askFacts, explain, ruleExplain, summarize, warmup } from './llm.mjs';
 
 export const MAX_BODY = 1024 * 1024;
 export { MODEL };
@@ -57,6 +57,15 @@ export function validateExplain(b) {
     if (f[k] !== undefined && !(Array.isArray(f[k]) && f[k].every(isStr))) return `finding.${k} must be strings`;
   }
   return null;
+}
+
+/** Returns an error message, or null when the /ask body {question, snapshot} is valid. */
+export function validateAsk(b) {
+  if (!isObj(b)) return 'body must be a JSON object';
+  if (!isStr(b.question) || !b.question.trim()) return 'question must be a string';
+  if (b.question.length > LIMITS_ASK.question) return `question over ${LIMITS_ASK.question} characters`;
+  const err = validate(b.snapshot);
+  return err ? `snapshot: ${err}` : null;
 }
 
 /** Rule findings (no LLM). Stores only the last snapshot's domains. */
@@ -117,7 +126,7 @@ export function createServer(opts = {}) {
       if (req.method !== 'GET') return send(res, 405, { error: 'method not allowed' });
       return send(res, 200, { ok: true, model: MODEL });
     }
-    if (path === '/analyze' || path === '/explain') {
+    if (path === '/analyze' || path === '/explain' || path === '/ask') {
       if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
       let text;
       try {
@@ -131,6 +140,15 @@ export function createServer(opts = {}) {
         body = JSON.parse(text);
       } catch {
         return send(res, 400, { error: 'invalid JSON' });
+      }
+      if (path === '/ask') {
+        const err = validateAsk(body);
+        if (err) return send(res, 400, { error: err });
+        if (llm === false) return send(res, 200, { answer: ASK_BUSY, ai: false, model: RULES_ONLY, llm: { ms: 0, status: 'LLM off' } });
+        // Rule findings (not stored) give the model the same titles the app shows.
+        const { findings } = ruleReply(body.snapshot, { stateFile: opts.stateFile, trackers, badlists, save: false });
+        const facts = askFacts(body.snapshot, { trackers, findings });
+        return send(res, 200, await answer(body.question.trim(), facts, llm));
       }
       if (path === '/explain') {
         const err = validateExplain(body);

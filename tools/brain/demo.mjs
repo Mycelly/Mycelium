@@ -1,6 +1,8 @@
 // Demo with timing: POST /analyze (rules + AI summary), then POST /explain for the top finding (kind why or fix),
 // twice (second one from cache).
 //   node tools/brain/demo.mjs [brainUrl=http://127.0.0.1:8787] [snapshot=fixtures/snapshot-night.json] [why|fix]
+// A1: POST /ask with timing per question (3 default questions):
+//   node tools/brain/demo.mjs <brainUrl> <snapshot> ask ["question" ...]
 import fs from 'node:fs';
 
 const url = (process.argv[2] ?? 'http://127.0.0.1:8787').replace(/\/+$/, '');
@@ -17,7 +19,23 @@ async function call(path, body) {
 
 const llm = (j) => (j.llm ? `, LLM ${j.llm.status} in ${j.llm.ms} ms` : '');
 
+async function askDemo() {
+  const snapshot = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const qs = process.argv.slice(5).length ? process.argv.slice(5)
+    : ['Which company got the most tracker lookups?', 'Did any app use the microphone at night?', 'What is my bank balance?'];
+  const times = [];
+  for (const q of qs) {
+    const a = await call('/ask', JSON.stringify({ question: q, snapshot }));
+    times.push(a.ms);
+    console.log(`== ${q}\n  ${a.j.answer}\n  (${a.ms} ms, ai ${a.j.ai}${llm(a.j)})`);
+  }
+  console.log(`\n== timing: ${times.map((t) => `${t} ms`).join(', ')}`);
+}
+
 try {
+  if (kind === 'ask') {
+    await askDemo();
+  } else {
   const a = await call('/analyze', fs.readFileSync(file, 'utf8'));
   console.log(`== /analyze: ${a.ms} ms, ai ${a.j.ai}, model ${a.j.model}${llm(a.j)}`);
   console.log(`summary: ${a.j.summary}`);
@@ -31,6 +49,7 @@ try {
   const c = await call('/explain', body);
   console.log(`\n== /explain again: ${c.ms} ms, cached ${c.j.cached}`);
   console.log(`\n== timing: analyze ${a.ms} ms, explain ${e.ms} ms, cached explain ${c.ms} ms`);
+  }
 } catch (err) {
   console.error(`brain error at ${url}: ${err.message}`);
   process.exitCode = 1;

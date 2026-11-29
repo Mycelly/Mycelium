@@ -1,7 +1,7 @@
 // Brain LLM step (B3g). /analyze: the local Ollama model writes only the summary (1 sentence). /explain: it
 // writes "why" or "fix" for ONE finding on demand. Findings, evidence and actions always come from the rules.
 // Any failure or > 6 s -> rule text with ai:false; the server log says why and shows the rejected text. Node 20+.
-import { mustKeepOf, rawPaths } from './rules.mjs';
+import { appLabel, localClock, matchSuffix, mustKeepOf, norm, rawPaths, toMs } from './rules.mjs';
 
 export { rawPaths };
 export const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://127.0.0.1:11434';
@@ -15,10 +15,15 @@ export const OPTIONS = {
   summary: { temperature: 0.2, num_predict: 80 },
   why: { temperature: 0.2, num_predict: 120 },
   fix: { temperature: 0.2, num_predict: 200 },
+  answer: { temperature: 0.2, num_predict: 120 },
 };
 export const LIMITS = { summary: 25, why: 40, fixSteps: 3, step: 30 };
 
 const SEV = { high: 0, medium: 1, low: 2 };
+// /ask: answer <= 60 words from the snapshot facts only; 8 s or Ollama down -> ASK_BUSY.
+export const LIMITS_ASK = { words: 60, question: 300, timeoutMs: 8_000, domains: 30, access: 30 };
+export const ASK_NOT_IN_DATA = "I can't see that in your data.";
+export const ASK_BUSY = 'The Jetson is busy, try again.';
 // Honest wording: never claim clean/safe (there are findings), never accuse.
 const BANNED = /\b(clean|safe|no threats?|nothing (to worry|wrong|found)|no (known )?(signs|issues|problems)|spy(ing|ware)?|steal(s|ing)?|hack(ed|er|ing)?|malware|virus|stalk(s|ing|er)?|unauthori[sz]ed|illegal(ly)?|illicit|malicious|suspicious|without (your |the user'?s? )?(permission|consent|knowledge)|secretly|harmful( content)?|(at|a|any|serious|potential|security|privacy) risks?|dangerous|compromised|misuse[ds]?|threats?|(privacy|security) (concerns?|issues?))\b/i;
 // A seen fact must not be hedged ("may have used").
@@ -49,6 +54,14 @@ const SYSTEM = {
     'You rewrite the fix steps of ONE privacy finding in plain words. Input: JSON {title, detail, fix:[steps], mustInclude:[paths]}.',
     `Output ONLY JSON {"fix":["step", ...]} with at most ${LIMITS.fixSteps} short steps.`,
     'Copy every string in mustInclude exactly, character for character, into a step. Use no other "Settings >" paths.', HONEST,
+  ].join(' '),
+  answer: [
+    'You answer ONE question from a phone owner about their own phone data. Input: JSON {question, facts}.',
+    `Output ONLY JSON {"answer":"<plain words, at most ${LIMITS_ASK.words} words>"}.`,
+    'Use ONLY the facts. No general knowledge, no advice that is not in the facts, no guesses about what is not there.',
+    `If the facts do not answer the question, answer exactly "${ASK_NOT_IN_DATA}"`,
+    'Example (other data, do not copy): "Most tracker lookups (12) went to Google; Weather used location at 02:40."',
+    `Never use these words: ${PROMPT_BANNED.join(', ')}. Never say clean, safe or nothing found.`, HONEST,
   ].join(' '),
 };
 
@@ -260,4 +273,59 @@ export async function warmup(opts = {}) {
     console.error(`LLM warmup failed (${model}):`, e.name === 'TimeoutError' ? 'timeout' : e.message);
     return false;
   }
+}
+
+const count = (xs, key) => {
+  const m = new Map();
+  for (const x of xs) {
+    const k = key(x);
+    const e = m.get(k) ?? { n: 0, x };
+    m.set(k, { n: e.n + 1, x: e.x });
+  }
+  return [...m.values()].sort((a, b) => b.n - a.n);
+};
+
+/** Small facts object from a /analyze snapshot (+ optional rule findings): only what the answer may use. */
+export function askFacts(snap, { trackers = {}, findings = [], clockOf = localClock } = {}) {
+  const blockedSet = new Set((snap.blocked ?? []).map(norm));
+  const ls = (snap.lookups ?? []).map((l) => {
+    const domain = norm(l.domain);
+    const hit = l.company ? null : matchSuffix(domain, trackers);
+    const ms = toMs(l.timestamp);
+    return { domain, company: l.company ?? hit?.value.company ?? null, category: l.category ?? hit?.value.category ?? null,
+      blocked: l.status === 'blocked' || blockedSet.has(domain), time: ms === null ? null : clockOf(ms) };
+  });
+  const tr = ls.filter((l) => l.company);
+  return {
+    device: snap.device ?? null,
+    window: snap.window ?? null,
+    lookups: ls.length,
+    trackerLookups: tr.length,
+    companies: count(tr, (l) => l.company).map(({ n, x }) => ({ company: x.company, category: x.category, lookups: n })),
+    domains: count(ls, (l) => l.domain).slice(0, LIMITS_ASK.domains).map(({ n, x }) => ({
+      domain: x.domain, company: x.company, lookups: n, blocked: x.blocked,
+      times: ls.filter((l) => l.domain === x.domain && l.time).map((l) => l.time).slice(0, 3) })),
+    apps: (snap.apps ?? []).map((a) => ({ app: appLabel(a.app), hits: a.hits ?? null, domains: a.domains ?? [] })),
+    access: (snap.access ?? []).slice(0, LIMITS_ASK.access).map((a) => {
+      const ms = toMs(a.timestamp);
+      return { app: appLabel(a.app), permission: a.permission, time: ms === null ? null : clockOf(ms) };
+    }),
+    blocked: [...blockedSet],
+    findings: bySeverity(findings).slice(0, TOP_N).map(({ severity, title }) => ({ severity, title })),
+  };
+}
+
+/** {question, facts} -> {answer, ai, model, llm:{ms,status}}. Rejected text -> ASK_NOT_IN_DATA; failure -> ASK_BUSY. */
+export async function answer(question, facts, opts = {}) {
+  const model = opts.model ?? MODEL;
+  const r = await ask('answer', { question, facts }, { timeoutMs: LIMITS_ASK.timeoutMs, ...opts });
+  if (!r.json) {
+    console.error(`LLM answer ${r.why} in ${r.ms} ms (${model})`);
+    return { answer: ASK_BUSY, ai: false, model: RULES_ONLY, llm: { ms: r.ms, status: r.why } };
+  }
+  const v = r.json.answer;
+  const c = checkText(v, LIMITS_ASK.words, JSON.stringify(facts));
+  const status = c.text ? 'ok' : `rejected: ${c.reason}`;
+  console[c.text ? 'log' : 'error'](`LLM answer ${status} in ${r.ms} ms (${model})${c.text ? '' : ` text ${shown(v)}`}`);
+  return { answer: c.text ?? ASK_NOT_IN_DATA, ai: Boolean(c.text), model: c.text ? model : RULES_ONLY, llm: { ms: r.ms, status } };
 }

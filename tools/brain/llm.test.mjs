@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { addNotes, checkFix, checkText, checkWhy, clearCache, explain, invents, rawPaths, settingsPaths, summarize, summaryStats, trimWords, warmup, LIMITS, RULES_ONLY, TOP_N } from './llm.mjs';
+import { ASK_BUSY, ASK_NOT_IN_DATA, LIMITS_ASK, askFacts, addNotes, checkFix, checkText, checkWhy, clearCache, explain, invents, rawPaths, settingsPaths, summarize, summaryStats, trimWords, warmup, LIMITS, RULES_ONLY, TOP_N } from './llm.mjs';
 import { createServer } from './server.mjs';
 
 const rules = {
@@ -413,4 +413,88 @@ test('why: vague, hedged or evidence-free text -> rule detail', quiet(async () =
     assert.deepEqual([r.ai, r.why], [false, mic.detail], t);
   }
   assert.equal(checkWhy('The microphone can pick up speech near the phone.', mic).text, 'The microphone can pick up speech near the phone.');
+}));
+
+// A1: POST /ask
+const askBody = (question) => ({ question, snapshot: JSON.parse(snap) });
+
+test('askFacts: counts, companies, apps and access come from the snapshot only', () => {
+  const f = askFacts(JSON.parse(snap), { trackers: { 'appsflyer.com': { company: 'AppsFlyer', category: 'analytics' } }, clockOf: () => '2026-11-29 03:30' });
+  assert.equal(f.lookups, 6);
+  assert.equal(f.trackerLookups, 4);
+  assert.deepEqual(f.companies[0], { company: 'Google', category: 'analytics', lookups: 2 });
+  assert.ok(f.companies.some((c) => c.company === 'AppsFlyer'));
+  assert.ok(f.apps.some((a) => a.app === 'Flashlight' && a.hits === 9));
+  assert.deepEqual(f.access[1], { app: 'Flashlight', permission: 'microphone', time: '2026-11-29 03:30' });
+  assert.deepEqual(f.blocked, ['doubleclick.net']);
+});
+
+test('POST /ask: accepted answer, request uses json, num_predict 120, keep_alive 30m', quiet(async () => {
+  reply = chat({ answer: 'Flashlight used the microphone at night, which may not fit a flashlight.' });
+  const { srv, base } = await brain({ url, model: 'fake-model' });
+  const r = await post(base, '/ask', askBody('Did any app use the microphone?'));
+  const j = await r.json();
+  srv.close();
+  assert.equal(r.status, 200);
+  assert.equal(j.answer, 'Flashlight used the microphone at night, which may not fit a flashlight.');
+  assert.equal(j.ai, true);
+  assert.equal(j.model, 'fake-model');
+  assert.equal(lastReq.body.format, 'json');
+  assert.equal(lastReq.body.options.num_predict, 120);
+  assert.equal(lastReq.body.keep_alive, '30m');
+  const user = JSON.parse(lastReq.body.messages[1].content);
+  assert.equal(user.question, 'Did any app use the microphone?');
+  assert.equal(user.facts.lookups, 6);
+  assert.match(lastReq.body.messages[0].content, /I can't see that in your data\./);
+  assert.match(lastReq.body.messages[0].content, /unauthorized/);
+}));
+
+test('POST /ask: answer cut to 60 words', quiet(async () => {
+  reply = chat({ answer: 'Google '.repeat(80) });
+  const { srv, base } = await brain({ url });
+  const j = await (await post(base, '/ask', askBody('Who?'))).json();
+  srv.close();
+  assert.equal(j.answer.split(/\s+/).length, LIMITS_ASK.words);
+  assert.ok(j.answer.endsWith('…'));
+}));
+
+test('POST /ask: banned, accusing, hedged or invented answers -> "I can\'t see that in your data."', quiet(async () => {
+  for (const a of ['Your phone is clean.', 'Flashlight is spying on you.', 'Flashlight may have used the microphone.',
+    'Google got 4000 lookups.', 'Most went to tiktok.com.', '']) {
+    reply = chat({ answer: a });
+    const { srv, base } = await brain({ url });
+    const j = await (await post(base, '/ask', askBody('Anything?'))).json();
+    srv.close();
+    assert.equal(j.answer, ASK_NOT_IN_DATA, a);
+    assert.equal(j.ai, false, a);
+    assert.match(j.llm.status, /^rejected/, a);
+  }
+}));
+
+test('POST /ask: slow (> timeout) or down Ollama -> "The Jetson is busy, try again."', quiet(async () => {
+  reply = () => ({ hang: true });
+  const { srv, base } = await brain({ url, timeoutMs: 200 });
+  const j = await (await post(base, '/ask', askBody('Who?'))).json();
+  srv.close();
+  assert.equal(j.answer, ASK_BUSY);
+  assert.equal(j.llm.status, 'timeout');
+  const down = await brain({ url: 'http://127.0.0.1:1' });
+  const d = await (await post(down.base, '/ask', askBody('Who?'))).json();
+  down.srv.close();
+  assert.equal(d.answer, ASK_BUSY);
+  const off = await brain(false);
+  const o = await (await post(off.base, '/ask', askBody('Who?'))).json();
+  off.srv.close();
+  assert.equal(o.answer, ASK_BUSY);
+  assert.equal(LIMITS_ASK.timeoutMs, 8000);
+}));
+
+test('POST /ask: bad bodies -> 400', quiet(async () => {
+  const { srv, base } = await brain(false);
+  for (const b of [{}, { question: '', snapshot: {} }, { question: 'x'.repeat(301), snapshot: { lookups: [] } },
+    { question: 'Who?' }, { question: 'Who?', snapshot: { lookups: 'no' } }]) {
+    const r = await post(base, '/ask', b);
+    assert.equal(r.status, 400, JSON.stringify(b).slice(0, 60));
+  }
+  srv.close();
 }));
