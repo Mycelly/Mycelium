@@ -11,9 +11,10 @@ import type { Contact } from '../../types';
 import { useBlocking } from '../blocking';
 import {
   analyzeSnapshot, ASK_CHIPS, askBrain, type AskReply, BRAIN_LABEL, type BrainFinding, MAX_QUESTION, type BrainReply, blockDomainsOf, buildSnapshot, explainFinding,
-  type ExplainKind, type ExplainReply, loadBrainUrl, onBrainUrl, type Severity,
+  type ExplainKind, type ExplainReply, loadBrainUrl, onBrainUrl, type ReportData, type Severity,
 } from '../brain';
 import { useSource } from '../live';
+import { useReport } from '../privacyReport';
 import { Card } from './Card';
 import { Pill, SoftButton, type Tone } from './parts';
 
@@ -43,13 +44,15 @@ export function BrainCard({ contacts, demo }: { contacts: Contact[]; demo: boole
   const [reply, setReply] = useState<BrainReply | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  const { state: rs } = useReport();
+  const report = rs.kind === 'ready' ? rs.report : null;
 
   const run = async () => {
     if (!url) return;
     setBusy(true);
     setError(null);
     try {
-      setReply(await analyzeSnapshot(url, buildSnapshot(contacts, { demo, blocked: canBlock ? b.list : [] })));
+      setReply(await analyzeSnapshot(url, buildSnapshot(contacts, { demo, blocked: canBlock ? b.list : [], report })));
       setAll(false);
     } catch (e) {
       setError(errText(e));
@@ -80,6 +83,11 @@ export function BrainCard({ contacts, demo }: { contacts: Contact[]; demo: boole
             <SoftButton label={reply ? 'Analyze again' : 'Analyze with Jetson'} icon="sparkles" primary onPress={() => void run()} />
           )}
           {error ? <Text style={[TYPE.footnote, { color: c.danger }]}>{error}</Text> : null}
+          {report ? null : (
+            <Pressable accessibilityRole="link" onPress={() => router.push('/apps')} hitSlop={8}>
+              <Text style={[TYPE.footnote, { color: c.accent }]}>Import your App Privacy Report to see permission + tracker links</Text>
+            </Pressable>
+          )}
         </>
       )}
       {reply && url ? (
@@ -94,12 +102,16 @@ export function BrainCard({ contacts, demo }: { contacts: Contact[]; demo: boole
           ) : null}
         </Animated.View>
       ) : null}
-      {url ? <AskBox url={url} contacts={contacts} demo={demo} blocked={canBlock ? b.list : []} /> : null}
+      {url ? <AskBox url={url} contacts={contacts} demo={demo} blocked={canBlock ? b.list : []} report={report} /> : null}
     </Card>
   );
 }
 
-function AskBox({ url, contacts, demo, blocked }: { url: string; contacts: Contact[]; demo: boolean; blocked: string[] }) {
+// Chip answers and fact sentences come straight from the data; busy / "can't see" texts get no label.
+const NO_LABEL = ["I can't see that in your data.", 'The Jetson is busy, try again.'];
+const askLabel = (r: AskReply) => (r.ai && !NO_LABEL.includes(r.answer) ? BRAIN_LABEL : NO_LABEL.includes(r.answer) ? null : 'From your data');
+
+function AskBox({ url, contacts, demo, blocked, report }: { url: string; contacts: Contact[]; demo: boolean; blocked: string[]; report: ReportData | null }) {
   const t = useTheme();
   const c = t.colors;
   const [q, setQ] = useState('');
@@ -116,7 +128,7 @@ function AskBox({ url, contacts, demo, blocked }: { url: string; contacts: Conta
     setReply(null);
     setAsked(text);
     try {
-      setReply(await askBrain(url, text, buildSnapshot(contacts, { demo, blocked })));
+      setReply(await askBrain(url, text, buildSnapshot(contacts, { demo, blocked, report })));
       setQ('');
     } catch (e) {
       setError(errText(e));
@@ -155,7 +167,7 @@ function AskBox({ url, contacts, demo, blocked }: { url: string; contacts: Conta
           <Text style={[TYPE.footnote, { color: c.muted }]}>{asked}</Text>
           <Text style={[TYPE.body, { color: c.text }]}>{reply.answer}</Text>
           {demo ? <Text style={[TYPE.footnote, { color: c.demoText }]}>Based on demo data</Text> : null}
-          <Text style={[TYPE.footnote, { color: c.muted }]}>{reply.ai ? BRAIN_LABEL : 'Standard reply (not written by the AI)'}</Text>
+          {askLabel(reply) ? <Text style={[TYPE.footnote, { color: c.muted }]}>{askLabel(reply)}</Text> : null}
         </Animated.View>
       ) : null}
     </View>

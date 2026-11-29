@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { importPrivacyReport, summarize } from '../index';
-import { parsePrivacyAccess } from '../privacyReport';
+import { byPermission, parsePrivacyAccess } from '../privacyReport';
 
 const fixture = readFileSync(new URL('../fixtures/privacy-report.ndjson', import.meta.url), 'utf8');
 
@@ -47,4 +47,18 @@ test('parses access rows: one per use, end-only kept, broken rows skipped, newes
   ]);
   assert.deepEqual(parsePrivacyAccess(fixture.split('\n')[1]), [], 'network-only report has no access rows');
   for (const t of ['', 'hello']) assert.throws(() => parsePrivacyAccess(t), /does not look like an App Privacy Report/);
+});
+
+test('byPermission: per permission apps, uses and last time', () => {
+  const at = (h) => `2026-11-28T0${h}:00:00.000Z`;
+  assert.deepEqual(byPermission([
+    { app: 'b', permission: 'camera', timestamp: at(1) },
+    { app: 'a', permission: 'camera', timestamp: at(3) },
+    { app: 'b', permission: 'camera', timestamp: at(2) },
+    { app: 'a', permission: 'location', timestamp: at(4) },
+  ]), [
+    { permission: 'camera', uses: 3, last: at(3), apps: [{ app: 'b', uses: 2 }, { app: 'a', uses: 1 }] },
+    { permission: 'location', uses: 1, last: at(4), apps: [{ app: 'a', uses: 1 }] },
+  ]);
+  assert.deepEqual(byPermission([]), []);
 });

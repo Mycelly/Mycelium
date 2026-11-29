@@ -105,6 +105,9 @@ export const localClock = (ms) => {
   const d = new Date(ms);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
+const offsetDate = (ms, min) => new Date(ms + min * 60_000);
+/** "YYYY-MM-DD HH:MM" at a fixed offset from UTC (minutes). */
+export const offsetClock = (ms, min) => offsetDate(ms, min).toISOString().slice(0, 16).replace('T', ' ');
 const isNight = (ms, hourOf) => ms !== null && hourOf(ms) < 6;
 const groupBy = (xs, f) => {
   const m = new Map();
@@ -190,9 +193,11 @@ export function mustKeepOf(fix = []) {
 export function analyze(snap, opts = {}) {
   const trackers = opts.trackers ?? {};
   const badlists = opts.badlists ?? {};
-  const hourOf = opts.hourOf ?? localHour;
+  // Phone's offset from UTC (minutes) when sent, so times read as on the phone; else the brain's own zone.
+  const off = Number.isFinite(snap.utcOffsetMinutes) ? snap.utcOffsetMinutes : null;
+  const hourOf = opts.hourOf ?? (off === null ? localHour : (ms) => offsetDate(ms, off).getUTCHours());
   const prev = opts.prev ?? null;
-  const clockOf = opts.clockOf ?? localClock;
+  const clockOf = opts.clockOf ?? (off === null ? localClock : (ms) => offsetClock(ms, off));
   const timeOf = (ms) => clockOf(ms).slice(-5);
   const names = opts.appNames ?? APP_NAMES;
   const label = (id) => appLabel(id, names);

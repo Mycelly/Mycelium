@@ -66,3 +66,21 @@ export function parsePrivacyAccess(text: string): PermissionAccess[] {
   for (const e of ends) if (!e.id || !begun.has(e.id)) out.push(e.row);
   return out.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
 }
+
+export interface PermissionRow { permission: string; uses: number; last: string; apps: { app: string; uses: number }[] }
+
+/** Permission uses grouped by permission (most uses first); apps by uses; last = newest timestamp. */
+export function byPermission(access: PermissionAccess[]): PermissionRow[] {
+  const m = new Map<string, { uses: number; last: string; apps: Map<string, number> }>();
+  for (const a of access) {
+    const r = m.get(a.permission) ?? { uses: 0, last: a.timestamp, apps: new Map<string, number>() };
+    r.uses++;
+    if (a.timestamp > r.last) r.last = a.timestamp;
+    r.apps.set(a.app, (r.apps.get(a.app) ?? 0) + 1);
+    m.set(a.permission, r);
+  }
+  return [...m].map(([permission, r]) => ({
+    permission, uses: r.uses, last: r.last,
+    apps: [...r.apps].map(([app, uses]) => ({ app, uses })).sort((a, b) => b.uses - a.uses || a.app.localeCompare(b.app)),
+  })).sort((a, b) => b.uses - a.uses || a.permission.localeCompare(b.permission));
+}

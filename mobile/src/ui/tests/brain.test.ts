@@ -97,11 +97,11 @@ test('/ask snapshot adds each lookup hour in phone local time', () => {
   assert.equal(ASK_CHIPS.length, 3);
 });
 
-test('askBrain: sends question + snapshot with hours; LLM off -> busy text; clear errors', async () => {
+test('askBrain: sends question + snapshot with hours; chip answered from data; clear errors', async () => {
   const b = await brain();
   try {
     const r = await askBrain(b.url, '  What happened last night?  ', buildSnapshot(mockContacts, { demo: true }));
-    assert.equal(r.answer, 'The Jetson is busy, try again.');
+    assert.match(r.answer, /at night \(00:00 to 06:00\)/i, 'chip answered from the data, no AI needed');
     assert.equal(r.ai, false);
     await assert.rejects(askBrain(b.url, '   ', buildSnapshot([], { demo: true })), /Type a question first/);
   } finally {
@@ -117,4 +117,38 @@ test('askBrain: sends question + snapshot with hours; LLM off -> busy text; clea
   assert.equal(sent.question, 'Who?');
   assert.match(sent.snapshot.lookups[0].hour, /^\d{2}:\d{2}$/);
   await assert.rejects(askBrain('http://127.0.0.1:1', 'Who?', buildSnapshot([], { demo: true })), /Could not reach the Jetson at http:\/\/127\.0\.0\.1:1/);
+});
+
+test('snapshot with an imported report: report rows keep their app, live rows have none, access sent, phone offset', () => {
+  const live = [{ domain: 'app-measurement.com', company: 'Google', category: 'analytics', timestamp: '2026-11-29T10:00:00.000Z', status: 'default' }];
+  const report = {
+    contacts: [{ domain: 'graph.facebook.com', company: 'Meta', category: 'social', timestamp: '2026-11-29T10:00:20.000Z', status: 'default', app: 'com.example.flashlight' }],
+    access: [{ app: 'com.example.flashlight', permission: 'location', timestamp: '2026-11-29T10:00:00.000Z' }],
+  };
+  const s = buildSnapshot(live, { demo: false, report });
+  assert.deepEqual(s.lookups.map((l) => [l.domain, l.app]), [['graph.facebook.com', 'com.example.flashlight'], ['app-measurement.com', undefined]]);
+  assert.ok(!('app' in s.lookups[1]));
+  assert.deepEqual(s.access, report.access);
+  assert.deepEqual(s.apps, [{ app: 'com.example.flashlight', domains: ['graph.facebook.com'], hits: 1 }]);
+  assert.equal(s.utcOffsetMinutes, -new Date().getTimezoneOffset());
+  const none = buildSnapshot(live, { demo: false, report: null });
+  assert.deepEqual([none.access, none.apps, none.lookups.length], [[], [], 1]);
+});
+
+test('permission + trackers finding from a report, times in the phone offset (rules only)', async () => {
+  const b = await brain();
+  try {
+    const report = {
+      contacts: [{ domain: 'graph.facebook.com', company: 'Meta', category: 'social', timestamp: '2026-11-29T10:00:20.000Z', status: 'default', app: 'com.example.flashlight' }],
+      access: [{ app: 'com.example.flashlight', permission: 'location', timestamp: '2026-11-29T10:00:00.000Z' }],
+    };
+    const snap = { ...buildSnapshot([], { demo: false, report }), utcOffsetMinutes: 240 };
+    const r = await analyzeSnapshot(b.url, snap);
+    const f = r.findings.find((x) => x.id === 'permission-then-trackers-com-example-flashlight-location');
+    assert.ok(f, 'finding present');
+    assert.match(f.detail, /used location at 14:00 /);
+    assert.equal(f.evidence[0], 'Flashlight (com.example.flashlight), location, 2026-11-29 14:00');
+  } finally {
+    await b.close();
+  }
 });

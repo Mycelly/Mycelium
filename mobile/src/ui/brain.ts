@@ -1,6 +1,7 @@
 // Jetson brain client (tools/brain): build the snapshot, call /analyze, /explain and /ask, keep the address.
 // No React here (tested with node --test). Web test mode stores the address in localStorage (secureStore.web.ts).
 import * as SecureStore from '../secureStore';
+import type { PermissionAccess } from '../capture/privacyReport';
 import type { Contact } from '../types';
 
 export type Severity = 'high' | 'medium' | 'low';
@@ -24,10 +25,12 @@ export const MAX_QUESTION = 300;
 export interface Snapshot {
   device: string;
   window: string;
-  lookups: { domain: string; company: string | null; category: string | null; timestamp: string; status: string; hour?: string }[];
+  lookups: { domain: string; company: string | null; category: string | null; timestamp: string; status: string; app?: string; hour?: string }[];
   apps: { app: string; domains: string[]; hits: number }[];
   access: { app: string; permission: string; timestamp: string; hour?: string }[];
   blocked: string[];
+  /** Phone's offset from UTC in minutes, so the brain writes times in the phone's local time. */
+  utcOffsetMinutes: number;
 }
 
 export const BRAIN_LABEL = 'Written by the local AI on your Jetson';
@@ -48,11 +51,21 @@ export function normalizeUrl(raw: string): string | null {
   }
 }
 
-/** Newest MAX_LOOKUPS lookups; apps only from report data (contacts with an app). No permission data in the app yet. */
-export function buildSnapshot(contacts: Contact[], { demo, blocked = [] }: { demo: boolean; blocked?: string[] }): Snapshot {
-  const newest = [...contacts].sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, MAX_LOOKUPS);
+/** Imported App Privacy Report: its network rows (with app) and permission uses. */
+export interface ReportData { contacts: Contact[]; access: PermissionAccess[] }
+
+/**
+ * Live lookups (no app) + the imported report's rows (with app), newest MAX_LOOKUPS. Apps and access only from the
+ * report. now sets the time zone offset (tests).
+ */
+export function buildSnapshot(
+  contacts: Contact[],
+  { demo, blocked = [], report, now = new Date() }: { demo: boolean; blocked?: string[]; report?: ReportData | null; now?: Date },
+): Snapshot {
+  const all = [...contacts, ...(report?.contacts ?? [])];
+  const newest = [...all].sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, MAX_LOOKUPS);
   const apps = new Map<string, { domains: Set<string>; hits: number }>();
-  for (const c of contacts) {
+  for (const c of all) {
     if (!c.app) continue;
     const a = apps.get(c.app) ?? { domains: new Set<string>(), hits: 0 };
     a.domains.add(c.domain);
@@ -62,10 +75,11 @@ export function buildSnapshot(contacts: Contact[], { demo, blocked = [] }: { dem
   return {
     device: demo ? 'Demo phone' : 'This phone',
     window: '24h',
-    lookups: newest.map((c) => ({ domain: c.domain, company: c.company, category: c.category, timestamp: c.timestamp, status: c.status })),
+    lookups: newest.map((c) => ({ domain: c.domain, company: c.company, category: c.category, timestamp: c.timestamp, status: c.status, ...(c.app ? { app: c.app } : {}) })),
     apps: [...apps].map(([app, a]) => ({ app, domains: [...a.domains], hits: a.hits })),
-    access: [],
+    access: (report?.access ?? []).map((a) => ({ app: a.app, permission: a.permission, timestamp: a.timestamp })),
     blocked: demo ? [] : blocked,
+    utcOffsetMinutes: -now.getTimezoneOffset(),
   };
 }
 

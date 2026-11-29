@@ -222,3 +222,12 @@ test('permission then trackers: 61 s is outside the window, unknown permission i
   assert.ok(!has(run(snap('bluetooth', 10))));
   assert.ok(has(run(snap('photoLibrary', 5))), 'alias photoLibrary -> photos');
 });
+
+test('utcOffsetMinutes: times and night hours in the phone zone', () => {
+  const snap = { utcOffsetMinutes: 240, lookups: [], access: [{ app: 'com.example.flashlight', permission: 'microphone', timestamp: '2026-11-28T22:30:00Z' }] };
+  const r = analyze(snap, { trackers, badlists }); // no hourOf/clockOf: uses the snapshot offset
+  const mic = r.findings.find((f) => f.id === 'night-permission-com-example-flashlight-microphone');
+  assert.ok(mic, '22:30 UTC is 02:30 at +4, so night');
+  assert.equal(mic.title, 'Flashlight used the microphone at 02:30');
+  assert.match(mic.evidence[0], /2026-11-29 02:30$/);
+});
