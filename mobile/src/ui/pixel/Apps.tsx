@@ -12,7 +12,7 @@ const STEPS = [
   'Tap Save App Activity at the bottom and save the file to Files.',
   'Tap Choose report file below and pick it. It ends in .ndjson.',
 ];
-const PRIVACY = 'The file is read on this phone. It is not uploaded and not saved: it is gone when you close the app.';
+const PRIVACY = 'The file is read on this phone and not saved: it is gone when you close the app. It is sent only if you set a Jetson address and tap Analyze or Ask on Home: then its apps, domains and permission uses go to that Jetson.';
 
 /** Pixel Apps: App Privacy Report import. Apps also appear as islands on Home. */
 export function PixelApps() {

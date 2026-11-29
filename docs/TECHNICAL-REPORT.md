@@ -56,7 +56,7 @@ blocked. The Shield result is separate and later: §2 row 4. They are the only u
 | 4 | **Shield ("Block known trackers")**: one switch per ID that refuses every listed tracker domain from its **first** lookup, with Allow exceptions | **Tested on device** (Sat 28 Nov ~23:40 Tbilisi, Luka's iPhone: with Shield on, `api.segment.io` failed to load, many tracker lookups were refused at once, apps worked in a short check) · deployed 17:27 UTC, live `1b0d1536` · 11 of the 70 server tests |
 | 5 | **Blocking at the DNS layer**: blocked names get `0.0.0.0` / `::`, tracker answers TTL-capped to 10 s | **Automated tests only** on the server (70 tests) + **live smoke test 21/21 tonight**; effective on device for **new** lookups |
 | 6 | **Expo Go app** (SDK 58): Home, Live, Apps, Settings, two designs (Soft/Pixel), guided setup, block buttons, **Block known trackers** with Allow/Undo and "Confirmed: N lookups refused", multiple devices; **takes the website's recovery key** (Setup > "Already use the Mycelium website? Use its recovery key") and then shows that ID's lookups | **Tested on device**: live data, App Privacy Report import, the website's recovery key accepted with that ID's lookups shown (commit `cebe121`). **The Shield switch, Allow/Undo and the refusal count are covered by tests only** (commit `af78b30`) — **not confirmed on a phone** yet; some screens not retested after tonight's changes |
-| 7 | **App Privacy Report import**, read on the phone and in the browser, never uploaded | **Tested on device** in the app; browser import **automated tests + headless Edge only** |
+| 7 | **App Privacy Report import**, read on the phone and in the browser; the website never uploads it, the app sends it only to a Jetson brain the user set up, on Analyze or Ask (plain HTTP, added Nov 29) | **Tested on device** in the app; browser import **automated tests + headless Edge only** |
 | 8 | **Android per-app capture** (local VPN, UID attribution): the pre-event app in `app/` + `engine/`, and `android-clean/` (Kotlin + Compose rebuild, built today) | `app/`: **tested on device** before the event. `android-clean/`: **built today and ran on koiafk's Xiaomi 15T**; the later Network tab redesign has **no confirmed phone run**; engine tests passed in an earlier CI run today |
 | 9 | **Live per-app attribution on iPhone** | **Not possible** with a free Apple ID (§7). Do not claim it |
 | 10 | **Per-app on the paid roadmap**: a packet tunnel VPN plus the imported report, apps attached as "these apps contacted this company", never to a single live lookup | **Planned** (§10) |
@@ -69,7 +69,7 @@ flowchart LR
     apps["Apps and Safari"]
     prof["DNS profile<br/>com.apple.dnsSettings.managed"]
     expo["Mycelium app<br/>Expo Go, SDK 58"]
-    report["App Privacy Report<br/>.ndjson (stays on phone)"]
+    report["App Privacy Report<br/>.ndjson (read on phone)"]
   end
 
   subgraph cf["Cloudflare, free plan"]
@@ -89,7 +89,7 @@ flowchart LR
   expo -->|"Bearer secret: /logs, /blocks, /shield"| worker
   site -->|"reads, blocks, Shield"| worker
   expo -.->|"import"| report
-  report -.->|"apps only, never uploaded"| expo
+  report -.->|"apps only; to a Jetson only on Analyze/Ask"| expo
 ```
 
 - `POST /new` returns `{secret, id}` with `id = base32(SHA-256(secret))[:24]`. The profile carries only the id, so

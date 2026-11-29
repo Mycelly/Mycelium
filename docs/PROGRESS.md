@@ -1,3 +1,5 @@
+> Old note about the Android app (`app/`, `engine/`) from before Hack Days Georgia 2026; not about the iPhone app (`mobile/`).
+
 # Progress (unattended terrarium rebuild, branch ui-polish)
 - Done: T1 theme swap (island palette day/night, Auto = phone clock 20-06 night, translucent top bar on Home, slim status pill, type bar + Colors legend hidden).
 - Done: T2 scripts/gen_sprites.py (201 sprites, atlas.json, docs/SPRITES.md, docs/sprites_contact.png), garden/Sprites.kt atlas loader + fallback.

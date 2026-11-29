@@ -1,3 +1,5 @@
+> Old note about the Android app (`app/`, `engine/`) from before Hack Days Georgia 2026; not about the iPhone app (`mobile/`).
+
 # Needs you (one line each)
 - Phone blocks adb taps: enable Developer options > USB debugging (Security settings) so dialogs/sheets can be tested by script.
 - Start protection once (accept Android's VPN dialog) and use 2-3 watched apps so the garden has live data.

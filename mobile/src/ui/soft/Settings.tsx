@@ -37,7 +37,7 @@ function BrainSettings({ input }: { input: object[] }) {
   return (
     <Card index={3} style={styles.form}>
       <Text style={[styles.cardTitle, { color: c.text }]}>Jetson brain</Text>
-      <Text style={[styles.small, { color: c.muted }]}>Address of the brain on your Jetson. Home sends the shown data there when you tap Analyze with Jetson. It stays on your network.</Text>
+      <Text style={[styles.small, { color: c.muted }]}>Address of the brain on your Jetson. When you tap Analyze or Ask on Home, the shown lookups, your block list and any imported App Privacy Report (apps, domains, permission uses) go to this address over plain HTTP, not encrypted. The brain keeps the last analyzed domain names to spot new ones. Use only a Jetson you control.</Text>
       <View style={styles.field}>
         <Text style={[styles.label, { color: c.text }]}>Address</Text>
         <TextInput value={text} onChangeText={setText} placeholder="192.168.55.1:8787" placeholderTextColor={c.faint} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={input} onSubmitEditing={() => void save()} />

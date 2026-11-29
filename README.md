@@ -24,7 +24,8 @@ App check (tracker companies looked up while you use one app: a time window, not
 devices, an Apps view from the iPhone's App Privacy Report (the only place app names appear), and Block / Allow /
 Undo for tracker domains (Mycelium server or NextDNS). Three views of the same data, chosen on first open and in
 Settings > Appearance: **Simple** (one big number, plain words), **Detailed** (charts, filters) and **Pro** (dense
-domain table, search, sort, block list, export).
+domain table, search, sort, block list, export). Optional: a check by our brain on your own Jetson (see
+[Jetson brain](#jetson-brain-optional-toolsbrain)).
 
 ## How it works
 
@@ -39,7 +40,8 @@ App / website ──secret──> /logs ─────┘ matches domains again
 - Tracker list and matching come from our Android app (`engine/`), the same code on phone, website and server tests.
 - Blocking: domains on your list (and their subdomains) get `0.0.0.0` / `::` answers. **Block known trackers**
   (Shield, per ID) does the same for every domain on the tracker list from its first lookup, except domains you allow.
-- Per-app view: the iPhone's own App Privacy Report, read on the phone, never uploaded.
+- Per-app view: the iPhone's own App Privacy Report, read on the phone and not saved. It is sent only to a Jetson
+  brain whose address you typed, when you tap Analyze or Ask (see [Where your data goes](#where-your-data-goes)).
 - Free: Cloudflare Workers + D1 free plan, Expo Go. No Mac, no paid Apple account.
 
 ## Honest limits
@@ -67,6 +69,67 @@ App / website ──secret──> /logs ─────┘ matches domains again
   removing the profile fixes it at once. Anyone can use the public server, so strangers count too.
 - Anyone with your profile link can send lookups under your ID (noise) and test whether a domain is blocked for it.
   They cannot read your lookups or change your list.
+
+## Jetson brain (optional, `tools/brain/`)
+
+A small Node server (port 8787) that runs on an NVIDIA Jetson and gives a plain-language check of the data the app
+shows. Setup, service and env: [tools/brain/README.md](tools/brain/README.md).
+
+- **In the app:** Settings > Jetson brain: type its address (for example `192.168.55.1:8787`). Home (Simple,
+  Detailed, Pro) then shows **Analyze with Jetson** (summary and findings with Why it matters / How to fix) and
+  **Ask about your data** (three question chips and a text box). Nothing is sent until you tap one; what is sent is
+  in [Where your data goes](#where-your-data-goes).
+- **Rules find everything** (`rules.mjs`): top tracker companies, domains new since the last Analyze, night lookups
+  (00:00-06:00), permission use at night, a permission that may not fit the app (a guess, said so), a permission
+  use followed by tracker lookups within 60 s, apps with the most tracker companies, and matches on local bad lists.
+  Each finding has evidence and fix steps; a Block action shows only for a live source that can block, asks first,
+  and demo data never blocks.
+- **What the local model does:** Ollama on the Jetson (default `qwen2.5:3b`) only writes text: the one-sentence
+  summary, Why it matters / How to fix for one finding, and the wording of answers to typed questions, rephrasing
+  fact sentences the code built from your data.
+- **What it does not do:** it does not find, add or remove findings, evidence or Block actions, and it does not
+  count. Text with numbers, domains or times that are not in the facts, or with accusing or vague words, is
+  rejected and the rule text is shown instead. The three chips are answered from the facts without the model.
+  When the model is slow (over 6 s, 8 s for Ask) or down, you get rule text ("The Jetson is busy, try again." for
+  Ask). AI text is labelled "Written by the local AI on your Jetson"; the rest says "Standard summary (not written
+  by the AI)", "Standard explanation" or "From your data". `LLM=off` runs rules only. The 3b model can still get
+  things wrong: in a live test after the last wording guard, 2 of 4 AI summaries were accepted.
+- **Device switch:** with a laptop added (Settings > Devices > Add laptop: a DNS-over-HTTPS link with its own
+  Mycelium ID for Chrome, Edge, Brave or Firefox, or the Mac profile page), Home shows **iPhone | Laptop | All
+  devices**. Demo mode always shows it, with made-up laptop data. All devices merges both lists with each row
+  tagged, and blocking is off there (one block list cannot cover both). The Jetson gets the shown device's name.
+- **Permission view:** Apps > Permissions, from the permission rows of an imported App Privacy Report: per
+  permission, which apps used it, how often and the last time (phone time). The brain's permission rules use the
+  same rows.
+
+## Progress, Nov 28-29 (Tbilisi time, from git history)
+
+- **Nov 28, 00:39-03:37:** shared Expo base; first app screens; NextDNS capture and App Privacy Report import with
+  tests. 03:37 role swap.
+- **Nov 28, 04:00-05:20:** own DNS-over-HTTPS server (Cloudflare Worker + D1) deployed; live data and report import
+  passed on Luka's iPhone (04:39); website passed on a real iPhone (04:57); Start monitoring in one tap, more devices.
+- **Nov 28, 07:00-13:10:** blocking (server block list, capture API, Block / Undo in Soft); Pixel design.
+- **Nov 28, 15:30-23:45:** Soft iOS pass and older designs removed; faster blocking and install page; website
+  blocking and redesign; Pixel terrarium; Block known trackers on server, website and app.
+- **Nov 29, 04:00-05:45:** Install profile fix after a USB diagnosis; App check; Take action per company. 05:45
+  roles changed again.
+- **Nov 29, 07:00-13:25:** three views (Simple, Detailed, Pro), themes and fonts, shared hour chart, demo data over
+  24 h. In parallel: web test mode, Jetson brain (rules, local model, systemd service, Ask), Jetson card in the app,
+  device switch, permission view.
+- **Nov 29, 13:32:** Jetson brain, device switch and permission views merged into main (tag `known-good-8`).
+
+## Not tested yet
+
+- **The Jetson brain from a real iPhone: never tried.** Analyze, Why it matters / How to fix and Ask were tested
+  from the laptop (the app's `brain.ts`, mostly demo data; Analyze and Why also in web test mode in headless
+  Chrome) against the brain and the Jetson's model. Not tried: plain HTTP from Expo Go on iOS, iOS's Local Network
+  prompt, the iPhone and the Jetson on the same network, and Block from a finding with a live source.
+- The brain with real live lookups and a real App Privacy Report together (rule tests use fixtures and demo data).
+- The device switch with a real laptop: the laptop link in a browser, Laptop and All devices on the phone. Separate
+  lookups per ID were checked only on a local copy of the server.
+- The Permissions section with a real report on the iPhone.
+- Website blocking on an iPhone; the Android/Samsung check; whether blocks apply to hotspot devices; iCloud Private
+  Relay; the Mac profile.
 
 The Android app was built before Hack Days Georgia 2026 by koiafk and LukaPh16, about half each.
 
@@ -124,10 +187,19 @@ The Android app was built before Hack Days Georgia 2026 by koiafk and LukaPh16, 
       - Linked the Expo project for publishing; `docs/design/DEMO.md` (demo script, second-iPhone checklist),
         `docs/RESEARCH-LUKA.md` (competitors, pricing, pitch facts); tested the app on Luka's iPhone (live data,
         App Privacy Report import) and lent it for every iPhone test.
-  - **From Nov 29, 05:45 (agreed by both):** koiafk took over app troubleshooting and all app UI, building on
-    Luka's Soft and Pixel work: the three views (Simple, Detailed, Pro) with a first-open chooser, built on the
-    Soft design; Pixel is kept in the code but hidden. Luka researches a Jetson integration (a phone integrity check station): research
-    only, not built.
+  - **From Nov 29, 05:45 (agreed by both):**
+    - **koiafk:** app troubleshooting and app UI, building on Luka's Soft and Pixel work: the three views (Simple,
+      Detailed, Pro) with a first-open chooser, built on the Soft design (Pixel kept in the code but hidden); Pro
+      Overview; themes, fonts, density and corners in Appearance; UI polish; the shared tracker hour chart and
+      consistent counts, checked with screenshots on the iPhone; demo data over 24 h and Block list fixes; hotspot
+      notice, limits and demo prep; credits; merged Luka's Jetson work into main.
+    - **Luka (LukaPh16):** the Jetson brain (`tools/brain/`), first planned as research (`docs/brain-plan.md`), then
+      built: HTTP server, rules, local model through Ollama, `/ask` with a fact sheet, systemd service, tests with a
+      fake Ollama, timing runs on the Jetson. In the app: the Jetson address in Settings and the Jetson card on Home
+      (`ui/brain.ts`, `ui/soft/BrainCard.tsx`); web test mode (`expo start --web`); the iPhone / Laptop / All
+      devices switch with demo laptop data (`ui/DeviceSwitch.tsx`, `ui/deviceSelection.ts`, laptop setup in
+      `capture/devices.ts`); App Privacy Report permission rows (`capture/privacyReport.ts`) and the Permissions
+      section in Apps.
 - Task lists: [docs/TASKS-KOIAFK.md](docs/TASKS-KOIAFK.md), [docs/TASKS-LUKA.md](docs/TASKS-LUKA.md).
 
 Mycelium shows which domains and trackers your phone contacts. No account and no analytics. Live capture on iPhone uses our own small DNS server (`server/`), described below.
@@ -164,7 +236,18 @@ Mycelium shows which domains and trackers your phone contacts. No account and no
   NextDNS does not see which app made a lookup. Domains you block are added to your NextDNS denylist, which
   NextDNS stores.
 - On device: the secret or API key (secure storage), tracker matching and stats. An imported App Privacy Report
-  is read on the phone and not sent anywhere.
+  is read on the phone and not saved; it is sent only to the Jetson brain, as below.
+- **Jetson brain (optional, nothing is sent until you type an address in Settings and tap Analyze or Ask on Home):**
+  each tap sends to that address over **plain HTTP (not encrypted, no login; the brain has no HTTPS)**: the newest
+  3,000 lookups shown on Home (domain, company, category, time, blocked or not; with All devices, both devices'),
+  the device name, your block list (only for a live source that can block), the phone's time zone offset, and, if a
+  report is imported, its app IDs with their domains, lookup counts and times, and its permission uses (app,
+  permission, time). Ask also sends your question; Why it matters / How to fix send that one finding. In demo mode
+  it sends the demo data, plus an imported report if there is one. The brain listens on all network interfaces and
+  answers anyone who can reach it, so others on that network could read the data or send their own. On the Jetson
+  it keeps the last Analyze's domain names and device name (`tools/brain/out/state.json`, to spot new domains),
+  explanations in memory until it restarts, and its log can hold up to 300 characters of rejected AI text (which
+  can name apps or domains). The model runs on the Jetson (Ollama at `127.0.0.1`); the brain calls nothing else.
 - Stop: remove the profile in Settings > General > VPN & Device Management.
 
 **Website (`server/public/`, served by the same Worker):** the same Mycelium server capture as above, from

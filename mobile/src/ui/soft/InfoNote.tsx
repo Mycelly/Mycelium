@@ -12,7 +12,7 @@ import { Text } from '../../theme/Text';
 export function shortNotice(src: CaptureSource | null): string {
   if (src === 'mycelium') return "Lookups go to our server on Cloudflare and are deleted after 24 h. Hotspot devices can appear here. DNS can't say which app.";
   if (src === 'nextdns') return "NextDNS receives your lookups. DNS can't say which app.";
-  if (src === 'demo') return 'Demo data, made up. Nothing leaves this phone.';
+  if (src === 'demo') return 'Demo data, made up. Nothing leaves this phone unless you use the Jetson brain.';
   return 'Nothing is sent until you start monitoring.';
 }
 

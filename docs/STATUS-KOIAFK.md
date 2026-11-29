@@ -1,6 +1,13 @@
 # Status — koiafk (Sun Nov 29)
 
 ## Now
+- Docs and wording pass (Nov 29 ~14:00, on known-good-8, no feature or layout change): README Jetson brain section,
+  Nov 28-29 progress, Not tested yet list, Who built what for Nov 29 (Luka's Jetson work is built, not research
+  only). Privacy texts corrected: with a Jetson address, Analyze/Ask send lookups, device name, block list and the
+  report's apps, domains and permission uses over plain HTTP (README, docs/DEMO.md, TECHNICAL-REPORT row 7 and
+  diagram labels, BrainCard, Settings Jetson note,
+  Apps privacy line in Soft and Pixel, demo notices). Old Android notes (PROGRESS, NEEDS_ME, REPORT) marked.
+  Tests: mobile 101/101, tsc, export ios. CLAUDE.md Ownership still says "research only, not built" (shared, ask).
 - Second pass (Nov 29 ~13:25, screenshots on the iPhone): demo data (`mocks.ts`) spread over 24 h, same 15
   lookups and counts, still labelled. Log shows categories capitalised like other screens. Tools > Block list
   subtitle no longer repeats the demo notice. Block list: demo/not-set-up state explains itself with Start

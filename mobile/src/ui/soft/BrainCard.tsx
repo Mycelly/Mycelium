@@ -75,7 +75,7 @@ export function BrainCard({ contacts, demo }: { contacts: Contact[]; demo: boole
       ) : (
         <>
           <Text style={[TYPE.footnote, { color: c.muted }]}>
-            {`Sends ${demo ? 'the demo data' : "This phone's lookups"} to your Jetson at ${url}. Nothing leaves your network.`}
+            {`Analyze and Ask send ${demo ? 'the demo lookups' : 'the lookups shown here and your block list'}, plus any imported App Privacy Report (apps, domains, permission uses), to ${url} over plain HTTP. It is not encrypted, so others on that network could read it.`}
           </Text>
           {busy ? (
             <View style={styles.row}><ActivityIndicator color={c.muted} /><Text style={[TYPE.body, { color: c.muted }]}>Asking the Jetson…</Text></View>

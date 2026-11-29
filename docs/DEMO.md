@@ -39,7 +39,8 @@ not instant: the phone keeps answers up to about 15 seconds and the server re-re
 not a website). Tap **Undo** to refuse it again.
 
 **2:05 Which apps (30 s).** Activity > Which apps use trackers > Choose report file > the saved report. "Live data
-can't name the app; Apple's own App Privacy Report can. We read it on the phone; nothing is uploaded or saved."
+can't name the app; Apple's own App Privacy Report can. We read it on the phone and don't save it. It only leaves
+the phone if you set a Jetson address and tap Analyze or Ask; then it goes to that Jetson."
 
 **2:35 Close (25 s).** "Mycelium sees domain names only, never page contents or messages. Our server and
 Cloudflare see every domain; the server deletes lookups after 24 hours. Remove the profile in Settings any time
@@ -61,6 +62,10 @@ and it stops at once."
 - **Who sees my lookups?** Our server and Cloudflare see every domain. The server stores time, domain and whether it
   was blocked for 24 hours (deleted by an hourly clean-up), under a random ID, without your IP address. Cloudflare
   sees your IP when the phone connects, like any website host.
+- **What does the Jetson get?** Only when you tap Analyze or Ask: the lookups shown on Home, the device name, your
+  block list and, if imported, the report's apps, domains and permission uses, over plain HTTP (not encrypted, no
+  login), so others on that network could read it. The model runs on the Jetson and only writes text; the rules
+  find everything. Not tried from a real iPhone yet.
 - **Which app made a lookup?** Not for live data: DNS doesn't carry that. App check is a time window, not proof.
   Only the App Privacy Report import names apps.
 - **How do you decide what is a tracker?** A list of 187 tracker domains from 103 companies, from our Android app,

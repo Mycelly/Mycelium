@@ -1,3 +1,5 @@
+> Old note about the Android app (`app/`, `engine/`) from before Hack Days Georgia 2026; not about the iPhone app (`mobile/`).
+
 # Terrarium rebuild: report (unattended run, branch ui-polish)
 
 ## Done
