@@ -3,7 +3,7 @@
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { analyze, loadBadlists, loadState, loadTrackers, saveState, STATE_FILE } from './rules.mjs';
-import { MODEL, RULES_ONLY, rewrite } from './llm.mjs';
+import { MODEL, RULES_ONLY, rewrite, warmup } from './llm.mjs';
 
 export const MAX_BODY = 1024 * 1024;
 export { MODEL };
@@ -125,5 +125,8 @@ export function createServer(opts = {}) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const port = Number(process.env.PORT ?? 8787);
-  createServer().listen(port, '0.0.0.0', () => console.log(`brain on :${port}`));
+  createServer().listen(port, '0.0.0.0', () => {
+    console.log(`brain on :${port}`);
+    if (process.env.LLM !== 'off') warmup();
+  });
 }

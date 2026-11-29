@@ -4,6 +4,8 @@
 export const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://127.0.0.1:11434';
 export const MODEL = process.env.MODEL ?? 'qwen2.5:3b';
 export const TIMEOUT_MS = 20_000;
+export const KEEP_ALIVE = process.env.KEEP_ALIVE ?? '30m';
+const WARMUP_MS = 120_000;
 export const RULES_ONLY = 'none (rules only)';
 
 const SEV = { high: 0, medium: 1, low: 2 };
@@ -65,29 +67,63 @@ export async function rewrite(rules, opts = {}) {
     summary: rules.summary,
     findings: rules.findings.map(({ id, severity, title, detail }) => ({ id, severity, title, detail })),
   };
-  try {
-    const res = await doFetch(`${url.replace(/\/+$/, '')}/api/chat`, {
+  const t0 = Date.now();
+  const signal = AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS);
+  const chat = (think) =>
+    doFetch(`${base(url)}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model,
         stream: false,
         format: 'json',
+        ...(think === false ? { think: false } : {}),
+        keep_alive: opts.keepAlive ?? KEEP_ALIVE,
         options: { temperature: 0 },
         messages: [
           { role: 'system', content: SYSTEM },
           { role: 'user', content: JSON.stringify(input) },
         ],
       }),
-      signal: AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS),
+      signal,
     });
+  try {
+    // think:false stops thinking models (qwen3) from spending the time budget thinking. If a model
+    // rejects the field (not documented), retry once without it inside the same time budget.
+    let res = await chat(false);
+    if (res.status === 400) res = await chat(undefined);
     if (!res.ok) throw new Error(`ollama ${res.status}`);
     const j = await res.json();
-    const merged = merge(rules, JSON.parse(j?.message?.content ?? ''));
+    const content = String(j?.message?.content ?? '').replace(/^[\s\S]*<\/think>/, '');
+    const merged = merge(rules, JSON.parse(content));
     if (!merged) throw new Error('bad LLM JSON shape');
+    console.log(`LLM ok in ${Date.now() - t0} ms (${model})`);
     return { ...merged, model };
   } catch (e) {
-    console.error('LLM skipped:', e.name === 'TimeoutError' ? 'timeout' : e.message);
+    console.error(`LLM skipped after ${Date.now() - t0} ms:`, e.name === 'TimeoutError' ? 'timeout' : e.message);
     return fallback;
+  }
+}
+
+const base = (url) => url.replace(/\/+$/, '');
+
+/** Loads the model at server start (empty messages = load only) and keeps it loaded. Never throws. */
+export async function warmup(opts = {}) {
+  const url = opts.url ?? OLLAMA_URL;
+  const model = opts.model ?? MODEL;
+  const t0 = Date.now();
+  try {
+    const res = await (opts.fetch ?? fetch)(`${base(url)}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, messages: [], keep_alive: opts.keepAlive ?? KEEP_ALIVE }),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? WARMUP_MS),
+    });
+    if (!res.ok) throw new Error(`ollama ${res.status}`);
+    console.log(`LLM warm in ${Date.now() - t0} ms (${model})`);
+    return true;
+  } catch (e) {
+    console.error(`LLM warmup failed (${model}):`, e.name === 'TimeoutError' ? 'timeout' : e.message);
+    return false;
   }
 }

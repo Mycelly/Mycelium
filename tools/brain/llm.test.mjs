@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { merge, rewrite, RULES_ONLY } from './llm.mjs';
+import { merge, rewrite, warmup, RULES_ONLY } from './llm.mjs';
 import { createServer } from './server.mjs';
 
 const rules = {
@@ -23,6 +23,7 @@ const clone = () => structuredClone(rules);
 // Fake Ollama: reply() decides the response per request; last request body is kept.
 let reply = () => ({ status: 200, body: {} });
 let lastReq = null;
+let reqs = [];
 let fake;
 let url;
 before(async () => {
@@ -31,7 +32,8 @@ before(async () => {
     req.on('data', (c) => (b += c));
     req.on('end', async () => {
       lastReq = { path: req.url, body: JSON.parse(b) };
-      const r = await reply();
+      reqs.push(lastReq);
+      const r = await reply(lastReq);
       if (r.hang) return; // never answers
       res.writeHead(r.status, { 'Content-Type': 'application/json' });
       res.end(typeof r.body === 'string' ? r.body : JSON.stringify(r.body));
@@ -44,16 +46,16 @@ after(() => fake.closeAllConnections() || fake.close());
 
 const chat = (content) => () => ({ status: 200, body: { message: { role: 'assistant', content: JSON.stringify(content) } } });
 const quiet = (fn) => async (...a) => {
-  const err = console.error;
-  console.error = () => {};
+  const { error, log } = console;
+  console.error = console.log = () => {};
   try {
     return await fn(...a);
   } finally {
-    console.error = err;
+    Object.assign(console, { error, log });
   }
 };
 
-test('sends /api/chat with JSON format, no stream, only text fields', async () => {
+test('sends /api/chat with JSON format, no stream, only text fields', quiet(async () => {
   reply = chat({ summary: 'S', findings: [] });
   await rewrite(clone(), { url, model: 'm1' });
   assert.equal(lastReq.path, '/api/chat');
@@ -63,7 +65,36 @@ test('sends /api/chat with JSON format, no stream, only text fields', async () =
   const sent = JSON.parse(lastReq.body.messages.at(-1).content);
   assert.deepEqual(Object.keys(sent.findings[0]).sort(), ['detail', 'id', 'severity', 'title']);
   assert.ok(!JSON.stringify(sent).includes('bad.example'), 'evidence/actions are not sent');
-});
+}));
+
+test('sends think:false and keep_alive; strips a leaked <think> block', quiet(async () => {
+  reply = () => ({ status: 200, body: { message: { content: '<think>hmm</think>{"summary":"After think.","findings":[]}' } } });
+  const r = await rewrite(clone(), { url, model: 'qwen3:1.7b', keepAlive: '10m' });
+  assert.equal(lastReq.body.think, false);
+  assert.equal(lastReq.body.keep_alive, '10m');
+  assert.equal(r.summary, 'After think.');
+  assert.equal(r.model, 'qwen3:1.7b');
+}));
+
+test('model that rejects think (400) is retried once without it', quiet(async () => {
+  reqs = [];
+  reply = (q) => ('think' in q.body ? { status: 400, body: { error: 'does not support thinking' } }
+    : chat({ summary: 'No-think model.', findings: [] })());
+  const r = await rewrite(clone(), { url, model: 'qwen2.5:3b' });
+  assert.equal(reqs.length, 2);
+  assert.equal(reqs[0].body.think, false);
+  assert.ok(!('think' in reqs[1].body));
+  assert.equal(r.summary, 'No-think model.');
+}));
+
+test('warmup loads the model with empty messages and keep_alive', quiet(async () => {
+  reply = () => ({ status: 200, body: { model: 'm1', message: { role: 'assistant', content: '' }, done_reason: 'load', done: true } });
+  assert.equal(await warmup({ url, model: 'm1' }), true);
+  assert.equal(lastReq.path, '/api/chat');
+  assert.deepEqual(lastReq.body.messages, []);
+  assert.equal(lastReq.body.keep_alive, '30m');
+  assert.equal(await warmup({ url: 'http://127.0.0.1:1', model: 'm1' }), false, 'never throws when down');
+}));
 
 test('merges text by id, keeps evidence/fix/action, ignores unknown ids, never adds', async () => {
   reply = chat({

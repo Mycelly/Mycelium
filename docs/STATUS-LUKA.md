@@ -19,6 +19,12 @@
   clean/safe/"no known signs" is rejected per field. Down, >20 s, bad JSON -> rule texts, `model: "none (rules only)"`.
   `LLM=off` = rules only. Tests 28/28 with a fake Ollama. Real run on laptop (qwen2.5-coder:7b): cold >20 s ->
   fallback; at 90 s it gave plain titles, and its "No known signs found" summary (wrong, 1 high) is now rejected.
+- B3b LLM speed (Nov 29): Jetson test: qwen2.5:3b and qwen3:1.7b both timed out, model warm and 100% GPU
+  (`ollama ps`), 33.7 tokens/s; qwen3 spent ~225 of 233 tokens thinking. Now: requests send `think: false` (if a
+  model answers 400, retried once without it; real Ollama accepts it on qwen2.5-coder too), `keep_alive` (env
+  KEEP_ALIVE, default 30m), a leaked `<think>...</think>` is stripped, warmup at server start (empty `messages` =
+  load only, docs.ollama.com API), server logs `LLM ok in N ms` / `LLM skipped after N ms`.
+  Tests: `node --test tools/brain/*.test.mjs` (Node 22 does not take a folder) 31/31.
 - W1 web test mode (Nov 29): `cd mobile; npx expo start --web` works, demo mode on all screens of Simple, Detailed
   and Pro (checked in headless Chrome). Web-only files (`*.web.ts`, never in the phone bundle):
   `src/secureStore.web.ts` (localStorage, NOT secure: demo or throwaway keys only), `capture/appCheckFile.web.ts`
