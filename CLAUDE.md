@@ -102,3 +102,10 @@ Designs: Soft (default) and Pixel only.
   So the VPN and Route A (NextDNS Private DNS) cannot be used at the same time on Android.
 - Data stays on device; the only optional network calls are the user-keyed AI call and opt-in Open-Meteo weather.
 - Xiaomi HyperOS: no battery restrictions, autostart on, or the VPN is killed in the background.
+
+## Test repo (Mycelium-test) — Luka
+- This is a TEST copy. Follow the GIT RULE above: never run git commands; print them for me.
+- Never deploy the server (`wrangler deploy`) and never touch the live server.
+- Work areas: tools/brain/ (Jetson), web test mode, permission data. Plan: docs/brain-plan.md.
+- Each step: do only that step, grep before reading, no re-reads, short replies.
+- End of step: files changed; tests run; how to test (laptop/web or Jetson); git commands for me; wait for "pushed".
