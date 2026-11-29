@@ -74,7 +74,7 @@ Roles swapped on Nov 28 2026 (before: koiafk did UI, Luka did capture) and chang
 (see README "Who built what"). Luka's earlier UI work stays credited to him.
 - koiafk: all of mobile/ (routes, ui, theme, capture), server/, tools/, app/ and engine/ (Android), docs/design,
   app troubleshooting, docs/STATUS-KOIAFK.md.
-- Luka: Jetson integration research (phone integrity check station; research only, not built), his research
+- Luka: Jetson brain (tools/brain/: rules, local model, Ask; built and merged into main), his research
   docs (docs/RESEARCH-LUKA.md and new research files), docs/STATUS-LUKA.md.
 - Shared, ask the human first: types.ts, mocks.ts, package.json, CLAUDE.md, README.md.
 - Tasks: docs/TASKS-KOIAFK.md, docs/TASKS-LUKA.md.
