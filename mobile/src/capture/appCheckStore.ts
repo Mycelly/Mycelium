@@ -1,17 +1,15 @@
 // Saved App checks: a JSON file in the app's documents folder on this phone. Never uploaded.
-import { File, Paths } from 'expo-file-system';
+import { readChecksText, writeChecksText } from './appCheckFile';
 import type { AppCheckResult } from './appCheck';
 
 export const MAX_CHECKS = 20;
-const FILE_NAME = 'app-checks.json';
-const file = () => new File(Paths.document, FILE_NAME);
 
 /** Newest first. A missing or broken file counts as empty. */
 export async function loadAppChecks(): Promise<AppCheckResult[]> {
   try {
-    const f = file();
-    if (!f.exists) return [];
-    const list: unknown = JSON.parse(await f.text());
+    const text = await readChecksText();
+    if (text === null) return [];
+    const list: unknown = JSON.parse(text);
     return Array.isArray(list) ? (list as AppCheckResult[]).filter((r) => r && typeof r.id === 'string' && Array.isArray(r.companies)) : [];
   } catch {
     return [];
@@ -19,9 +17,7 @@ export async function loadAppChecks(): Promise<AppCheckResult[]> {
 }
 
 function write(list: AppCheckResult[]) {
-  const f = file();
-  if (!f.exists) f.create();
-  f.write(JSON.stringify(list));
+  writeChecksText(JSON.stringify(list));
 }
 
 /** Adds (or replaces, same id) and keeps the newest MAX_CHECKS. Returns the new list. */

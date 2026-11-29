@@ -13,6 +13,9 @@ import { DataProvider } from '../ui/live';
 import { PrefsProvider, usePrefs } from '../ui/prefs';
 import { ReportProvider } from '../ui/privacyReport';
 import { ViewChooserScreen } from '../ui/ViewChooser';
+import { installWebAlert } from '../ui/webAlert';
+
+installWebAlert();
 
 function ThemedStack() {
   const { ready, design, viewChosen } = usePrefs();

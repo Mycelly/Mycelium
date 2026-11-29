@@ -1,4 +1,4 @@
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from '../secureStore';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { Appearance } from 'react-native';
 

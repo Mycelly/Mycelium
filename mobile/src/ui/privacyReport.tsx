@@ -38,7 +38,8 @@ export function ReportProvider({ children }: { children: ReactNode }) {
     setState({ kind: 'reading' });
     let text: string;
     try {
-      text = await new File(asset.uri).text();
+      // Web gives a browser File; expo-file-system has no web version.
+      text = asset.file ? await asset.file.text() : await new File(asset.uri).text();
     } catch {
       return setState({ kind: 'error', message: 'Could not read the file.' });
     }

@@ -5,7 +5,7 @@
 //   const devices = await listDevices();                 // this phone first, then others by date
 //   const config = await deviceConfig(devices[i].id);    // -> fetchContacts(config, since)
 //   const off = onDevicesChanged(reload);                // call off() on unmount
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from '../secureStore';
 import { Share } from 'react-native';
 
 import type { CaptureConfig } from '../types';

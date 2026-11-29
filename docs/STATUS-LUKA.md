@@ -1,5 +1,18 @@
 # Status — Luka
 
+## Test repo: brain plan (docs/brain-plan.md)
+- W1 web test mode (Nov 29): `cd mobile; npx expo start --web` works, demo mode on all screens of Simple, Detailed
+  and Pro (checked in headless Chrome). Web-only files (`*.web.ts`, never in the phone bundle):
+  `src/secureStore.web.ts` (localStorage, NOT secure: demo or throwaway keys only), `capture/appCheckFile.web.ts`
+  (saved checks in localStorage), `ui/webAlert.web.ts` (Alert -> browser alert/confirm; menus ask one choice at a
+  time). Privacy report import reads the browser File on web.
+  Fix: `Refresh` now passes style/children to RefreshControl. Web (and RN Android) put the ScrollView inside the
+  refreshControl element, so Home/Companies/Overview/Domains were blank there. Fix: hidden Pixel Home `/report` -> `/apps`.
+  Known on web: Reanimated easing falls back to linear; one dev warning (onLayout on Fragment); no haptics.
+  Hydration fix: web is pre-rendered on the server, so the sync `getItem` returns null on web and saved prefs
+  load via `getItemAsync` after mount (fixes "A tree hydrated but some attributes...").
+  Tests 76/76 (5 new in ui/tests/webMode.test.ts), tsc, export ios. Metro sometimes misses edits: `--clear`.
+
 ## Done
 - Task 1: `tools/dns-probe` (Node, no deps). Polls NextDNS logs, matches trackers.json like Trackers.kt,
   compares default vs `raw=1`, optional `--watch` and `--save` (only into git-ignored `out/`). Never prints the key.
