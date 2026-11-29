@@ -2,7 +2,7 @@
 // separate sentences. The 3 chips get fixed answers from these sentences. Typed questions: the AI may only rephrase
 // fact sentences; every number in its answer must sit in a fact sentence with the same words after it, else the
 // best-matching fact sentences are returned ("From your data"). Ollama down or > 8 s -> ASK_BUSY.
-import { ask, bySeverity, checkText, MODEL, PROMPT_BANNED, RULES_ONLY, TOP_N } from './llm.mjs';
+import { ask, bySeverity, checkText, DOMAIN, MODEL, numbers, PROMPT_BANNED, RULES_ONLY, stem, TOP_N } from './llm.mjs';
 import { appLabel, localClock, matchSuffix, norm, normPermission, toMs } from './rules.mjs';
 
 export const LIMITS_ASK = { words: 60, question: 300, timeoutMs: 8_000, companies: 8, domains: 5, apps: 5, nightList: 6, uses: 8, best: 3 };
@@ -132,7 +132,6 @@ export function chipAnswer(question, facts) {
 const MATCH = 2;
 const STOP = new Set('the a an and or of to in on at by for is are was were did do does my me i what which who how many much any app apps phone this that with from there have has most went go goes got get gets made make makes many much how'.split(' '));
 const words = (s) => s.toLowerCase().match(/[a-z][a-z0-9-]+/g)?.filter((w) => !STOP.has(w)) ?? [];
-const stem = (w) => (/ies$/.test(w) ? w.replace(/ies$/, 'y') : w.replace(/(?<!s)s$/, ''));
 
 /** Fact sentences that best match the question (null when nothing matches). */
 export const bestFacts = (question, facts) => matchFacts(question, facts)?.text ?? null;
@@ -163,22 +162,6 @@ export function matchFacts(question, facts) {
     n += w;
   }
   return { text: out.join(' '), score: top.s + (top.weight >= 1 ? 1 : 0) };
-}
-
-// Number tokens ("3", "03:30") with the unit words right after them ("tracker lookups"). Domains are masked first.
-const DOMAIN = /\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\b/gi;
-const UNITS = new Set(['lookup', 'time', 'tracker', 'company', 'domain', 'app', 'hour', 'minute', 'day', 'permission', 'use', 'night']);
-function numbers(text) {
-  const toks = text.replace(DOMAIN, 'site').toLowerCase().match(/\d{1,2}:\d{2}|\d+|[a-z]+/g) ?? [];
-  return toks.flatMap((t, i) => {
-    if (!/\d/.test(t)) return [];
-    const unit = [];
-    for (const w of toks.slice(i + 1).map(stem)) {
-      if (!UNITS.has(w)) break;
-      unit.push(w);
-    }
-    return [{ n: t, unit: unit.join(' ') }];
-  });
 }
 
 /** {text} or {reason}. Banned words etc. as /analyze; numbers must match a fact sentence; permission words only next to permission facts. */

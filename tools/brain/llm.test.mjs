@@ -105,6 +105,9 @@ test('summary falls back to the rule summary (ai:false): down, timeout, bad JSON
     [{ url }, chat({ summary: 'Your phone is clean.' })],
     [{ url }, chat({ summary: 'An app is spying on you.' })],
     [{ url }, chat({ summary: '12 apps may track you.' })],
+    [{ url }, chat({ summary: 'Flashlight tracked companies frequently.' })],
+    [{ url }, chat({ summary: 'Flashlight is tracking you.' })],
+    [{ url }, chat({ summary: 'Flashlight often contacts tracker companies.' })],
   ];
   for (const [opts, r] of cases) {
     if (r) reply = r;
@@ -115,6 +118,28 @@ test('summary falls back to the rule summary (ai:false): down, timeout, bad JSON
     assert.equal(res.summary, rules.summary);
     assert.ok(Date.now() - t < 2000);
   }
+}));
+
+test('summary states counts: "contacted 3 tracker companies" accepted; tracking verbs and vague words rejected', quiet(async () => {
+  const r3 = { summary: 'Rule summary.', findings: [{ id: 'a', severity: 'low', title: 'Flashlight contacts 3 tracker companies', detail: 'd', evidence: [], fix: [], action: null }] };
+  reply = chat({ summary: 'Flashlight contacted 3 tracker companies.' });
+  const ok = await summarize(structuredClone(r3), { url });
+  assert.deepEqual([ok.ai, ok.summary], [true, 'Flashlight contacted 3 tracker companies.']);
+  assert.match(lastReq.body.messages[0].content, /contacted 3 tracker companies/);
+  assert.match(lastReq.body.messages[0].content, /tracks you/);
+  for (const bad of ['Flashlight tracked companies frequently.', 'Flashlight tracks you.', 'Flashlight is tracking you heavily.']) {
+    reply = chat({ summary: bad });
+    const r = await summarize(structuredClone(r3), { url });
+    assert.equal(r.ai, false, bad);
+    assert.match(r.llm.status, /rejected: (banned|vague) word/, bad);
+  }
+  assert.equal(checkText('Flashlight contacted 3 tracker companies.', 25, 'Flashlight 3').text, 'Flashlight contacted 3 tracker companies.', '"tracker" is fine');
+  const r6 = { summary: '6 lookups, 4 tracker lookups to 3 companies.', findings: r3.findings };
+  reply = chat({ summary: '6 tracker lookups to 3 companies.' });
+  const wrong = await summarize(structuredClone(r6), { url });
+  assert.deepEqual([wrong.ai, wrong.llm.status], [false, 'rejected: count "6 tracker lookup" not as in the rules']);
+  reply = chat({ summary: '4 tracker lookups went to 3 companies.' });
+  assert.equal((await summarize(structuredClone(r6), { url })).ai, true);
 }));
 
 test('model that rejects think (400) is retried once without it', quiet(async () => {
@@ -344,7 +369,7 @@ test('summary prompt: says what was seen, forbids the accusing words', quiet(asy
   const sys = lastReq.body.messages[0].content;
   assert.match(sys, /Describe only what was seen/);
   assert.match(sys, /Examples .*"Notes used the microphone at night, which may not fit it\." "Most tracker lookups went to Google and Meta\."/);
-  assert.match(sys, /Never use these words: unauthorized, illegal, spying, malicious, hacked, stealing\./);
+  assert.match(sys, /Never use these words: unauthorized, illegal, spying, malicious, hacked, stealing, tracks you, tracking you, tracked\./);
 }));
 
 test('summary: any banned word -> rule summary after ONE try; accepted count goes up only on ok', quiet(async () => {

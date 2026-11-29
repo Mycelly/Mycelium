@@ -112,7 +112,8 @@ test('night-count case: "2 company lookups" / "3 app lookups" rejected -> the ni
 }));
 
 test('lookups vs permissions: lookup counts next to a permission are rejected', () => {
-  assert.match(checkAnswer('Flashlight tracked you most with 9 lookups, mostly for location and microphone access.', facts).reason, /mixes lookup counts with "location"/);
+  assert.match(checkAnswer('Flashlight made 9 lookups, mostly for location and microphone access.', facts).reason, /mixes lookup counts with "location"/);
+  assert.match(checkAnswer('Flashlight tracked you most with 9 lookups.', facts).reason, /banned word "tracked"/);
   assert.equal(checkAnswer('Flashlight made 9 lookups to 4 domains.', facts).text, 'Flashlight made 9 lookups to 4 domains.');
   assert.equal(checkAnswer('At night This phone made 3 lookups, and Flashlight used the microphone at 03:30.', facts).text,
     'At night This phone made 3 lookups, and Flashlight used the microphone at 03:30.');

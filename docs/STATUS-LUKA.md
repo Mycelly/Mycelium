@@ -128,6 +128,12 @@
   returned. LLM off: chips + sentences still work. App: BrainCard label "From your data" (brain.ts untouched, S4).
   Tests brain 58/58 (night-count and lookups-vs-permissions cases), app 44/44. Live via laptop brain + Jetson model:
   chips 3-48 ms, typed 0.7-1.5 s.
+  Jetson (026ba8f): night chip 97 ms, top app 17 ms, block 11 ms, typed microphone 0.9 s.
+- A3b honest summary (Nov 29): /analyze summary states counts/facts only ("Flashlight contacted 3 tracker
+  companies"). Guard (all AI text): tracks/tracked/tracking banned ("tracker" fine); summary also rejects vague
+  frequency words (frequently, often…) and any count whose unit words differ from the rule summary/titles
+  ("6 tracker lookups" vs "6 lookups") -> rule summary. Live: 2 of 4 AI summaries accepted, both fact-only.
+  Tests brain 59/59, app 46/46, tsc.
 
 ## Done
 - Task 1: `tools/dns-probe` (Node, no deps). Polls NextDNS logs, matches trackers.json like Trackers.kt,

@@ -21,10 +21,12 @@ export const LIMITS = { summary: 25, why: 40, fixSteps: 3, step: 30 };
 
 const SEV = { high: 0, medium: 1, low: 2 };
 // Honest wording: never claim clean/safe (there are findings), never accuse.
-const BANNED = /\b(clean|safe|no threats?|nothing (to worry|wrong|found)|no (known )?(signs|issues|problems)|spy(ing|ware)?|steal(s|ing)?|hack(ed|er|ing)?|malware|virus|stalk(s|ing|er)?|unauthori[sz]ed|illegal(ly)?|illicit|malicious|suspicious|without (your |the user'?s? )?(permission|consent|knowledge)|secretly|harmful( content)?|(at|a|any|serious|potential|security|privacy) risks?|dangerous|compromised|misuse[ds]?|threats?|(privacy|security) (concerns?|issues?))\b/i;
+const BANNED = /\b(clean|safe|no threats?|nothing (to worry|wrong|found)|no (known )?(signs|issues|problems)|spy(ing|ware)?|steal(s|ing)?|hack(ed|er|ing)?|malware|virus|stalk(s|ing|er)?|unauthori[sz]ed|illegal(ly)?|illicit|malicious|suspicious|without (your |the user'?s? )?(permission|consent|knowledge)|secretly|harmful( content)?|(at|a|any|serious|potential|security|privacy) risks?|dangerous|compromised|misuse[ds]?|threats?|(privacy|security) (concerns?|issues?)|track(s|ed|ing))\b/i;
+// Summary states counts: vague frequency words read as an accusation ("tracked companies frequently").
+const VAGUE = /\b(frequent(ly)?|often|constantly|continuously|heavily|aggressive(ly)?|a lot)\b/i;
 // A seen fact must not be hedged ("may have used").
 const HEDGED = /\b(may|might|could) have (been )?(used|accessed|looked|contacted|sent|made|turned|run|opened)\b/i;
-export const PROMPT_BANNED = ['unauthorized', 'illegal', 'spying', 'malicious', 'hacked', 'stealing'];
+export const PROMPT_BANNED = ['unauthorized', 'illegal', 'spying', 'malicious', 'hacked', 'stealing', 'tracks you', 'tracking you', 'tracked'];
 const HONEST = 'State what was seen plainly (e.g. "Notes used the microphone at 02:40"); use may or might only for guesses ' +
   '(for example about what an app needs). Never accuse anyone. Do not add facts, numbers, apps, domains or settings that are not in the input.';
 
@@ -34,7 +36,9 @@ const SYSTEM = {
     `Output ONLY JSON {"summary":"<one plain sentence, at most ${LIMITS.summary} words>"}.`,
     'Describe only what was seen, using the titles. Fill it only from the titles.',
     'Examples (other data, do not copy the names): "Notes used the microphone at night, which may not fit it."',
-    '"Most tracker lookups went to Google and Meta."',
+    '"Most tracker lookups went to Google and Meta." "Flashlight contacted 3 tracker companies."',
+    'State counts and facts only, with the numbers from the titles. Say an app "contacted" tracker companies; never that it tracks you.',
+    'No frequency words (frequently, often): use the numbers.',
     `Never use these words: ${PROMPT_BANNED.join(', ')}.`,
     'There are findings: never say clean, safe or nothing found. No advice.', HONEST,
   ].join(' '),
@@ -53,6 +57,29 @@ const SYSTEM = {
   ].join(' '),
 };
 
+export const stem = (w) => (/ies$/.test(w) ? w.replace(/ies$/, 'y') : w.replace(/(?<!s)s$/, ''));
+// Number tokens ("3", "03:30") with the unit words right after them ("tracker lookups"). Domains are masked first.
+const UNITS = new Set(['lookup', 'time', 'tracker', 'company', 'domain', 'app', 'hour', 'minute', 'day', 'permission', 'use', 'night']);
+export function numbers(text) {
+  const toks = text.replace(DOMAIN, 'site').toLowerCase().match(/\d{1,2}:\d{2}|\d+|[a-z]+/g) ?? [];
+  return toks.flatMap((t, i) => {
+    if (!/\d/.test(t)) return [];
+    const unit = [];
+    for (const w of toks.slice(i + 1).map(stem)) {
+      if (!UNITS.has(w)) break;
+      unit.push(w);
+    }
+    return [{ n: t, unit: unit.join(' ') }];
+  });
+}
+
+/** First number in text whose unit words ("6 tracker lookups") are in none of the sources ("6 lookups"), or null. */
+export function ungrounded(text, sources) {
+  const known = sources.flatMap(numbers);
+  const bad = numbers(text).find(({ n, unit }) => !known.some((k) => k.n === n && (n.includes(':') || !unit || k.unit === unit)));
+  return bad ? `${bad.n}${bad.unit ? ` ${bad.unit}` : ''}` : null;
+}
+
 /** Cuts to max words; marks a cut with "…". */
 export function trimWords(text, max) {
   const words = text.trim().split(/\s+/);
@@ -67,7 +94,7 @@ const firstSentence = (t) => t.trim().replace(/^(.+?[.!?])\s+\S[\s\S]*$/, '$1');
 
 // "No invented facts": every number and domain-like word in the AI text must be in the input.
 const NUM = /\d+/g;
-const DOMAIN = /\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\b/gi;
+export const DOMAIN = /\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\b/gi;
 /** First number or domain in out that is not in source, or null. */
 export function invents(out, source) {
   const src = source.toLowerCase();
@@ -190,7 +217,11 @@ export async function summarize(rules, opts = {}) {
   const input = { summary: rules.summary, findings: bySeverity(rules.findings).slice(0, TOP_N).map(({ severity, title }) => ({ severity, title })) };
   const r = await ask('summary', input, opts);
   const v = r.json?.summary;
-  const c = r.json ? checkText(typeof v === 'string' ? firstSentence(v) : v, LIMITS.summary, JSON.stringify(rules)) : { reason: r.why };
+  const vague = typeof v === 'string' ? v.match(VAGUE) : null;
+  // Counts must read as in the rule summary or a title: "6 tracker lookups" is wrong when the rules say "6 lookups".
+  const loose = typeof v === 'string' ? ungrounded(firstSentence(v), [rules.summary, ...rules.findings.map((f) => f.title)]) : null;
+  const c = !r.json ? { reason: r.why } : vague ? { reason: `vague word "${vague[0]}"` } : loose ? { reason: `count "${loose}" not as in the rules` }
+    : checkText(typeof v === 'string' ? firstSentence(v) : v, LIMITS.summary, JSON.stringify(rules));
   const s = c.text ?? null;
   const status = s ? 'ok' : r.json ? `rejected: ${c.reason}` : r.why;
   summaryStats.tries++;
