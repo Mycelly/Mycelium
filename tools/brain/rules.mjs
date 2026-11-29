@@ -123,10 +123,24 @@ const permFix = (app, perm) => [
   'If you do not use the app, delete it.',
 ];
 
+// Safety notes an AI rewrite must never drop (see mustKeepOf).
+export const SAFETY_NOTES = ['blocks for every app and website, not one app', 'check your apps still work'];
 const blockFix = (what) => [
-  `Tap Block to stop ${what} on this network list (blocks for every app and website, not one app).`,
-  'Check that the apps you need still work afterwards; undo the block if one breaks.',
+  `Tap Block to stop ${what} on this network list (${SAFETY_NOTES[0]}).`,
+  `Check your apps still work afterwards; undo the block if one breaks.`,
 ];
+
+/** "Settings > A > B" paths in a text as written (spaces tidied). */
+export function rawPaths(text) {
+  return [...String(text).matchAll(/Settings(?:\s*>\s*[^>:,.;"\n]+)+/g)].map((m) =>
+    m[0].split('>').map((s) => s.trim()).join(' > '));
+}
+
+/** What every fix text must keep: its Settings paths and the safety notes it has. */
+export function mustKeepOf(fix = []) {
+  const all = fix.join('\n').toLowerCase();
+  return [...new Set(fix.flatMap(rawPaths)), ...SAFETY_NOTES.filter((n) => all.includes(n))];
+}
 
 /**
  * Runs every rule. Pure apart from the options: returns {summary, findings, state}.
@@ -320,7 +334,7 @@ export function analyze(snap, opts = {}) {
 
   return {
     summary,
-    findings,
+    findings: findings.map((f) => ({ ...f, mustKeep: mustKeepOf(f.fix) })),
     state: { device: snap.device ?? null, savedAt: new Date(opts.now ?? Date.now()).toISOString(), domains: domainsNow },
   };
 }

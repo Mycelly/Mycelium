@@ -1,6 +1,9 @@
-// Brain LLM step (B3d). /analyze: the local Ollama model writes only the summary (1 sentence). /explain: it
+// Brain LLM step (B3f). /analyze: the local Ollama model writes only the summary (1 sentence). /explain: it
 // writes "why" or "fix" for ONE finding on demand. Findings, evidence and actions always come from the rules.
 // Any failure or > 6 s -> rule text with ai:false; the server log says why and shows the rejected text. Node 20+.
+import { mustKeepOf, rawPaths } from './rules.mjs';
+
+export { rawPaths };
 export const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://127.0.0.1:11434';
 export const MODEL = process.env.MODEL ?? 'qwen2.5:3b';
 export const TIMEOUT_MS = 6_000;
@@ -18,15 +21,17 @@ export const LIMITS = { summary: 25, why: 40, fixSteps: 3, step: 30 };
 const SEV = { high: 0, medium: 1, low: 2 };
 // Honest wording: never claim clean/safe (there are findings), never accuse.
 const BANNED = /\b(clean|safe|no threats?|nothing (to worry|wrong|found)|no (known )?(signs|issues|problems)|spy(ing|ware)?|steal(s|ing)?|hack(ed|er|ing)?|malware|virus|stalk(s|ing|er)?|unauthori[sz]ed|illegal(ly)?|illicit|malicious|suspicious|without (your |the user'?s? )?(permission|consent|knowledge)|secretly)\b/i;
+const PROMPT_BANNED = ['unauthorized', 'illegal', 'spying', 'malicious', 'hacked', 'stealing'];
 const HONEST = 'Say may or might. Never accuse anyone. Do not add facts, numbers, apps, domains or settings that are not in the input.';
 
 const SYSTEM = {
   summary: [
     'You sum up privacy findings for a phone owner. Input: JSON {summary, findings:[{severity,title}]}.',
     `Output ONLY JSON {"summary":"<one plain sentence, at most ${LIMITS.summary} words>"}.`,
-    'Say only what was seen, using the titles. Shape: "<app> used <permission>, which may not fit it, and',
-    '<company> got the most tracker lookups." Fill it only from the titles.',
-    'Never use the words unauthorized, illegal, suspicious, malicious, secretly or without permission.',
+    'Describe only what was seen, using the titles. Fill it only from the titles.',
+    'Examples (other data, do not copy the names): "Notes used the microphone at night, which may not fit it."',
+    '"Most tracker lookups went to Google and Meta."',
+    `Never use these words: ${PROMPT_BANNED.join(', ')}.`,
     'There are findings: never say clean, safe or nothing found. No advice.', HONEST,
   ].join(' '),
   why: [
@@ -61,12 +66,7 @@ export function invents(out, source) {
   return [...(out.match(NUM) ?? []), ...(out.match(DOMAIN) ?? [])].find((w) => !src.includes(w.toLowerCase())) ?? null;
 }
 
-/** "Settings > A > B" paths in a text as written (spaces tidied). */
-export function rawPaths(text) {
-  return [...String(text).matchAll(/Settings(?:\s*>\s*[^>:,.;"\n]+)+/g)].map((m) =>
-    m[0].split('>').map((s) => s.trim()).join(' > '));
-}
-/** Same, lower case, for comparing. */
+/** rawPaths, lower case, for comparing. */
 export const settingsPaths = (text) => rawPaths(text).map((p) => p.toLowerCase());
 
 /** {text} or {reason}. Rejects empty, banned (dishonest or accusing) words and invented facts. */
@@ -84,7 +84,15 @@ export function checkText(v, words, source) {
 const BLOCK_STEP = /^Tap Block\b|undo the block/i;
 export const splitFix = (fix = []) => ({ own: fix.filter((s) => !BLOCK_STEP.test(s)), block: fix.filter((s) => BLOCK_STEP.test(s)) });
 
-/** {steps} or {reason}. AI fix steps must keep every rule Settings path and add no other one. */
+const tidy = (t) => t.toLowerCase().replace(/\s*>\s*/g, ' > ').replace(/\s+/g, ' ');
+/** steps + "Note: …" for every mustKeep item (Settings path, safety note) that the steps lack. */
+export function addNotes(steps, mustKeep) {
+  const text = tidy(steps.join('\n'));
+  const lost = mustKeep.filter((k) => !text.includes(tidy(k)));
+  return [...steps, ...lost.map((k) => `Note: ${k[0].toUpperCase()}${k.slice(1)}.`)];
+}
+
+/** {steps} or {reason}. AI fix steps add no Settings path that is not in the rule (lost ones become notes). */
 export function checkFix(steps, finding) {
   if (!Array.isArray(steps) || !steps.length) return { reason: 'no steps' };
   if (steps.length > LIMITS.fixSteps) return { reason: `${steps.length} steps (max ${LIMITS.fixSteps})` };
@@ -96,9 +104,6 @@ export function checkFix(steps, finding) {
     out.push(c.text);
   }
   const rulePaths = (finding.fix ?? []).flatMap(settingsPaths);
-  const aiText = out.join('\n').replace(/\s*>\s*/g, ' > ').toLowerCase();
-  const missing = rulePaths.find((p) => !aiText.includes(p));
-  if (missing) return { reason: `missing path "${missing}"` };
   // AI path = a rule path (maybe with words after it) or a shorter start of one.
   const known = (p) => rulePaths.some((r) => p === r || p.startsWith(`${r} `) || r.startsWith(`${p} > `));
   const extra = out.flatMap(settingsPaths).find((p) => !known(p));
@@ -151,19 +156,28 @@ async function ask(kind, input, opts) {
   }
 }
 
-/** rules = {summary, findings}. Returns {summary, model, ai, llm:{ms,status}}. Rule summary when AI fails. */
+// AI_SUMMARY=off: rule summary only (findings, why and fix still work as before).
+export const AI_SUMMARY = process.env.AI_SUMMARY ?? 'on';
+// How often the AI summary was accepted since start (logged on every try).
+export const summaryStats = { tries: 0, accepted: 0 };
+
+/** rules = {summary, findings}. Returns {summary, model, ai, llm:{ms,status}}. One try; rule summary when AI fails. */
 export async function summarize(rules, opts = {}) {
   const model = opts.model ?? MODEL;
-  if (!rules.findings.length) return { summary: rules.summary, model: RULES_ONLY, ai: false, llm: { ms: 0, status: 'no findings' } };
+  const ruleOnly = (status, ms = 0) => ({ summary: rules.summary, model: RULES_ONLY, ai: false, llm: { ms, status } });
+  if ((opts.aiSummary ?? AI_SUMMARY) === 'off') return ruleOnly('AI_SUMMARY off');
+  if (!rules.findings.length) return ruleOnly('no findings');
   const input = { summary: rules.summary, findings: bySeverity(rules.findings).slice(0, TOP_N).map(({ severity, title }) => ({ severity, title })) };
   const r = await ask('summary', input, opts);
   const v = r.json?.summary;
   const c = r.json ? checkText(typeof v === 'string' ? firstSentence(v) : v, LIMITS.summary, JSON.stringify(rules)) : { reason: r.why };
   const s = c.text ?? null;
   const status = s ? 'ok' : r.json ? `rejected: ${c.reason}` : r.why;
-  console[s ? 'log' : 'error'](`LLM summary ${status} in ${r.ms} ms (${model})${s || !r.json ? '' : ` text ${shown(v)}`}`);
-  return s ? { summary: s, model, ai: true, llm: { ms: r.ms, status } }
-    : { summary: rules.summary, model: RULES_ONLY, ai: false, llm: { ms: r.ms, status } };
+  summaryStats.tries++;
+  if (s) summaryStats.accepted++;
+  console[s ? 'log' : 'error'](`LLM summary ${status} in ${r.ms} ms (${model})${s || !r.json ? '' : ` text ${shown(v)}`}` +
+    ` [AI summary accepted ${summaryStats.accepted} of ${summaryStats.tries}]`);
+  return s ? { summary: s, model, ai: true, llm: { ms: r.ms, status } } : ruleOnly(status, r.ms);
 }
 
 // Cache by finding id + kind; the stored copy is used only while the finding text is unchanged.
@@ -193,7 +207,8 @@ export async function explain(finding, kind, opts = {}) {
   const aiFix = Array.isArray(r.json?.fix) ? r.json.fix.filter((st) => !(typeof st === 'string' && /\bblock\b/i.test(st))) : r.json?.fix;
   const c = !r.json ? { reason: r.why }
     : kind === 'why' ? checkText(r.json.why, LIMITS.why, JSON.stringify(finding)) : checkFix(aiFix, { ...finding, fix: own });
-  const out = c.text ?? (c.steps ? [...c.steps, ...block] : null);
+  // Rule block steps after the AI steps, then a note for every Settings path / safety note still missing.
+  const out = c.text ?? (c.steps ? addNotes([...c.steps, ...block], mustKeepOf(finding.fix)) : null);
   const status = out ? 'ok' : r.json ? `rejected: ${c.reason}` : r.why;
   console[out ? 'log' : 'error'](`LLM ${kind} ${finding.id} ${status} in ${r.ms} ms (${model})` +
     (out || !r.json ? '' : ` text ${shown(r.json[kind])}`));

@@ -58,6 +58,15 @@
   block steps skips the AI. Tests 37/37 (one uses the Jetson fix answer). Laptop, qwen3:1.7b: summary ok
   (1.3-3.9 s) "Phone used location and microphone, which may not fit the app." (says "Phone", the rule says the
   app); fix ok 3.3 s, block note kept, but the AI added a vague step ("Check the "example" list ... verify").
+  B3f+ : summary prompt "Describe only what was seen", 2 example sentences, banned words listed in the prompt
+  (unauthorized, illegal, spying, malicious, hacked, stealing); one try, banned word -> rule summary. Log line
+  `[AI summary accepted N of M]`. Env `AI_SUMMARY=off` = rule summary only (default on). Every rule finding has
+  `mustKeep` (its Settings paths + "blocks for every app and website, not one app" / "check your apps still
+  work" when it blocks); after AI fix steps each missing item is appended as "Note: …" (a lost path no longer
+  rejects the AI fix; an invented path still does). Block step text now "Check your apps still work afterwards…".
+  Tests 41/41. Laptop qwen3:1.7b, 3 demo runs: summary accepted 6 of 6 (so AI_SUMMARY stays on) but it just
+  repeats the rule's first sentence; analyze 1.7-4.2 s, why 0.8 s, fix 3.1 s, cached 2-10 ms.
+  Not checked yet: Jetson qwen2.5:3b (if 0 of 3 there, start with AI_SUMMARY=off).
 - W1 web test mode (Nov 29): `cd mobile; npx expo start --web` works, demo mode on all screens of Simple, Detailed
   and Pro (checked in headless Chrome). Web-only files (`*.web.ts`, never in the phone bundle):
   `src/secureStore.web.ts` (localStorage, NOT secure: demo or throwaway keys only), `capture/appCheckFile.web.ts`

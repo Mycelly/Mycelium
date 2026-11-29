@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { checkFix, checkText, clearCache, explain, invents, rawPaths, settingsPaths, summarize, trimWords, warmup, LIMITS, RULES_ONLY, TOP_N } from './llm.mjs';
+import { addNotes, checkFix, checkText, clearCache, explain, invents, rawPaths, settingsPaths, summarize, summaryStats, trimWords, warmup, LIMITS, RULES_ONLY, TOP_N } from './llm.mjs';
 import { createServer } from './server.mjs';
 
 const rules = {
@@ -165,14 +165,12 @@ test('why falls back to the rule detail with ai:false (timeout 6 s default, dish
   assert.equal((await explain(perm, 'why', { url })).ai, true);
 }));
 
-test('fix: AI steps kept only with every rule Settings path, max 3 steps', quiet(async () => {
+test('fix: AI steps kept, no invented path, max 3 steps', quiet(async () => {
   const good = [`iPhone: open ${IOS} and choose "While Using".`, `Android: open ${AND}.`];
   reply = chat({ fix: good });
   const r = await explain(perm, 'fix', { url });
   assert.deepEqual([r.ai, r.fix], [true, good]);
   for (const bad of [
-    [`Open ${IOS}.`], // Android path missing
-    ['Turn off location for Weather.'], // no path
     [`Open ${IOS}.`, `Open ${AND}.`, 'Open Settings > Privacy & Security > Camera.'], // invented path
     [`Open ${IOS}.`, `Open ${AND}.`, 'a', 'b'], // 4 steps
   ]) {
@@ -189,7 +187,7 @@ test('settingsPaths / checkFix / invents helpers', () => {
   const noPath = { id: 'x', title: 't', detail: 'd', fix: ['Tap Block to stop these domains.'] };
   assert.deepEqual(checkFix(['Tap Block.'], noPath), { steps: ['Tap Block.'] });
   assert.match(checkFix(['Open Settings > Privacy & Security.'], noPath).reason, /path not in the rule/, 'no settings path when the rule has none');
-  assert.match(checkFix([`Open ${IOS}.`], perm).reason, /missing path "settings > apps > weather > permissions"/);
+  assert.deepEqual(checkFix([`Open ${IOS}.`], perm), { steps: [`Open ${IOS}.`] }, 'a lost path becomes a note, not a reject');
   assert.match(checkFix(['a', 'b', 'c', 'd'], perm).reason, /4 steps/);
   assert.equal(invents('3 times at 02:00', perm.detail + '02:00'), null);
   assert.equal(invents('9 times', perm.detail), '9');
@@ -224,9 +222,9 @@ test('server log says why the AI text was rejected and shows it', async () => {
   const { error, log } = console;
   console.error = console.log = (...a) => lines.push(a.join(' '));
   try {
-    reply = chat({ fix: [`Open ${IOS}.`] });
+    reply = chat({ fix: [`Open ${IOS}.`, 'Open Settings > Privacy & Security > Camera.'] });
     const r = await explain(perm, 'fix', { url });
-    assert.match(r.llm.status, /^rejected: missing path/);
+    assert.match(r.llm.status, /^rejected: step 2: .*|^rejected: path not in the rule/);
     reply = chat({ summary: 'May involve unauthorized use of microphone.' });
     await summarize(clone(), { url });
     reply = () => ({ hang: true });
@@ -234,7 +232,7 @@ test('server log says why the AI text was rejected and shows it', async () => {
   } finally {
     Object.assign(console, { error, log });
   }
-  assert.match(lines[0], /LLM fix .* rejected: missing path "settings > apps > weather > permissions" .* text \["Open Settings/);
+  assert.match(lines[0], /LLM fix .* rejected: path not in the rule "settings > privacy & security > camera" .* text \["Open Settings/);
   assert.match(lines[1], /LLM summary rejected: banned word "unauthorized" .* text "May involve/);
   assert.match(lines[2], /LLM why .* timeout in/);
 });
@@ -302,7 +300,7 @@ const badlist = {
     'Look for apps you do not recognise and delete them.',
     'iPhone: Settings > General > VPN & Device Management, remove profiles you did not install.',
     'Tap Block to stop these domains on this network list (blocks for every app and website, not one app).',
-    'Check that the apps you need still work afterwards; undo the block if one breaks.',
+    'Check your apps still work afterwards; undo the block if one breaks.',
   ],
   action: { type: 'block', domains: ['bad.example'] },
 };
@@ -334,16 +332,48 @@ test('fix: a finding with only block steps skips the AI', quiet(async () => {
 }));
 
 test('fix: when the AI fails, the full rule fix (with block steps) comes back', quiet(async () => {
-  reply = chat({ fix: ['Delete odd apps.'] }); // drops the Settings path
+  reply = chat({ fix: ['Open Settings > Privacy & Security > Camera.'] }); // invents a path
   const r = await explain(badlist, 'fix', { url });
   assert.deepEqual([r.ai, r.fix], [false, badlist.fix]);
-  assert.match(r.llm.status, /missing path/);
+  assert.match(r.llm.status, /path not in the rule/);
 }));
 
 test('summary prompt: says what was seen, forbids the accusing words', quiet(async () => {
   reply = chat({ summary: 'An app used the microphone, which may not fit it.' });
   await summarize(clone(), { url });
   const sys = lastReq.body.messages[0].content;
-  assert.match(sys, /Say only what was seen/);
-  assert.match(sys, /Never use the words unauthorized, illegal, suspicious, malicious, secretly or without permission/);
+  assert.match(sys, /Describe only what was seen/);
+  assert.match(sys, /Examples .*"Notes used the microphone at night, which may not fit it\." "Most tracker lookups went to Google and Meta\."/);
+  assert.match(sys, /Never use these words: unauthorized, illegal, spying, malicious, hacked, stealing\./);
+}));
+
+test('summary: any banned word -> rule summary after ONE try; accepted count goes up only on ok', quiet(async () => {
+  for (const w of ['unauthorized', 'illegal', 'spying', 'malicious', 'hacked', 'stealing']) {
+    reqs = [];
+    const before = { ...summaryStats };
+    reply = chat({ summary: `An app may be ${w} your data.` });
+    const r = await summarize(clone(), { url });
+    assert.deepEqual([r.ai, r.summary, r.model, reqs.length], [false, rules.summary, RULES_ONLY, 1], w);
+    assert.deepEqual(summaryStats, { tries: before.tries + 1, accepted: before.accepted }, w);
+  }
+  const before = summaryStats.accepted;
+  reply = chat({ summary: 'An app used the microphone at night, which may not fit it.' });
+  assert.equal((await summarize(clone(), { url })).ai, true);
+  assert.equal(summaryStats.accepted, before + 1);
+}));
+
+test('summary: AI_SUMMARY off -> rule summary, no LLM call', quiet(async () => {
+  reqs = [];
+  const r = await summarize(clone(), { url, aiSummary: 'off' });
+  assert.deepEqual([r.ai, r.summary, r.llm.status, reqs.length], [false, rules.summary, 'AI_SUMMARY off', 0]);
+}));
+
+test('fix: AI text that lacks a Settings path or safety note gets it as "Note: …" (all findings)', quiet(async () => {
+  // Permission finding (no block): the AI drops the Android path.
+  reply = chat({ fix: [`iPhone: open ${IOS}.`, 'Delete the app if you do not use it.'] });
+  const p = await explain(perm, 'fix', { url });
+  assert.deepEqual([p.ai, p.fix], [true, [`iPhone: open ${IOS}.`, 'Delete the app if you do not use it.', `Note: ${AND}.`]]);
+  assert.deepEqual(addNotes(['Open settings>general>vpn & device management.'], ['Settings > General > VPN & Device Management',
+    'blocks for every app and website, not one app', 'check your apps still work']),
+  ['Open settings>general>vpn & device management.', 'Note: Blocks for every app and website, not one app.', 'Note: Check your apps still work.']);
 }));

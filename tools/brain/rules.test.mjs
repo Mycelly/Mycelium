@@ -137,3 +137,16 @@ test('evidence is capped', () => {
   assert.equal(f.evidence.at(-1), 'and 20 more');
   assert.equal(f.action, null, 'nothing known to block');
 });
+
+test('every finding has mustKeep: its Settings paths + safety notes of block steps', () => {
+  const r = analyze(JSON.parse(fs.readFileSync(new URL('./fixtures/snapshot-night.json', import.meta.url), 'utf8')),
+    { trackers: loadTrackers(), badlists: loadBadlists(), prev: null, hourOf: (ms) => new Date(ms).getUTCHours() });
+  assert.ok(r.findings.length);
+  for (const f of r.findings) {
+    assert.ok(Array.isArray(f.mustKeep), f.id);
+    const all = f.fix.join(' ');
+    for (const k of f.mustKeep) assert.ok(all.toLowerCase().includes(k.toLowerCase()), `${f.id}: ${k}`);
+    if (f.action) assert.ok(f.mustKeep.includes('blocks for every app and website, not one app') &&
+      f.mustKeep.includes('check your apps still work'), f.id);
+  }
+});
