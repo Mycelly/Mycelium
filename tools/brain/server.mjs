@@ -1,10 +1,11 @@
-// Jetson brain HTTP server (B2 rules + B3d local LLM: summary on /analyze, why/fix on /explain, A1 answers on /ask; env LLM=off for rules
+// Jetson brain HTTP server (B2 rules + B3d local LLM: summary on /analyze, why/fix on /explain, /ask answers from a fact sheet (ask.mjs); env LLM=off for rules
 // only, /analyze?fast=1 skips the summary). Node 20+, no deps.
 //   node tools/brain/server.mjs   (PORT env, default 8787)
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { analyze, loadBadlists, loadState, loadTrackers, saveState, STATE_FILE } from './rules.mjs';
-import { ASK_BUSY, LIMITS_ASK, MODEL, RULES_ONLY, TOP_N, answer, askFacts, explain, ruleExplain, summarize, warmup } from './llm.mjs';
+import { MODEL, RULES_ONLY, TOP_N, explain, ruleExplain, summarize, warmup } from './llm.mjs';
+import { LIMITS_ASK, answerQuestion } from './ask.mjs';
 
 export const MAX_BODY = 1024 * 1024;
 export { MODEL };
@@ -147,11 +148,9 @@ export function createServer(opts = {}) {
       if (path === '/ask') {
         const err = validateAsk(body);
         if (err) return send(res, 400, { error: err });
-        if (llm === false) return send(res, 200, { answer: ASK_BUSY, ai: false, model: RULES_ONLY, llm: { ms: 0, status: 'LLM off' } });
         // Rule findings (not stored) give the model the same titles the app shows.
         const { findings } = ruleReply(body.snapshot, { stateFile: opts.stateFile, trackers, badlists, save: false });
-        const facts = askFacts(body.snapshot, { trackers, findings });
-        return send(res, 200, await answer(body.question.trim(), facts, llm));
+        return send(res, 200, await answerQuestion(body.question.trim(), body.snapshot, { trackers, findings, llm }));
       }
       if (path === '/explain') {
         const err = validateExplain(body);

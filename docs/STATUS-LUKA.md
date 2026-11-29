@@ -119,6 +119,15 @@
   "Ask about your data" box + 3 chips, answer bubble, "Asking the Jetson…", AI label / "Standard reply", demo label,
   clear unreachable text. Tests brain 54/54, app 42/42, tsc, export ios. Live via laptop brain + Jetson model:
   night 2.8 s, top app 2.0 s, block 0 s. Known: the 3b model can still miscount night lookups. Not tested on iPhone.
+- A3 grounded /ask (Nov 29): new `tools/brain/ask.mjs`. Code builds a fact sheet of plain sentences (totals, per
+  company, top domains, per app, night lookups 00-06 with phone times, permission use with times; lookups and
+  permission use always separate sentences). The 3 chips get fixed answers from it (instant, "From your data").
+  Typed questions: only the sentences go to the AI ("do not compute"); each number in its answer must appear in a
+  fact sentence with the same unit words ("2 company lookups" != "2 tracker lookups"), times exact, no lookup counts
+  next to a permission word; else (or when the AI gives up but sentences match) the best-matching sentences are
+  returned. LLM off: chips + sentences still work. App: BrainCard label "From your data" (brain.ts untouched, S4).
+  Tests brain 58/58 (night-count and lookups-vs-permissions cases), app 44/44. Live via laptop brain + Jetson model:
+  chips 3-48 ms, typed 0.7-1.5 s.
 
 ## Done
 - Task 1: `tools/dns-probe` (Node, no deps). Polls NextDNS logs, matches trackers.json like Trackers.kt,
@@ -376,3 +385,9 @@
   Home (Simple/Detailed/Pro): [iPhone | Laptop] switch when a laptop exists + "All devices timeline" (rows tagged).
   Files: mobile/src/ui/DeviceSwitch.tsx (new), capture/devices.ts, ui/device.ts, soft/Settings.tsx, 3 Home files,
   capture/tests/devices.test.ts. tsc + export ios/web OK, unit tests 92/92.
+- D3 (S3): Home switch is now [iPhone | Laptop | All devices], also in demo (new demo laptop data in
+  ui/deviceSelection.ts, mocks.ts untouched). All devices = both devices merged on Home, timeline rows tagged;
+  blocking is off in All devices (one block list cannot cover both). `currentDevice()` (ui/deviceSelection.ts) gives
+  the selected device {view, id, name} for the Jetson card; S4 changes one line in brain.ts. Laptop card shows a
+  made-up check name (laptop-check-xxxx.example.com) to prove Chrome lookups land under the laptop ID.
+  tsc + export ios/web OK, unit tests 96/96. Not tested on a real laptop/phone yet.
