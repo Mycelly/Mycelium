@@ -5,7 +5,7 @@ import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Switch, Text, Te
 
 import { type Device, listDevices, onDevicesChanged, THIS_PHONE } from '../../capture/devices';
 import { useTheme } from '../../theme';
-import { DesignPicker } from '../DesignPicker';
+import { ViewCards } from '../ViewChooser';
 import { noticeFor } from '../data';
 import { useViewDevice } from '../device';
 import { useNextDnsForm } from '../nextdnsForm';
@@ -60,12 +60,10 @@ export function SoftSettings() {
           )}
           <ListRow key="manage" title="Manage devices" subtitle="Add, rename or remove devices" icon="slider.horizontal.3" glyph="≡" chevron onPress={() => router.push('/setup')} />
         </ListCard>
-        <SoftButton label="Start monitoring or add a device" icon="plus" primary onPress={() => router.push('/setup')} />
-
-        <SectionHeader title="Design" />
-        <Card index={1} style={styles.picker}><DesignPicker /></Card>
+        <SoftButton label={prefs.config && !prefs.demo ? 'Monitoring, recovery key, add a device' : 'Start monitoring'} icon={prefs.config && !prefs.demo ? 'antenna.radiowaves.left.and.right' : 'play.fill'} primary onPress={() => router.push('/setup')} />
 
         <SectionHeader title="Appearance" />
+        <ViewCards value={prefs.view} onChange={prefs.setView} />
         <ListCard index={2}>
           {APPEARANCES.map((a) => (
             <ListRow
@@ -137,7 +135,6 @@ export function SoftSettings() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  picker: { padding: 8 },
   form: { gap: 16, padding: 24 },
   cardTitle: { fontSize: 17, fontWeight: '600' },
   small: { fontSize: 13, lineHeight: 18 },

@@ -3,16 +3,30 @@ import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { type SFSymbol, SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useTheme } from '../../theme';
+import { useTheme, type ViewId } from '../../theme';
+import { usePrefs } from '../prefs';
 import { softTokens } from '../../theme/soft';
 import { TAB_BAR_HEIGHT, tabBarBottom } from './Screen';
 
-export const TABS: Record<string, { label: string; icon: SFSymbol; glyph: string }> = {
-  index: { label: 'Home', icon: 'house.fill', glyph: '⌂' },
-  live: { label: 'Live', icon: 'dot.radiowaves.left.and.right', glyph: '≋' },
-  report: { label: 'Apps', icon: 'square.grid.2x2.fill', glyph: '▦' },
-  settings: { label: 'Settings', icon: 'gearshape.fill', glyph: '⚙' },
+interface Tab { label: string; icon: SFSymbol; glyph: string }
+const home: Tab = { label: 'Home', icon: 'house.fill', glyph: '⌂' };
+const activity: Tab = { label: 'Activity', icon: 'dot.radiowaves.left.and.right', glyph: '≋' };
+const tools: Tab = { label: 'Tools', icon: 'wrench.and.screwdriver.fill', glyph: '⚒' };
+const settings: Tab = { label: 'Settings', icon: 'gearshape.fill', glyph: '⚙' };
+
+/** Tabs per view, in order. Routes not listed are hidden in that view (they stay reachable only where linked). */
+export const TABS: Record<ViewId, Record<string, Tab>> = {
+  simple: { index: home, live: activity, settings },
+  detailed: { index: home, live: activity, companies: { label: 'Companies', icon: 'building.2.fill', glyph: '▦' }, tools, settings },
+  pro: {
+    index: { label: 'Overview', icon: 'gauge.with.dots.needle.67percent', glyph: '◔' },
+    live: { label: 'Log', icon: 'list.bullet.rectangle.fill', glyph: '≡' },
+    companies: { label: 'Domains', icon: 'globe', glyph: '◍' },
+    tools,
+    settings,
+  },
 };
+export const tabTitle = (view: ViewId, name: string) => TABS[view][name]?.label ?? '';
 
 const glass = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
 
@@ -21,9 +35,10 @@ export function SoftTabBar({ state, emitter, navigateToTab, insets }: BottomTabB
   const t = useTheme();
   const k = softTokens(t.dark);
   const c = t.colors;
+  const { view } = usePrefs();
 
   const items = state.routes.map((route, i) => {
-    const tab = TABS[route.name];
+    const tab = TABS[view][route.name];
     if (!tab) return null;
     const focused = state.index === i;
     const color = focused ? c.accent : c.text;

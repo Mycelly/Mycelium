@@ -1,10 +1,11 @@
 // "Needs blocking" for every design: one provider, one hook. Designs only draw it.
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import * as Haptics from 'expo-haptics';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ActionSheetIOS, Alert, Platform } from 'react-native';
 
 import { allowDomain, blockDomain, canBlock, canShield, type CaptureSource, fetchBlocked, fetchShield, setShield, type Shield, unallowDomain, unblockDomain } from '../capture';
 import type { CaptureConfig } from '../types';
-import { type BlockDomain, type BlockingView, blockingView, type ShieldState } from './blockingView';
+import { type BlockDomain, blockErrors, type BlockingView, blockingView, type ShieldState, shownBlockError } from './blockingView';
 import { useData, useSource } from './live';
 import { usePrefs } from './prefs';
 
@@ -64,6 +65,10 @@ export interface Blocking extends BlockingView {
   /** Why blocking is unavailable (shown in the UI). */
   reason: string;
   error?: string;
+  /** Entries on your own block list (may be parents like facebook.com). */
+  list: string[];
+  /** The lists were read at least once for this source. */
+  loaded: boolean;
   /** Block known trackers (Mycelium server only; null elsewhere or while it is read). */
   shield: { on: boolean; allow: string[] } | null;
   shieldBusy: boolean;
@@ -87,6 +92,10 @@ export function useBlocking(): Blocking {
 
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Could not change the block list.');
 
+/** Light tap when a change went through, a warning buzz when it failed. Never throws. */
+const buzz = (ok: boolean) =>
+  void (ok ? Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light) : Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)).catch(() => undefined);
+
 export function BlockingProvider({ children }: { children: ReactNode }) {
   const { state, reloadIfStale } = useData();
   const src = useSource();
@@ -96,7 +105,8 @@ export function BlockingProvider({ children }: { children: ReactNode }) {
   const [shield, setShieldState] = useState<{ on: boolean; allow: string[] } | null>(null);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const [shieldBusy, setShieldBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const [errors, dispatchError] = useReducer(blockErrors, {});
+  const [loaded, setLoaded] = useState(false);
   // Only the newest read counts, and never one that started before a change finished.
   const reads = useRef(0);
 
@@ -108,9 +118,10 @@ export function BlockingProvider({ children }: { children: ReactNode }) {
       if (n !== reads.current) return;
       setYours(new Set(list));
       setShieldState(sh);
-      setError(undefined);
+      setLoaded(true);
+      dispatchError({ type: 'read-ok' });
     } catch (e) {
-      if (n === reads.current) setError(message(e));
+      if (n === reads.current) dispatchError({ type: 'read-failed', message: message(e) });
     }
   }, [api]);
 
@@ -118,7 +129,8 @@ export function BlockingProvider({ children }: { children: ReactNode }) {
     reads.current++;
     setYours(new Set());
     setShieldState(null);
-    setError(undefined);
+    setLoaded(false);
+    dispatchError({ type: 'reset' });
     void read();
   }, [read]);
 
@@ -141,14 +153,16 @@ export function BlockingProvider({ children }: { children: ReactNode }) {
 
   /** One change; afterwards the lists are read again (also when there was no answer, so nothing is guessed). */
   const change = useCallback(async (key: string, run: () => Promise<void>, apply: () => void) => {
-    setError(undefined);
+    dispatchError({ type: 'change-start' });
     setPending((p) => new Set(p).add(key));
     reads.current++;
     try {
       await run();
       apply();
+      buzz(true);
     } catch (e) {
-      setError(message(e));
+      dispatchError({ type: 'change-failed', message: message(e) });
+      buzz(false);
     } finally {
       setPending((p) => {
         const next = new Set(p);
@@ -180,13 +194,15 @@ export function BlockingProvider({ children }: { children: ReactNode }) {
     const s = api?.shield;
     if (!s) return;
     setShieldBusy(true);
-    setError(undefined);
+    dispatchError({ type: 'change-start' });
     reads.current++;
     try {
       await s.set(on);
       setShieldState((sh) => ({ on, allow: sh?.allow ?? [] }));
+      buzz(true);
     } catch (e) {
-      setError(message(e));
+      dispatchError({ type: 'change-failed', message: message(e) });
+      buzz(false);
     } finally {
       setShieldBusy(false);
       setChangedAt(Date.now());
@@ -200,11 +216,15 @@ export function BlockingProvider({ children }: { children: ReactNode }) {
   const shieldView = useMemo<ShieldState>(() => (shield ? { on: shield.on, allow: new Set(shield.allow) } : null), [shield]);
   const view = useMemo(() => blockingView(contacts, yours, pending, dnsBlocks, shieldView), [contacts, yours, pending, dnsBlocks, shieldView]);
 
+  const error = shownBlockError(errors);
+  const list = useMemo(() => [...yours].sort(), [yours]);
   const value = useMemo<Blocking>(() => ({
     ...view,
     available: api !== null,
     reason,
     error,
+    list,
+    loaded,
     shield,
     shieldBusy,
     forCompany: (company) => view.domains.filter((d) => d.company === company),
@@ -213,6 +233,6 @@ export function BlockingProvider({ children }: { children: ReactNode }) {
     setShield: switchShield,
     allow: (d) => allowChange(d, true),
     unallow: (d) => allowChange(d, false),
-  }), [view, api, reason, error, shield, shieldBusy, listChange, allowChange, switchShield]);
+  }), [view, api, reason, error, list, loaded, shield, shieldBusy, listChange, allowChange, switchShield]);
   return <BlockingContext.Provider value={value}>{children}</BlockingContext.Provider>;
 }

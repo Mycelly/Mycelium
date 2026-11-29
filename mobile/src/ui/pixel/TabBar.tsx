@@ -11,7 +11,7 @@ export function PixelTabBar({ state, emitter, navigateToTab, insets }: BottomTab
   return (
     <View style={[styles.bar, { backgroundColor: c.surface, borderTopColor: k.border, borderTopWidth: k.bw, paddingBottom: Math.max(insets.bottom, 6) }]}>
       {state.routes.map((route, i) => {
-        const tab = TABS[route.name];
+        const tab = TABS.detailed[route.name];
         if (!tab) return null;
         const focused = state.index === i;
         const fg = focused ? c.surface : c.muted;

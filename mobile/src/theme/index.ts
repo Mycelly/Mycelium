@@ -6,11 +6,21 @@ import { softColors } from './soft';
 
 export type DesignId = 'soft' | 'pixel';
 
-/** The switcher. Any other saved value (old Native, Report, Console) is reset to Soft in prefs. */
+/** Skins. Pixel is kept in the code but hidden (ready: false), so a saved Pixel choice falls back to Soft. */
 export const DESIGNS: { id: DesignId; name: string; hint: string; ready: boolean }[] = [
   { id: 'soft', name: 'Soft', hint: 'Calm cards and a dark summary card', ready: true },
-  { id: 'pixel', name: 'Pixel', hint: 'Islands and parasites, pixel art', ready: true },
+  { id: 'pixel', name: 'Pixel', hint: 'Islands and parasites, pixel art', ready: false },
 ];
+
+/** How much the app shows. Same data and logic behind all three; only the layout changes. */
+export type ViewId = 'simple' | 'detailed' | 'pro';
+export const VIEWS: { id: ViewId; name: string; hint: string }[] = [
+  { id: 'simple', name: 'Simple', hint: 'One big number, plain words, one clear action.' },
+  { id: 'detailed', name: 'Detailed', hint: 'Charts, company breakdown, filters and live activity.' },
+  { id: 'pro', name: 'Pro', hint: 'Dense tables, search, sort, block list and export.' },
+];
+export const isView = (v: string | null): v is ViewId => v === 'simple' || v === 'detailed' || v === 'pro';
+export const DEFAULT_VIEW: ViewId = 'simple';
 
 export const isSelectable = (d: string | null): d is DesignId => DESIGNS.some((x) => x.id === d && x.ready);
 

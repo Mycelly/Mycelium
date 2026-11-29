@@ -3,7 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import { useTheme } from '../../theme';
-import { softTokens } from '../../theme/soft';
+import { softTokens, TYPE } from '../../theme/soft';
+import { CountUp } from './kit';
 import { Card } from './Card';
 import { useGrow } from './motion';
 
@@ -19,6 +20,10 @@ interface Props {
   /** Indexes drawn in red (e.g. hours with trackers that need blocking). */
   alert?: number[];
   right?: ReactNode;
+  /** Simple view: the number at hero size. */
+  big?: boolean;
+  /** Small line under the chart (e.g. time range). */
+  footer?: string;
   index?: number;
   onPress?: () => void;
 }
@@ -26,7 +31,7 @@ interface Props {
 const CHART_H = 64;
 
 /** One hero card per screen (white in light mode, dark in dark mode): key number, caption and a thin bar chart. */
-export function HeroCard({ label, value, suffix, caption, series = [], highlight = [], alert = [], right, index, onPress }: Props) {
+export function HeroCard({ label, value, suffix, caption, series = [], highlight = [], alert = [], right, big, footer, index, onPress }: Props) {
   const t = useTheme();
   const k = softTokens(t.dark);
   const grow = useGrow();
@@ -40,9 +45,7 @@ export function HeroCard({ label, value, suffix, caption, series = [], highlight
         <Text style={[styles.label, { color: k.heroCard.muted }]}>{label}</Text>
         {right}
       </View>
-      <Text style={[styles.value, { color: k.heroCard.text }]} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>
-        {`${value.toLocaleString()}${suffix ?? ''}`}
-      </Text>
+      <CountUp value={value} suffix={suffix} style={[big ? styles.big : styles.value, { color: k.heroCard.text }]} />
       {caption ? <Text style={[styles.caption, { color: k.heroCard.muted }]}>{caption}</Text> : null}
 
       {hasChart ? <Animated.View style={[styles.chart, { transformOrigin: 'bottom' }, chartStyle]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -59,6 +62,7 @@ export function HeroCard({ label, value, suffix, caption, series = [], highlight
           />
         ))}
       </Animated.View> : null}
+      {footer ? <Text style={[styles.footer, { color: k.heroCard.muted }]}>{footer}</Text> : null}
     </Card>
   );
 }
@@ -69,6 +73,8 @@ const styles = StyleSheet.create({
   label: { fontSize: 13, fontWeight: '500' },
   value: { fontSize: 48, fontWeight: '700', letterSpacing: -1.5, marginTop: 8 },
   caption: { fontSize: 17, lineHeight: 22 },
+  big: { ...TYPE.hero, marginTop: 4 },
+  footer: { fontSize: 13, lineHeight: 18, marginTop: 8 },
   chart: { height: CHART_H, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 24 },
   line: { width: 3, borderRadius: 1.5 },
 });

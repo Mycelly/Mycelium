@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
+import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { DEMO_LABEL } from '../../mocks';
@@ -11,7 +11,7 @@ import { Card } from './Card';
 import { HeroCard } from './HeroCard';
 import { plural } from './Home';
 import { ListCard, ListRow, SectionHeader, SoftButton } from './parts';
-import { SoftScreen } from './Screen';
+import { SoftPushedScreen, SoftScreen } from './Screen';
 
 const STEPS = [
   'On the iPhone open Settings > Privacy & Security > App Privacy Report and turn it on. Use your phone for a day or more.',
@@ -21,29 +21,31 @@ const STEPS = [
 const PRIVACY = 'The file is read on this phone. It is not uploaded and not saved: it is gone when you close the app.';
 
 /** App Privacy Report import and per-app results. The only data in the app that names apps. */
-export function SoftApps() {
+export function SoftApps({ pushed }: { pushed?: boolean }) {
   const t = useTheme();
+  // Pushed (Simple Activity, Tools): native header has the title. A plain function, not a component, so nothing remounts.
+  const wrap = (sub: ReactNode, children: ReactNode) =>
+    pushed ? <SoftPushedScreen>{sub}{children}</SoftPushedScreen> : <SoftScreen title="Apps" subtitle={sub}>{children}</SoftScreen>;
   const { demo } = usePrefs();
   const { state, pick, loadSample, clear } = useReport();
   const sub = <Text style={[styles.subtitle, { color: t.colors.muted }]}>Which apps contact trackers, from the App Privacy Report</Text>;
 
   if (state.kind === 'ready') {
-    return (
-      <SoftScreen title="Apps" subtitle={sub}>
+    return wrap(sub, (
+      <>
         <Results report={state.report} />
         <View style={styles.btns}>
           <SoftButton label="Choose another file" icon="doc.badge.plus" onPress={() => void pick()} />
           <SoftButton label="Clear" icon="xmark" onPress={clear} />
         </View>
         <Text style={[styles.small, { color: t.colors.muted }]}>{PRIVACY}</Text>
-      </SoftScreen>
-    );
+      </>
+    ));
   }
 
-  return (
-    <SoftScreen title="Apps" subtitle={sub}>
+  return wrap(sub, (
+    <>
       <SoftButton label="Choose report file" icon="doc.badge.plus" primary onPress={() => void pick()} />
-      <SoftButton label="Check one app now" icon="stopwatch" onPress={() => router.push('/app-check')} />
       {demo ? <SoftButton label="Try sample report" icon="doc.text" onPress={loadSample} /> : null}
       {state.kind === 'reading' ? (
         <Card style={styles.center}>
@@ -64,8 +66,8 @@ export function SoftApps() {
         <Text style={[styles.small, { color: t.colors.muted }]}>iPhone only. Android has no App Privacy Report; use monitoring on Home.</Text>
       </Card>
       <Text style={[styles.small, { color: t.colors.muted }]}>{PRIVACY}</Text>
-    </SoftScreen>
-  );
+    </>
+  ));
 }
 
 function Results({ report }: { report: Report }) {

@@ -2,10 +2,10 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { Appearance } from 'react-native';
 
-import { DEFAULT_DESIGN, type DesignId, isSelectable } from '../theme';
+import { DEFAULT_DESIGN, DEFAULT_VIEW, type DesignId, isSelectable, isView, type ViewId } from '../theme';
 import type { CaptureConfig } from '../types';
 
-const K = { design: 'design', demo: 'demoMode', profile: 'nextdnsProfileId', key: 'nextdnsApiKey', appearance: 'appearance' };
+const K = { design: 'design', demo: 'demoMode', profile: 'nextdnsProfileId', key: 'nextdnsApiKey', appearance: 'appearance', view: 'uiView' };
 
 /** Light / dark for the whole app (also switches, alerts and the status bar). 'system' follows the iPhone. */
 export type AppearanceChoice = 'system' | 'light' | 'dark';
@@ -31,10 +31,15 @@ interface Prefs {
   design: DesignId;
   demo: boolean;
   appearance: AppearanceChoice;
+  /** Simple / Detailed / Pro. Presentation only: changing it never touches data. */
+  view: ViewId;
+  /** false until the person picks a view once (the chooser shows on first open, also for existing users). */
+  viewChosen: boolean;
   config: CaptureConfig | null;
   setDesign: (d: DesignId) => void;
   setDemo: (on: boolean) => void;
   setAppearance: (a: AppearanceChoice) => void;
+  setView: (v: ViewId) => void;
   saveConfig: (c: CaptureConfig) => Promise<void>;
   clearConfig: () => Promise<void>;
 }
@@ -60,12 +65,21 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     if (a !== 'system') applyAppearance(a);
     return a;
   });
+  const [view, setViewState] = useState<ViewId>(() => {
+    const v = readNow(K.view);
+    return isView(v) ? v : DEFAULT_VIEW;
+  });
+  const [viewChosen, setViewChosen] = useState(() => isView(readNow(K.view)));
   const [config, setConfig] = useState<CaptureConfig | null>(null);
 
   useEffect(() => {
     (async () => {
       try {
-        const [d, m, profileId, apiKey, a] = await Promise.all([K.design, K.demo, K.profile, K.key, K.appearance].map((k) => SecureStore.getItemAsync(k)));
+        const [d, m, profileId, apiKey, a, v] = await Promise.all([K.design, K.demo, K.profile, K.key, K.appearance, K.view].map((k) => SecureStore.getItemAsync(k)));
+        if (isView(v)) {
+          setViewState(v);
+          setViewChosen(true);
+        }
         if (isAppearance(a) && a !== 'system') {
           setAppearanceState(a);
           applyAppearance(a);
@@ -85,6 +99,8 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     design,
     demo,
     appearance,
+    view,
+    viewChosen,
     config,
     setDesign: (d) => {
       setDesignState(d);
@@ -98,6 +114,11 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
       setAppearanceState(a);
       applyAppearance(a);
       void SecureStore.setItemAsync(K.appearance, a);
+    },
+    setView: (v) => {
+      setViewState(v);
+      setViewChosen(true);
+      void SecureStore.setItemAsync(K.view, v);
     },
     saveConfig: async (c) => {
       await SecureStore.setItemAsync(K.profile, c.profileId);

@@ -1,4 +1,6 @@
 // Soft design tokens. Base colours go through `Theme` (theme/index.ts); the extras below are Soft only.
+import type { TextStyle } from 'react-native';
+
 import type { Theme } from './index';
 
 export const softColors = (dark: boolean): Theme['colors'] =>
@@ -47,3 +49,29 @@ export const softTokens = (dark: boolean): SoftTokens => ({
   radius: { card: 12, tile: 12, pill: 999 },
   space: { xs: 4, s: 8, m: 16, l: 24, xl: 32 },
 });
+
+/** Type scale shared by every view. Sizes follow iOS text styles; numbers use tabular figures. */
+export const TYPE = {
+  hero: { fontSize: 72, lineHeight: 78, fontWeight: '700', letterSpacing: -2.5, fontVariant: ['tabular-nums'] },
+  display: { fontSize: 48, lineHeight: 54, fontWeight: '700', letterSpacing: -1.5, fontVariant: ['tabular-nums'] },
+  largeTitle: { fontSize: 34, lineHeight: 41, fontWeight: '700', letterSpacing: -0.6 },
+  title: { fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.3 },
+  headline: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
+  body: { fontSize: 17, lineHeight: 22 },
+  callout: { fontSize: 15, lineHeight: 20 },
+  footnote: { fontSize: 13, lineHeight: 18 },
+  caption: { fontSize: 11, lineHeight: 13, fontWeight: '600', letterSpacing: 0.4, textTransform: 'uppercase' },
+  mono: { fontSize: 13, lineHeight: 18 },
+} satisfies Record<string, TextStyle>;
+
+/** Spacing steps (pt). */
+export const SPACE = { xs: 4, s: 8, m: 16, l: 24, xl: 32 } as const;
+
+/** Category colours for charts and tags: indigo family plus one warm and one cool, readable in light and dark. */
+export const categoryColor = (category: string, dark: boolean): string =>
+  ({
+    ads: dark ? '#ff8a65' : '#d9572b',
+    analytics: dark ? '#8b8afc' : '#5b5bd6',
+    social: dark ? '#4cc9f0' : '#1f8fb8',
+    fingerprinting: dark ? '#f7b955' : '#b7791f',
+  })[category] ?? (dark ? '#9b9ba1' : '#6c6c72');

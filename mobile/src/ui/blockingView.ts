@@ -99,3 +99,26 @@ export function proofText(d: BlockDomain): string | null {
   if (d.status !== 'yours' && d.status !== 'shield') return null;
   return d.refused > 0 ? `Confirmed: ${d.refused} ${d.refused === 1 ? 'lookup' : 'lookups'} refused` : 'Waiting for next lookup';
 }
+
+/**
+ * Error shown by the blocking UI. A failed change (Block, Undo, Allow, Shield) stays until the next change starts;
+ * the list read that follows every change only clears its own read error, so it can't hide the failure.
+ */
+export interface BlockErrors { change?: string; read?: string }
+export type BlockErrorEvent =
+  | { type: 'change-start' }
+  | { type: 'change-failed'; message: string }
+  | { type: 'read-ok' }
+  | { type: 'read-failed'; message: string }
+  | { type: 'reset' };
+
+export function blockErrors(s: BlockErrors, e: BlockErrorEvent): BlockErrors {
+  switch (e.type) {
+    case 'change-start': return { read: s.read };
+    case 'change-failed': return { ...s, change: e.message };
+    case 'read-ok': return { change: s.change };
+    case 'read-failed': return { ...s, read: e.message };
+    default: return {};
+  }
+}
+export const shownBlockError = (s: BlockErrors): string | undefined => s.change ?? s.read;

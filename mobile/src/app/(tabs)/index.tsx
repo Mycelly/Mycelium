@@ -1,7 +1,9 @@
-import { useTheme } from '../../theme';
-import { PixelHome } from '../../ui/pixel/Home';
-import { SoftHome } from '../../ui/soft/Home';
+import { DetailedHome } from '../../ui/detailed/Home';
+import { usePrefs } from '../../ui/prefs';
+import { ProOverview } from '../../ui/pro/Overview';
+import { SimpleHome } from '../../ui/simple/Home';
 
 export default function Home() {
-  return useTheme().design === 'pixel' ? <PixelHome /> : <SoftHome />;
+  const { view } = usePrefs();
+  return view === 'pro' ? <ProOverview /> : view === 'detailed' ? <DetailedHome /> : <SimpleHome />;
 }

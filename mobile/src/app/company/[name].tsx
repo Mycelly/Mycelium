@@ -4,11 +4,15 @@ import { Text, View } from 'react-native';
 import { useTheme } from '../../theme';
 import { NotReady } from '../../ui/common';
 import { useData } from '../../ui/live';
+import { usePrefs } from '../../ui/prefs';
+import { ProCompany } from '../../ui/pro/Company';
+import { SimpleCompany } from '../../ui/simple/Company';
 import { SoftCompany } from '../../ui/soft/Company';
 
 export default function CompanyScreen() {
   const { name } = useLocalSearchParams<{ name: string }>();
   const t = useTheme();
+  const { view } = usePrefs();
   const { state: data } = useData();
   if (data.kind !== 'ready') return <NotReady state={data} />;
 
@@ -17,15 +21,15 @@ export default function CompanyScreen() {
     return (
       <View style={{ flex: 1, padding: 16, backgroundColor: t.colors.bg }}>
         <Stack.Screen options={{ title: 'Not found' }} />
-        <Text style={{ color: t.colors.muted, fontSize: 15 }}>No lookups to {name} in this data.</Text>
+        <Text style={{ color: t.colors.muted, fontSize: 17, lineHeight: 22 }}>{`No lookups to ${name} in the last 24 hours.`}</Text>
       </View>
     );
   }
+  const props = { company, contacts: data.contacts, demo: data.demo, updatedAt: data.summary.updatedAt };
   return (
     <>
       <Stack.Screen options={{ title: company.company }} />
-      {/* Soft layout for both designs; Pixel uses its colours and header font. */}
-      <SoftCompany company={company} contacts={data.contacts} demo={data.demo} updatedAt={data.summary.updatedAt} />
+      {view === 'pro' ? <ProCompany {...props} /> : view === 'detailed' ? <SoftCompany {...props} /> : <SimpleCompany {...props} />}
     </>
   );
 }

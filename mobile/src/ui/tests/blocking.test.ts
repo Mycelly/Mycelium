@@ -80,3 +80,17 @@ test('proof: "Waiting for next lookup" until a refusal comes after the last allo
   assert.equal(one([c(1, 'default'), c(2, 'blocked'), c(3, 'blocked')]), 'Confirmed: 2 lookups refused');
   assert.equal(one([c(1, 'blocked'), c(2, 'default')]), 'Waiting for next lookup'); // let through after: not proven
 });
+
+test('a failed change keeps its error after the follow-up list read succeeds; the next change clears it', async () => {
+  const { blockErrors, shownBlockError } = await import('../blockingView');
+  const run = (events) => events.reduce(blockErrors, {});
+  const failed = run([{ type: 'change-start' }, { type: 'change-failed', message: 'Could not reach the Mycelium server.' }, { type: 'read-ok' }]);
+  assert.equal(shownBlockError(failed), 'Could not reach the Mycelium server.');
+  assert.equal(shownBlockError(blockErrors(failed, { type: 'change-start' })), undefined);
+  // A read error shows until a read succeeds; a change error wins over it.
+  const readFail = run([{ type: 'read-failed', message: 'read' }]);
+  assert.equal(shownBlockError(readFail), 'read');
+  assert.equal(shownBlockError(blockErrors(readFail, { type: 'read-ok' })), undefined);
+  assert.equal(shownBlockError(blockErrors(readFail, { type: 'change-failed', message: 'change' })), 'change');
+  assert.equal(shownBlockError(blockErrors(failed, { type: 'reset' })), undefined);
+});

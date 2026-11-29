@@ -1,6 +1,17 @@
 # Status — koiafk (Sun Nov 29)
 
 ## Now
+- Three views (Nov 29 morning, app only, NOT tested on a phone yet): Simple (default: big number, plain words, tabs
+  Home / Activity / Settings), Detailed (category chart, filters; + Companies, Tools) and Pro (Overview, Log,
+  Domains table with search/filter/sort/first-last seen, block list, CSV/text export, long-press copy). Chooser
+  "How do you want to see it?" once on first open (also existing users), Settings > Appearance; key `uiView`.
+  Shared logic `ui/model.ts` (tested), design tokens `TYPE`/`SPACE`/`categoryColor` in theme/soft.ts, parts in
+  `ui/soft/kit.tsx`. Pixel kept in the code, hidden (`ready: false`). Route `report` -> pushed `/apps`; new
+  `/blocklist`, tabs `companies`, `tools`. Haptics on Block/Allow/Undo/Shield, count-up numbers, charts grow once,
+  all off with Reduce Motion. New packages: expo-haptics, expo-clipboard (`npx expo install`).
+  Fix: a failed Block/Allow/Shield change kept its error only until the follow-up list read cleared it; now
+  `blockErrors` keeps it until the next change (test). Tests: mobile 71/71, server 70/70, probe 6/6, tsc, export ios.
+  docs/DEMO.md and docs/design/DEMO.md rewritten; README: 187 tracker domains, views, credits.
 - Roles from Nov 29 05:45 (agreed with Luka): koiafk owns app troubleshooting and all app UI. Luka researches a
   Jetson integration (phone integrity check station): research only, not built.
 - `main` = 77c4ecf, tag `known-good-4`. Live server version `2b81b88b-8462-4644-a11b-793bde41b85b`; to go back to

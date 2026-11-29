@@ -19,16 +19,19 @@ iPhone looks up and which ones belong to tracking companies (Google, Meta, …).
    off and on.
 5. **Stop:** Settings > General > VPN & Device Management > Mycelium DNS > Remove Profile.
 
-The iPhone app (Expo Go, ask us for the QR code) does the same with one "Start monitoring" button, a Live screen,
-other devices, a per-app view from the iPhone's App Privacy Report, and a Block button for tracker domains
-(Mycelium server or NextDNS).
+The iPhone app (Expo Go, ask us for the QR code) does the same with one "Start monitoring" button, live activity,
+App check (tracker companies looked up while you use one app: a time window, not proof of which app), other
+devices, an Apps view from the iPhone's App Privacy Report (the only place app names appear), and Block / Allow /
+Undo for tracker domains (Mycelium server or NextDNS). Three views of the same data, chosen on first open and in
+Settings > Appearance: **Simple** (one big number, plain words), **Detailed** (charts, filters) and **Pro** (dense
+domain table, search, sort, block list, export).
 
 ## How it works
 
 ```
 iPhone ──DNS over HTTPS──> Mycelium server (Cloudflare Worker) ──> Cloudflare 1.1.1.1 ──> answer
    (profile with a random ID)        │ stores ID, second, domain, blocked; deleted after 24 h
-App / website ──secret──> /logs ─────┘ matches domains against 186 tracker domains -> 103 companies
+App / website ──secret──> /logs ─────┘ matches domains against 187 tracker domains -> 103 companies
 ```
 
 - A configuration profile sets the iPhone's encrypted DNS to our server. The URL holds a random ID; reading needs
@@ -58,7 +61,7 @@ App / website ──secret──> /logs ─────┘ matches domains again
   connections and answers the phone already has stay; the app and website say so (about 30 s, then that tip).
   Block known trackers avoids this when it is on before the first lookup; switched on later, connections already
   open can continue until they close. It covers only the domains on our list and never blocks all tracking.
-- The tracker list is small (186 domains); a domain not on it counts as "not a tracker".
+- The tracker list is small (187 domains); a domain not on it counts as "not a tracker".
 - **Free plan: about 12-20 phones in daily use** (estimate: 100,000 requests/day, an iPhone makes roughly 5-8k
   lookups a day). When the daily requests run out, phones with the profile cannot look up names until 00:00 UTC;
   removing the profile fixes it at once. Anyone can use the public server, so strangers count too.
@@ -122,7 +125,8 @@ The Android app was built before Hack Days Georgia 2026 by koiafk and LukaPh16, 
         `docs/RESEARCH-LUKA.md` (competitors, pricing, pitch facts); tested the app on Luka's iPhone (live data,
         App Privacy Report import) and lent it for every iPhone test.
   - **From Nov 29, 05:45 (agreed by both):** koiafk took over app troubleshooting and all app UI, building on
-    Luka's Soft and Pixel work. Luka researches a Jetson integration (a phone integrity check station): research
+    Luka's Soft and Pixel work: the three views (Simple, Detailed, Pro) with a first-open chooser, built on the
+    Soft design; Pixel is kept in the code but hidden. Luka researches a Jetson integration (a phone integrity check station): research
     only, not built.
 - Task lists: [docs/TASKS-KOIAFK.md](docs/TASKS-KOIAFK.md), [docs/TASKS-LUKA.md](docs/TASKS-LUKA.md).
 

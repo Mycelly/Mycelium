@@ -113,7 +113,7 @@ function SmallAction({ label, a11y, onPress, filled }: { label: string; a11y: st
 }
 
 /** Lookups, last seen, which list entry covers it, and the proof from the logs. */
-function domainLine(d: BlockDomain): string {
+export function domainLine(d: BlockDomain): string {
   const via = d.blockedBy && d.blockedBy !== d.domain ? ` · blocked with ${d.blockedBy}` : d.allowedBy && d.allowedBy !== d.domain ? ` · allowed with ${d.allowedBy}` : '';
   const proof = proofText(d);
   return `${proof ? `${proof}\n` : ''}${plural(d.hits, 'lookup', 'lookups')} · ${timeAgo(d.lastSeen)}${via}`;
@@ -123,7 +123,7 @@ function domainLine(d: BlockDomain): string {
  * Per-domain status: red "Block" (with confirm), "Blocked" + Undo (your list), "Blocked" + Allow (Block known
  * trackers), "Allowed" + Undo (your exception), or the DNS service's own block.
  */
-function DomainControl({ d }: { d: BlockDomain }) {
+export function DomainControl({ d }: { d: BlockDomain }) {
   const t = useTheme();
   const b = useBlocking();
   if (d.status === 'pending') return <ActivityIndicator color={t.colors.muted} accessibilityLabel={`Updating ${d.domain}`} />;

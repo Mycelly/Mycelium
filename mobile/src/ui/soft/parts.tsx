@@ -162,9 +162,11 @@ interface RowProps {
   a11yExtra?: string;
   /** Ticked row (e.g. the chosen design); read by VoiceOver as selected. */
   selected?: boolean;
+  /** Simple view: taller row, larger title. */
+  big?: boolean;
 }
 
-export function ListRow({ title, subtitle, icon, glyph = '•', tone = 'neutral', right, onPress, chevron, selected, a11yExtra }: RowProps) {
+export function ListRow({ title, subtitle, icon, glyph = '•', tone = 'neutral', right, onPress, chevron, selected, a11yExtra, big }: RowProps) {
   const t = useTheme();
   const c = useTone(tone);
   const large = useLargeText();
@@ -172,13 +174,13 @@ export function ListRow({ title, subtitle, icon, glyph = '•', tone = 'neutral'
   const text = (
     // Pressable rows are read as one button; plain rows group icon + text so controls on the right stay reachable.
     <View style={styles.rowText} accessible={!onPress} accessibilityLabel={onPress ? undefined : label} accessibilityState={!onPress && selected ? { selected } : undefined}>
-      <Text numberOfLines={large ? 4 : 1} style={[styles.rowTitle, { color: t.colors.text }]}>{title}</Text>
+      <Text numberOfLines={large ? 4 : 1} style={[styles.rowTitle, big && styles.rowTitleBig, { color: t.colors.text }]}>{title}</Text>
       {subtitle ? <Text numberOfLines={large ? 6 : 2} style={[styles.rowSub, { color: t.colors.muted }]}>{subtitle}</Text> : null}
       {large && right ? <View style={styles.rowRightLarge}>{right}</View> : null}
     </View>
   );
   const body = (
-    <View style={styles.row}>
+    <View style={[styles.row, big && styles.rowBig]}>
       {icon && !large ? (
         <View style={[styles.rowIcon, { backgroundColor: c.bg }]}>
           <SymbolView name={icon} size={17} tintColor={c.fg} fallback={<Glyph text={glyph} color={c.fg} size={17} />} />
@@ -219,6 +221,8 @@ const styles = StyleSheet.create({
   rowIcon: { width: 32, height: 32, borderRadius: 10, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
   rowText: { flex: 1, minWidth: 0 },
   rowTitle: { fontSize: 17 },
+  rowTitleBig: { fontWeight: '600' },
+  rowBig: { minHeight: 68, paddingVertical: 12 },
   rowSub: { fontSize: 13, lineHeight: 18 },
   rowRightLarge: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
 });

@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
@@ -8,10 +8,12 @@ import { DEMO_LABEL } from '../../mocks';
 import { useTheme } from '../../theme';
 import type { Contact } from '../../types';
 import { noticeFor } from '../data';
+import { filterLive, type LiveFilter } from '../model';
 import { useSource } from '../live';
 import { useLiveFeed } from '../liveFeed';
 import { Card } from './Card';
 import { DeviceLine } from './Home';
+import { Segmented } from './kit';
 import { enter, listLayout } from './motion';
 import { SymbolView } from 'expo-symbols';
 
@@ -27,6 +29,8 @@ export function SoftLive() {
   const src = useSource();
   const { feed, stop, resume, canRun } = useLiveFeed();
   const large = useLargeText();
+  const [filter, setFilter] = useState<LiveFilter>('all');
+  const rows = useMemo(() => filterLive(feed.rows, filter), [feed.rows, filter]);
 
   useFocusEffect(
     useCallback(() => {
@@ -38,7 +42,7 @@ export function SoftLive() {
 
   if (!canRun) {
     return (
-      <SoftScreen title="Live" subtitle={<DeviceLine status="Not set up" tone="neutral" />}>
+      <SoftScreen title="Activity" subtitle={<DeviceLine status="Not set up" tone="neutral" />}>
         <Card index={0} style={styles.stateCard}>
           <Text style={[styles.stateTitle, { color: t.colors.text }]}>See lookups as they happen</Text>
           <Text style={[styles.body, { color: t.colors.muted }]}>Live checks every 5 seconds while this tab is open. Start monitoring once, then come back here.</Text>
@@ -55,7 +59,7 @@ export function SoftLive() {
   else line = 'Paused. The list is kept.';
 
   return (
-    <SoftScreen title="Live" subtitle={<DeviceLine status={status[0]} tone={status[1]} />}>
+    <SoftScreen title="Activity" subtitle={<DeviceLine status={status[0]} tone={status[1]} />}>
       <View style={styles.meta}>
         {feed.demo ? <Text style={[styles.metaText, { color: t.colors.demoText }]}>{DEMO_LABEL}</Text> : null}
         <Text style={[styles.metaText, { color: feed.error ? t.colors.danger : t.colors.muted }]}>{line}</Text>
@@ -71,13 +75,22 @@ export function SoftLive() {
         {feed.startedAt ? `Counted since ${clock(feed.startedAt)}.` : 'Counts start when Live opens.'}
       </Text>
 
-      {feed.rows.length === 0 ? (
+      <Segmented
+        value={filter}
+        onChange={setFilter}
+        options={[
+          { id: 'all', label: `All ${feed.rows.length}` },
+          { id: 'trackers', label: `Trackers ${feed.rows.filter((r) => r.company).length}` },
+          { id: 'blocked', label: `Refused ${feed.rows.filter((r) => r.status === 'blocked').length}` },
+        ]}
+      />
+      {rows.length === 0 ? (
         <Card index={3}>
-          <Text style={[styles.body, { color: t.colors.muted }]}>No new lookups yet. Use another app for a moment, then come back. New lookups appear at the top.</Text>
+          <Text style={[styles.body, { color: t.colors.muted }]}>{feed.rows.length ? 'Nothing in this filter yet.' : 'No new lookups yet. Use another app for a moment, then come back. New lookups appear at the top.'}</Text>
         </Card>
       ) : (
         <Card index={3} padded={false}>
-          {feed.rows.slice(0, SHOWN).map((c, i) => (
+          {rows.slice(0, SHOWN).map((c, i) => (
             <Animated.View key={`${c.timestamp}|${c.domain}|${c.status}`} entering={i === 0 ? enter(0) : undefined} layout={listLayout}>
               {i > 0 ? <View style={[styles.sep, { backgroundColor: t.colors.separator }]} /> : null}
               <LookupRow c={c} />
@@ -85,10 +98,9 @@ export function SoftLive() {
           ))}
         </Card>
       )}
-      {feed.rows.length > SHOWN ? <Text style={[styles.metaText, { color: t.colors.muted }]}>{`Showing the newest ${SHOWN}.`}</Text> : null}
+      {rows.length > SHOWN ? <Text style={[styles.metaText, { color: t.colors.muted }]}>{`Showing the newest ${SHOWN}.`}</Text> : null}
 
       <SoftButton label={feed.running ? 'Pause' : 'Resume'} icon={feed.running ? 'pause.fill' : 'play.fill'} onPress={feed.running ? stop : resume} />
-      <SoftButton label="Check one app" icon="stopwatch" onPress={() => router.push('/app-check')} />
       <Text style={[styles.notice, { color: t.colors.muted }]}>{noticeFor(src)}</Text>
     </SoftScreen>
   );

@@ -1,5 +1,5 @@
 import { createContext, type ReactElement, type ReactNode, useContext } from 'react';
-import { type RefreshControlProps, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, type ListRenderItem, type RefreshControlProps, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '../../theme';
@@ -46,6 +46,49 @@ export function SoftScreen({ title, subtitle, children, refreshControl, tab = tr
   );
 }
 
+interface ListProps<T> {
+  title: string;
+  subtitle?: ReactNode;
+  /** Controls above the rows (search, filters). */
+  header?: ReactNode;
+  data: T[];
+  renderItem: ListRenderItem<T>;
+  keyExtractor: (item: T) => string;
+  empty?: ReactNode;
+  footer?: ReactNode;
+  refreshControl?: ReactElement<RefreshControlProps>;
+}
+
+/** Tab screen for long lists (Pro): virtualised rows, same title, margins and tab bar room as SoftScreen. */
+export function SoftListScreen<T>({ title, subtitle, header, data, renderItem, keyExtractor, empty, footer, refreshControl }: ListProps<T>) {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const bottom = useTabBarSpace();
+  return (
+    <FlatList
+      style={{ backgroundColor: t.colors.bg }}
+      contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: bottom, paddingHorizontal: 16 }}
+      data={data}
+      renderItem={renderItem}
+      keyExtractor={keyExtractor}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      refreshControl={refreshControl}
+      initialNumToRender={20}
+      windowSize={9}
+      ListHeaderComponent={
+        <View style={styles.listHead}>
+          <Text style={[styles.title, { color: t.colors.text }]} accessibilityRole="header" maxFontSizeMultiplier={1.4}>{title}</Text>
+          {subtitle ? <View style={styles.subtitle}>{subtitle}</View> : null}
+          {header}
+        </View>
+      }
+      ListEmptyComponent={empty ? <>{empty}</> : undefined}
+      ListFooterComponent={footer ? <View style={styles.listFoot}>{footer}</View> : undefined}
+    />
+  );
+}
+
 /** Content for a pushed screen with a native header (company detail): same margins, no own title. */
 export function SoftPushedScreen({ children }: { children: ReactNode }) {
   const t = useTheme();
@@ -61,4 +104,6 @@ const styles = StyleSheet.create({
   pushed: { paddingTop: 8, paddingBottom: 48 },
   title: { fontSize: 34, fontWeight: '700', letterSpacing: -0.6, marginTop: 8 },
   subtitle: { marginTop: -8 },
+  listHead: { gap: 16, marginBottom: 12 },
+  listFoot: { gap: 12, marginTop: 16 },
 });
