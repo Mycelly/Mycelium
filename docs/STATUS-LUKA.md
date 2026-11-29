@@ -1,6 +1,9 @@
 # Status — Luka
 
 ## Test repo: brain plan (docs/brain-plan.md)
+- B1 brain server (Nov 29): `tools/brain/server.mjs`, Node 20+, no deps. `:8787` (env PORT), GET /health
+  `{ok, model}`, POST /analyze validates the snapshot (lookups required; 400 with error text), 413 over 1 MB,
+  CORS any origin, returns a FIXED test reply (no rules, no LLM yet). Tests 7/7: `node --test tools/brain/`.
 - W1 web test mode (Nov 29): `cd mobile; npx expo start --web` works, demo mode on all screens of Simple, Detailed
   and Pro (checked in headless Chrome). Web-only files (`*.web.ts`, never in the phone bundle):
   `src/secureStore.web.ts` (localStorage, NOT secure: demo or throwaway keys only), `capture/appCheckFile.web.ts`

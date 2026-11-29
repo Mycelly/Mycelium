@@ -1,0 +1,129 @@
+// Jetson brain HTTP server (B1: fixed fake reply). Node 20+, no deps.
+//   node tools/brain/server.mjs   (PORT env, default 8787)
+import http from 'node:http';
+import { pathToFileURL } from 'node:url';
+
+export const MAX_BODY = 1024 * 1024;
+export const MODEL = process.env.MODEL ?? 'qwen2.5:3b';
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+};
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isStr = (v) => typeof v === 'string';
+const optStr = (v) => v === undefined || isStr(v);
+
+/** Returns an error message, or null when the snapshot is valid. */
+export function validate(b) {
+  if (!isObj(b)) return 'body must be a JSON object';
+  if (!optStr(b.device)) return 'device must be a string';
+  if (b.window !== undefined && !isStr(b.window) && !isObj(b.window)) return 'window must be a string or object';
+  for (const k of ['lookups', 'apps', 'access', 'blocked']) {
+    if (b[k] !== undefined && !Array.isArray(b[k])) return `${k} must be an array`;
+  }
+  if (!Array.isArray(b.lookups)) return 'lookups is required';
+  for (const [i, l] of b.lookups.entries()) {
+    if (!isObj(l) || !isStr(l.domain)) return `lookups[${i}].domain must be a string`;
+    for (const f of ['company', 'category', 'timestamp', 'status']) {
+      if (l[f] !== undefined && l[f] !== null && !isStr(l[f]) && typeof l[f] !== 'number') return `lookups[${i}].${f} is invalid`;
+    }
+  }
+  for (const [i, a] of (b.apps ?? []).entries()) {
+    if (!isObj(a) || !isStr(a.app)) return `apps[${i}].app must be a string`;
+    if (a.domains !== undefined && !(Array.isArray(a.domains) && a.domains.every(isStr))) return `apps[${i}].domains must be strings`;
+    if (a.hits !== undefined && typeof a.hits !== 'number') return `apps[${i}].hits must be a number`;
+  }
+  for (const [i, a] of (b.access ?? []).entries()) {
+    if (!isObj(a) || !isStr(a.app) || !isStr(a.permission)) return `access[${i}] needs app and permission strings`;
+  }
+  if (!(b.blocked ?? []).every(isStr)) return 'blocked must be strings';
+  return null;
+}
+
+/** B1 placeholder; replaced by rules + LLM in later steps. */
+export function fakeReply() {
+  return {
+    summary: 'Test reply from the brain. No real analysis yet; no known signs found.',
+    findings: [
+      {
+        id: 'fake-1',
+        severity: 'low',
+        title: 'Test finding',
+        detail: 'This is a fixed test finding so the app can show the layout.',
+        evidence: [],
+        fix: ['Nothing to do, this is test data.'],
+        action: null,
+      },
+    ],
+    model: 'none (test reply)',
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+function send(res, status, body) {
+  res.writeHead(status, { ...CORS, 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(body));
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const declared = Number(req.headers['content-length']);
+    if (declared > MAX_BODY) return reject(Object.assign(new Error('too large'), { status: 413 }));
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > MAX_BODY) {
+        req.removeAllListeners('data');
+        reject(Object.assign(new Error('too large'), { status: 413 }));
+        req.resume();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+export function createServer() {
+  return http.createServer(async (req, res) => {
+    const path = new URL(req.url ?? '/', 'http://x').pathname;
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, CORS);
+      return res.end();
+    }
+    if (path === '/health') {
+      if (req.method !== 'GET') return send(res, 405, { error: 'method not allowed' });
+      return send(res, 200, { ok: true, model: MODEL });
+    }
+    if (path === '/analyze') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
+      let text;
+      try {
+        text = await readBody(req);
+      } catch (e) {
+        res.setHeader('Connection', 'close');
+        return send(res, e.status ?? 400, { error: e.status === 413 ? 'body over 1 MB' : 'bad body' });
+      }
+      let body;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        return send(res, 400, { error: 'invalid JSON' });
+      }
+      const err = validate(body);
+      if (err) return send(res, 400, { error: err });
+      return send(res, 200, fakeReply());
+    }
+    return send(res, 404, { error: 'not found' });
+  });
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const port = Number(process.env.PORT ?? 8787);
+  createServer().listen(port, '0.0.0.0', () => console.log(`brain on :${port}`));
+}
