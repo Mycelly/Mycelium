@@ -133,6 +133,13 @@ test("website recovery key: same ID and lists as the website; reset leaves the w
   await blockMyceliumDomain(webCfg, 'doubleclick.net');
 
   await assert.rejects(devices.adoptRecoveryKey('not a key'), /not a Mycelium recovery key/);
+  await assert.rejects(devices.inspectRecoveryKey('not a key'), /not a Mycelium recovery key/);
+  assert.deepEqual(await devices.inspectRecoveryKey(` ${web.secret} `), { id: web.id, known: true });
+  assert.equal((await devices.inspectRecoveryKey('A'.repeat(43))).known, false); // well-formed but wrong: nothing on the server
+  const looked = await createMyceliumSecret(); // only a lookup, no lists
+  await fetch(`${MYCELIUM_SERVER}/dns-query/${looked.id}?dns=AAABAAABAAAAAAAAB2V4YW1wbGUDY29tAAABAAE`);
+  assert.equal((await devices.inspectRecoveryKey(looked.secret)).known, true);
+  assert.equal(store.get('myceliumSecret'), own.config.apiKey); // checking never replaces this phone's ID
   const got = await devices.adoptRecoveryKey(`  ${web.secret}\n`);
   assert.equal(got.device.id, web.id);
   assert.equal(got.device.fromWebsite, true);

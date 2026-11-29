@@ -9,7 +9,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Share } from 'react-native';
 
 import type { CaptureConfig } from '../types';
-import { clearShield, createMyceliumSecret, fetchMyceliumBlocked, idForRecoveryKey, myceliumInstallUrl, parseRecoveryKey, unblockMyceliumDomain } from './server';
+import { clearShield, createMyceliumSecret, fetchMyceliumBlocked, idForRecoveryKey, keyHasData, myceliumInstallUrl, parseRecoveryKey, unblockMyceliumDomain } from './server';
 
 export interface Device {
   id: string;
@@ -121,9 +121,19 @@ export async function resetThisDevice(): Promise<boolean> {
  * only in the secure store. An own ID that this replaces is cleared on the server first (best effort, see
  * `cleared`). Throws a plain error (never the key) if the key is not valid.
  */
+const NOT_A_KEY = 'That is not a Mycelium recovery key. It has 43 letters, digits, - and _. Copy it again on the website.';
+
+/** Before using a pasted key: its ID, and whether the server has anything for it (a wrong key has nothing). */
+export async function inspectRecoveryKey(text: string): Promise<{ id: string; known: boolean }> {
+  const secret = parseRecoveryKey(text);
+  if (!secret) throw new Error(NOT_A_KEY);
+  const id = await idForRecoveryKey(secret);
+  return { id, known: await keyHasData({ profileId: id, apiKey: secret }) };
+}
+
 export async function adoptRecoveryKey(text: string): Promise<{ device: Device; config: CaptureConfig; replaced: string | null; cleared: boolean }> {
   const secret = parseRecoveryKey(text);
-  if (!secret) throw new Error('That is not a Mycelium recovery key. It has 43 letters, digits, - and _. Copy it again on the website.');
+  if (!secret) throw new Error(NOT_A_KEY);
   const id = await idForRecoveryKey(secret);
   const old = await self();
   const replaced = old && old.id !== id ? old.id : null;

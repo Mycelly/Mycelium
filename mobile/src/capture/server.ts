@@ -177,6 +177,21 @@ export async function idForRecoveryKey(secret: string, opts: Opts = {}): Promise
   return body.id;
 }
 
+/**
+ * Whether the server has anything for this ID: a lookup in the last 24 hours, Block known trackers, an Allow exception
+ * or a block list. The server accepts every well-formed key, so a mistyped or wrong key looks like an empty ID.
+ */
+export async function keyHasData(config: CaptureConfig, opts: Opts = {}): Promise<boolean> {
+  const res = await call('/logs?since=-24h&limit=1', { headers: { Authorization: `Bearer ${config.apiKey.trim()}` } }, opts);
+  if (res.status === 401) throw new Error('The Mycelium server did not accept this recovery key. Copy it again on the website.');
+  const body = (await res.json().catch(() => ({}))) as LogsResponse;
+  if (!res.ok) throw new Error(`The Mycelium server could not check the key (error ${res.status}).`);
+  if ((body.data?.length ?? 0) > 0) return true;
+  const shield = await fetchShield(config, opts);
+  if (shield.on || shield.allow.length > 0) return true;
+  return (await fetchMyceliumBlocked(config, opts)).length > 0;
+}
+
 /** 'active': this device sends its lookups to this ID. 'inactive': it uses another DNS profile or none. 'unknown': no answer. */
 export type ProfileCheck = 'active' | 'inactive' | 'unknown';
 

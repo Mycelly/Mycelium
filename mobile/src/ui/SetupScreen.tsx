@@ -3,7 +3,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { captureNotice, checkMyceliumProfile, fetchContacts, INSTALL_STEPS, isMyceliumConfig, MYCELIUM_SERVER, myceliumInstallUrl, type ProfileCheck } from '../capture';
-import { addDevice, adoptRecoveryKey, type Device, deviceConfig, ensureThisDevice, listDevices, onDevicesChanged, removeDevice, resetThisDevice, shareDeviceProfile, THIS_PHONE } from '../capture/devices';
+import { addDevice, adoptRecoveryKey, type Device, deviceConfig, ensureThisDevice, inspectRecoveryKey, listDevices, onDevicesChanged, removeDevice, resetThisDevice, shareDeviceProfile, THIS_PHONE } from '../capture/devices';
 import { useTheme } from '../theme';
 import { softTokens } from '../theme/soft';
 import type { CaptureConfig } from '../types';
@@ -63,9 +63,12 @@ export function SetupScreen() {
   );
 }
 
-/** Not in use: a plain fix for the wrong (or no) DNS profile. */
-const wrongProfile = (id: string, fromWebsite?: boolean) =>
-  `This iPhone is not sending its lookups to ${profileLabel(id)}${fromWebsite ? ' (the profile from the website)' : ''}. Open Settings > General > VPN & Device Management > DNS and choose ${profileLabel(id)}. If it is not listed, tap Install profile.`;
+/**
+ * Not in use: the lookups don't reach this server's log. One fix for every cause: install again. It replaces a
+ * same-named profile from another Mycelium server (same identifier), which Settings can't tell apart.
+ */
+const wrongProfile = (id: string) =>
+  `Lookups from this iPhone are not reaching the Mycelium server. Tap Install profile and follow the steps. This also replaces a ${profileLabel(id)} from another server. If Settings > General > VPN & Device Management > DNS then lists more than one, choose ${profileLabel(id)}.`;
 
 /**
  * One button: create ID if needed, open the profile, wait for lookups, open Live. Or use the website's recovery key:
@@ -163,8 +166,32 @@ function ThisPhone() {
     }
   }
 
-  function submitKey() {
+  /** A wrong key is well-formed too, so check that the server has anything for it before replacing this phone's ID. */
+  async function submitKey() {
     if (busy) return;
+    setBusy(true);
+    setError(undefined);
+    let known = false;
+    try {
+      known = (await inspectRecoveryKey(keyText)).known;
+    } catch (e) {
+      setError(errText(e, 'Could not check this key. Try again.'));
+      return;
+    } finally {
+      setBusy(false);
+    }
+    if (known) return confirmReplace();
+    Alert.alert(
+      'Nothing found for this key',
+      'The server has no lookups from the last 24 hours, no block list and no Block known trackers for this key. A wrong or incomplete key looks like this. Copy it again on the website.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Use anyway', onPress: confirmReplace },
+      ],
+    );
+  }
+
+  function confirmReplace() {
     if (!me || me.fromWebsite) return void applyKey();
     Alert.alert(
       "Use the website's key?",
@@ -293,7 +320,7 @@ function ThisPhone() {
         <>
           <Text style={[styles.body, { color: inUse === 'inactive' ? c.text : c.muted }]}>
             {inUse === 'inactive'
-              ? wrongProfile(me!.id, me!.fromWebsite)
+              ? wrongProfile(me!.id)
               : `Monitoring is on. ${inUse === 'active' ? 'This iPhone uses' : 'Profile:'} ${profileLabel(me!.id)}.${me!.fromWebsite ? ' Shared with the website: same Block known trackers and block list.' : ''}`}
           </Text>
           {inUse === 'unknown' && <Text style={[styles.body, { color: c.muted }]}>Could not check which DNS profile is in use. No connection?</Text>}
@@ -337,7 +364,7 @@ function ThisPhone() {
                 style={input}
                 accessibilityLabel="Recovery key from the website"
               />
-              <SoftButton label={busy ? 'Checking…' : 'Use this key'} primary onPress={submitKey} />
+              <SoftButton label={busy ? 'Checking…' : 'Use this key'} primary onPress={() => void submitKey()} />
               <Text style={[styles.small, { color: c.muted }]}>The key stays on this phone, in the secure store. It is sent only to the Mycelium server, to read your lookups and change your lists.</Text>
             </View>
           )}

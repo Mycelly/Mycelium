@@ -335,6 +335,35 @@
   - Tests: app 55/55 (Shield statuses, parent Undo, proof rule, website parity with Shield), server 70/70.
     tsc: only the known Windows Scene/scene error. expo export ios OK.
 
+- Deployed Nov 29: version 2b81b88b-8462-4644-a11b-793bde41b85b (website hides the app's profile checks).
+  Rollback: `cd server; npx wrangler rollback 1b0d1536-ab2d-47d1-81f3-1b0aa6873a11`.
+  server-smoke: all checks passed (block 0.2 s, unblock 0.0 s, TTL 10). Production Shield on / Allow / Undo / off:
+  the next lookup is right. Block/unblock across isolates: 12 changes, worst 1.1 s until every lookup agrees
+  (code limit 5 s, CACHE_MS). Longer delays on the iPhone = no new lookup (open connection), not the server.
+
+- iPhone test over USB (Nov 29, Luka's iPhone, iOS 26.6.1, Expo Go 58.0.5, `npx expo start --tunnel`). Evidence: phone
+  syslog + pcap (pymobiledevice3), `wrangler tail`, laptop lookups through the phone's USB tether. App only, no deploy.
+  - Fixed: "Not in use" although "Mycelium DNS · ksj3" was selected. The installed profile came from Luka's test
+    Worker (decrypted QUIC Initial: SNI mycelium-dns-test…workers.dev); same ID = same name and identifier, only
+    ServerURL differs, so production got 0 lookups. The old fix text ("choose ksj3 under DNS") was impossible.
+    SetupScreen: one instruction, Install profile (same identifier, iOS replaced it: still 1 profile; 8/8 test lookups
+    then reached production).
+  - Fixed: any well-formed 43-char key was accepted (server derives an ID from anything, 200 + empty), so a wrong key
+    silently replaced this phone's ID. `inspectRecoveryKey` + `keyHasData` (lookup in 24 h, Shield, Allow or block
+    list); Setup asks "Nothing found for this key" (Cancel / Use anyway) first. Tests: capture 40/40 (new checks).
+  - Works on the phone: from zero (no profile, no ID) Start monitoring > install page > install > Live opened by itself;
+    "On"; Block known trackers refused static.chartbeat.com on its first lookup ("Confirmed: 1 lookup refused",
+    Safari "address is invalid"); Allow / Undo; manual Block (static.hotjar.com, Safari "address is invalid");
+    short key -> format error; website key -> replace dialog -> "Not in use" -> Install profile -> iOS made the new
+    DNS profile active by itself -> Live opened by itself, "On".
+  - Measured: the phone's DNS cache keeps answers 15 s (server sends <= 10). A change applies when the cached answer
+    ends: Allow 3.2 s, Undo 11.4 s (so 0-15 s, + max 5 s other isolates). Open connections survive: Safari reused
+    its Chartbeat connection 4.5 min after Undo; it closed after 2 min 41 s idle. Safari also opened NEW connections
+    to the old IP after the block (Chartbeat 31 s after the phone answered 0.0.0.0, ~3 KB; Hotjar 30 s after,
+    aborted in 1 s). Cause not proven (likely Safari's own address memory).
+  - Proposed to Luka (not applied): BLOCK_NOTE / SHIELD_NOTE say apps (Safari too) can keep going for several minutes.
+  - Server idea (needs deploy, not done): put the host in the profile name when it is not production.
+
 ## In progress
 - Not verified yet: the new website on an iPhone (Start downloads the profile in one tap? results open alone?
   Add to Home Screen + paste key), not deployed. Faster blocking and the install page on the iPhone (server deployed, app not republished);
