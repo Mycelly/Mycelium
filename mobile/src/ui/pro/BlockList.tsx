@@ -28,7 +28,8 @@ export function BlockListScreen() {
       <SoftPushedScreen>
         <Card style={styles.card}>
           <Text style={[TYPE.body, { color: c.muted }]}>{b.reason}</Text>
-          {b.reason.startsWith('Start') ? <SoftButton label="Start monitoring" icon="play.fill" primary onPress={() => router.push('/setup')} /> : null}
+          <Text style={[TYPE.footnote, { color: c.muted }]}>Once This phone is monitored, the domains you block show here with Undo.</Text>
+          {b.reason.startsWith('Start') || b.reason.startsWith('Demo') ? <SoftButton label="Start monitoring" icon="play.fill" primary onPress={() => router.push('/setup')} /> : null}
         </Card>
       </SoftPushedScreen>
     );
@@ -38,18 +39,18 @@ export function BlockListScreen() {
     const d = cleanDomain(text);
     if (!d) return setBad(true);
     setBad(false);
-    confirmBlock(d, d, () => {
+    confirmBlock(d, 'the company that runs it', () => {
       setText('');
       void b.block(d);
     });
   };
 
-  const entry = (domain: string, action: string, a11y: string, run: () => void) => (
+  const entry = (domain: string, action: string, a11y: string, run: () => void, last: boolean) => (
     <Pressable
       key={domain}
       onLongPress={() => void copyText(domain).then(() => setCopied(domain))}
       accessibilityHint="Long-press to copy"
-      style={({ pressed }) => [styles.row, { borderColor: c.separator, backgroundColor: pressed ? c.separator : 'transparent' }]}
+      style={({ pressed }) => [styles.row, { borderColor: c.separator, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, backgroundColor: pressed ? c.separator : 'transparent' }]}
     >
       <Text style={[TYPE.mono, { color: c.text, fontFamily: t.fonts.mono, flex: 1 }]} numberOfLines={1} ellipsizeMode="middle">{domain}</Text>
       {pending.has(domain) ? (
@@ -91,7 +92,7 @@ export function BlockListScreen() {
         ) : b.list.length === 0 ? (
           <Card><Text style={[TYPE.body, { color: c.muted }]}>Empty. Block a domain here or on a company page.</Text></Card>
         ) : (
-          <Card padded={false}>{b.list.map((d) => entry(d, 'Undo', `Undo block of ${d}`, () => void b.undo(d)))}</Card>
+          <Card padded={false}>{b.list.map((d, i) => entry(d, 'Undo', `Undo block of ${d}`, () => void b.undo(d), i === b.list.length - 1))}</Card>
         )}
 
         {b.shield ? (
@@ -100,12 +101,12 @@ export function BlockListScreen() {
             {b.shield.allow.length === 0 ? (
               <Card><Text style={[TYPE.body, { color: c.muted }]}>{b.shield.on ? 'No exceptions. Allow a tracker on its company page.' : 'Block known trackers is off, so exceptions do nothing now.'}</Text></Card>
             ) : (
-              <Card padded={false}>{b.shield.allow.map((d) => entry(d, 'Refuse', `Refuse ${d} again`, () => void b.unallow(d)))}</Card>
+              <Card padded={false}>{b.shield.allow.map((d, i, all) => entry(d, 'Refuse', `Refuse ${d} again`, () => void b.unallow(d), i === all.length - 1))}</Card>
             )}
           </>
         ) : null}
 
-        {b.error ? <Text style={[TYPE.footnote, { color: c.danger }]}>{b.error}</Text> : null}
+        {b.error && b.loaded ? <Text style={[TYPE.footnote, { color: c.danger }]}>{b.error}</Text> : null}
         <Text style={[TYPE.footnote, { color: c.muted }]}>{BLOCK_NOTE}</Text>
       </SoftPushedScreen>
       <Copied domain={copied} />
@@ -116,6 +117,6 @@ export function BlockListScreen() {
 const styles = StyleSheet.create({
   card: { gap: SPACE.m - 4, padding: SPACE.l - 4 },
   input: { fontSize: 15, minHeight: 44, borderRadius: 10, borderCurve: 'continuous', paddingHorizontal: SPACE.m },
-  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s, paddingHorizontal: SPACE.m, minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s, paddingHorizontal: SPACE.m, minHeight: 48 },
   btn: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, minHeight: 30, justifyContent: 'center' },
 });

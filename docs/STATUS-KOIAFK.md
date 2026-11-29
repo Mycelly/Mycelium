@@ -1,6 +1,11 @@
 # Status — koiafk (Sun Nov 29)
 
 ## Now
+- Second pass (Nov 29 ~13:25, screenshots on the iPhone): demo data (`mocks.ts`) spread over 24 h, same 15
+  lookups and counts, still labelled. Log shows categories capitalised like other screens. Tools > Block list
+  subtitle no longer repeats the demo notice. Block list: demo/not-set-up state explains itself with Start
+  monitoring; an error shows once; no divider under the last row; typed blocks no longer name the domain as company.
+  Apps: "Choose report file above" (button is above). Tests: mobile 80/80, server 70/70, tsc, export ios.
 - Solidity pass (Nov 29 ~12:50, checked on the iPhone with screenshots via pymobiledevice3, no redesign): one shared
   chart (`ui/HourChart.tsx`) on its own panel for Simple/Detailed/Pro Home and company pages: tracker lookups per
   clock hour, refused vs got through, one gridline with its value, baseline, real hour labels (no "now" on old demo

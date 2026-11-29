@@ -8,8 +8,10 @@ test('trackerHours: 24 buckets, last = most recent hour, only trackers, nothing 
   const end = Date.parse(mockSummary.updatedAt);
   const h = trackerHours(mockContacts, end);
   assert.equal(h.length, 24);
-  assert.equal(h.reduce((a, b) => a + b, 0), mockSummary.trackerRequests); // all demo lookups are within 40 min
-  assert.equal(h[23], mockSummary.trackerRequests);
+  assert.equal(h.reduce((a, b) => a + b, 0), mockSummary.trackerRequests); // all demo lookups are within 24 h
+  const lastHour = mockContacts.filter((c) => c.company && end - Date.parse(c.timestamp) < 3_600_000).length;
+  assert.equal(h[23], lastHour);
+  assert.ok(h.filter((n) => n > 0).length >= 8); // demo data is spread over the day
   assert.equal(trackerHours(mockContacts, end - 25 * 3_600_000).reduce((a, b) => a + b, 0), 0); // all in the future
 });
 

@@ -51,7 +51,7 @@ export function ToolsScreen() {
         <ListRow
           key="list"
           title="Block list"
-          subtitle={b.available ? `${plural(b.list.length, 'entry', 'entries')}${b.shield?.allow.length ? ` · ${plural(b.shield.allow.length, 'allowed domain', 'allowed domains')}` : ''}` : b.reason}
+          subtitle={b.available ? `${plural(b.list.length, 'entry', 'entries')}${b.shield?.allow.length ? ` · ${plural(b.shield.allow.length, 'allowed domain', 'allowed domains')}` : ''}` : 'Domains you block, with Undo'}
           icon="hand.raised.fill"
           glyph="✋"
           chevron

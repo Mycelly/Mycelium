@@ -12,6 +12,7 @@ import { InfoNote } from '../soft/InfoNote';
 import { clock, feedLine, rowKey, useNewRows } from '../soft/Live';
 import { enter } from '../soft/motion';
 import Animated from 'react-native-reanimated';
+import { categoryLabel } from '../data';
 import { useSource } from '../live';
 import { RECENT_MIN, useLiveFeed } from '../liveFeed';
 import { filterLive, type LiveFilter } from '../model';
@@ -119,7 +120,7 @@ function LogRow({ c, first, last, onCopied }: { c: Contact; first: boolean; last
         <Text style={[TYPE.mono, { color: k.text, fontFamily: t.fonts.mono }]} numberOfLines={1} ellipsizeMode="middle">{c.domain}</Text>
         {c.company || blocked ? (
           <Text style={[styles.sub, { color: k.muted }]} numberOfLines={1}>
-            {[c.company, c.category, blocked ? 'refused' : null].filter(Boolean).join(' · ')}
+            {[c.company, c.category ? categoryLabel(c.category) : null, blocked ? 'refused' : null].filter(Boolean).join(' · ')}
           </Text>
         ) : null}
       </View>

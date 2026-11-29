@@ -17,7 +17,7 @@ import { SoftPushedScreen, SoftScreen } from './Screen';
 const STEPS = [
   'On the iPhone open Settings > Privacy & Security > App Privacy Report and turn it on. Use your phone for a day or more.',
   'Tap Save App Activity at the bottom and save the file to Files.',
-  'Tap Choose report file below and pick it. It ends in .ndjson.',
+  'Tap Choose report file above and pick it. It ends in .ndjson.',
 ];
 const PRIVACY = 'The file is read on this phone. It is not uploaded and not saved: it is gone when you close the app.';
 
