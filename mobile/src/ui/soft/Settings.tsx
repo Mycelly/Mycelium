@@ -1,49 +1,20 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../../theme/Text';
 
 import { type Device, listDevices, onDevicesChanged, THIS_PHONE } from '../../capture/devices';
 import { useTheme } from '../../theme';
 import { ViewCards } from '../ViewChooser';
-import { saveBrainUrl } from '../brain';
-import { noticeFor } from '../data';
 import { useViewDevice } from '../device';
 import { useNextDnsForm } from '../nextdnsForm';
-import { APPEARANCES, usePrefs } from '../prefs';
-import { useBrainUrl } from './BrainCard';
+import { usePrefs } from '../prefs';
+import { AppearanceSettings } from './Appearance';
+import { InfoNote } from './InfoNote';
 import { Card } from './Card';
-import { ListCard, ListRow, SectionHeader, SoftButton } from './parts';
+import { ListCard, ListRow, SectionHeader, SoftButton, SoftSwitch } from './parts';
 import { SoftScreen } from './Screen';
-
-function BrainSettings({ input }: { input: object[] }) {
-  const c = useTheme().colors;
-  const saved = useBrainUrl();
-  const [text, setText] = useState('');
-  const [note, setNote] = useState<string | null>(null);
-  useEffect(() => { if (saved) setText(saved); }, [saved]);
-  const save = async () => {
-    try {
-      const url = await saveBrainUrl(text);
-      setNote(url ? `Saved: ${url}` : text.trim() ? 'That is not an address. Example: 192.168.1.20:8787' : 'Removed.');
-      if (url) setText(url);
-    } catch (e) {
-      setNote(e instanceof Error ? e.message : 'Could not save.');
-    }
-  };
-  return (
-    <Card index={3} style={styles.form}>
-      <Text style={[styles.cardTitle, { color: c.text }]}>Jetson brain</Text>
-      <Text style={[styles.small, { color: c.muted }]}>Address of the brain on your Jetson (tools/brain). Home sends the shown data there when you tap Analyze. It stays on your network.</Text>
-      <View style={styles.field}>
-        <Text style={[styles.label, { color: c.text }]}>Address</Text>
-        <TextInput value={text} onChangeText={setText} placeholder="192.168.55.1:8787" placeholderTextColor={c.faint} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={input} onSubmitEditing={() => void save()} />
-      </View>
-      <SoftButton label="Save" onPress={() => void save()} />
-      {note ? <Text style={[styles.small, { color: c.muted }]}>{note}</Text> : null}
-    </Card>
-  );
-}
 
 function useDevices(): Device[] {
   const [list, setList] = useState<Device[]>([]);
@@ -66,7 +37,8 @@ export function SoftSettings() {
   const form = useNextDnsForm();
   const shownId = prefs.config?.profileId.trim();
   const check = <SymbolView name="checkmark" size={16} tintColor={c.accent} weight="semibold" fallback={<Text style={{ color: c.accent, fontSize: 16 }}>✓</Text>} />;
-  const input = [styles.input, { color: c.text, backgroundColor: c.track, fontFamily: t.fonts.mono }];
+
+  const input = [styles.input, { color: c.text, backgroundColor: c.track }];
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -80,7 +52,7 @@ export function SoftSettings() {
               <ListRow
                 key={d.id}
                 title={d.self ? THIS_PHONE : d.name}
-                subtitle={!prefs.demo && d.id === shownId ? 'Shown on Home and Live' : d.self ? 'This phone' : 'Other device'}
+                subtitle={!prefs.demo && d.id === shownId ? 'Shown in the app' : d.self ? 'This phone' : 'Other device'}
                 icon={d.self ? 'iphone' : 'laptopcomputer'}
                 glyph="▯"
                 right={!prefs.demo && d.id === shownId ? check : null}
@@ -89,25 +61,23 @@ export function SoftSettings() {
               />
             ))
           )}
-          <ListRow key="manage" title="Manage devices" subtitle="Add, rename or remove devices" icon="slider.horizontal.3" glyph="≡" chevron onPress={() => router.push('/setup')} />
+          <ListRow
+            key="manage"
+            title={prefs.config && !prefs.demo ? 'Monitoring and devices' : 'Start monitoring'}
+            subtitle={prefs.config && !prefs.demo ? 'Recovery key, add or remove a device' : 'Set up This phone in a few steps'}
+            icon={prefs.config && !prefs.demo ? 'antenna.radiowaves.left.and.right' : 'play.fill'}
+            glyph="≡"
+            tone={prefs.config && !prefs.demo ? 'neutral' : 'accent'}
+            chevron
+            onPress={() => router.push('/setup')}
+          />
         </ListCard>
-        <SoftButton label={prefs.config && !prefs.demo ? 'Monitoring, recovery key, add a device' : 'Start monitoring'} icon={prefs.config && !prefs.demo ? 'antenna.radiowaves.left.and.right' : 'play.fill'} primary onPress={() => router.push('/setup')} />
+
+        <SectionHeader title="View" />
+        <ViewCards compact value={prefs.view} onChange={prefs.setView} />
 
         <SectionHeader title="Appearance" />
-        <ViewCards value={prefs.view} onChange={prefs.setView} />
-        <ListCard index={2}>
-          {APPEARANCES.map((a) => (
-            <ListRow
-              key={a.id}
-              title={a.label}
-              icon={a.id === 'system' ? 'circle.lefthalf.filled' : a.id === 'light' ? 'sun.max.fill' : 'moon.fill'}
-              glyph={a.id === 'light' ? '☀' : a.id === 'dark' ? '☾' : '◐'}
-              right={prefs.appearance === a.id ? check : null}
-              selected={prefs.appearance === a.id}
-              onPress={() => prefs.setAppearance(a.id)}
-            />
-          ))}
-        </ListCard>
+        <AppearanceSettings />
 
         <SectionHeader title="Demo mode" />
         <ListCard index={2}>
@@ -117,7 +87,7 @@ export function SoftSettings() {
             glyph="◐"
             title="Show demo data"
             subtitle="Made-up example data, labelled on every screen"
-            right={<Switch value={prefs.demo} onValueChange={prefs.setDemo} trackColor={{ true: c.accent }} accessibilityLabel="Demo mode" />}
+            right={<SoftSwitch value={prefs.demo} onValueChange={prefs.setDemo} label="Demo mode" />}
           />
         </ListCard>
 
@@ -158,9 +128,8 @@ export function SoftSettings() {
           {!form.canSave && form.profileId.trim() ? <Text style={[styles.small, { color: c.muted }]}>Paste the API key to save.</Text> : null}
         </Card>
 
-        <BrainSettings input={input} />
-
-        <Text style={[styles.small, { color: c.muted }]}>{`Keys and secrets are stored only on this phone, in the secure store. ${noticeFor(form.saved)}`}</Text>
+        <Text style={[styles.small, { color: c.muted }]}>Keys and secrets are stored only on this phone, in the secure store.</Text>
+        <InfoNote src={form.saved} />
       </SoftScreen>
     </KeyboardAvoidingView>
   );
@@ -173,7 +142,7 @@ const styles = StyleSheet.create({
   small: { fontSize: 13, lineHeight: 18 },
   field: { gap: 8 },
   label: { fontSize: 13, fontWeight: '600' },
-  input: { fontSize: 17, minHeight: 44, borderRadius: 10, borderCurve: 'continuous', paddingHorizontal: 16 },
+  input: { fontSize: 17, minHeight: 44, borderRadius: 8, borderCurve: 'continuous', paddingHorizontal: 16 },
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 16 },
   remove: { minHeight: 44, justifyContent: 'center' },
   removeText: { fontSize: 17 },

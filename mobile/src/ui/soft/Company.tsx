@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../../theme/Text';
 
 import { actionsFor } from '../../capture/companyActions';
 import { DEMO_LABEL } from '../../mocks';
@@ -107,7 +108,7 @@ function SmallAction({ label, a11y, onPress, filled }: { label: string; a11y: st
       onPress={onPress}
       style={({ pressed }) => [styles.action, { backgroundColor: filled ? t.colors.danger : 'transparent', opacity: pressed ? 0.6 : 1 }]}
     >
-      <Text style={[styles.actionText, { color: filled ? (t.dark ? t.colors.bg : '#ffffff') : t.colors.accent }]}>{label}</Text>
+      <Text style={[styles.actionText, { color: filled ? t.colors.bg : t.colors.accent }]}>{label}</Text>
     </Pressable>
   );
 }

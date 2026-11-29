@@ -1,16 +1,16 @@
 import { router } from 'expo-router';
-import { ActivityIndicator, Pressable, RefreshControl, type RefreshControlProps, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../theme/Text';
 
 import { sourceName } from '../capture';
 import { useTheme } from '../theme';
 import { type DataState, noticeFor, sourceTitle } from './data';
 import { useData, useSource } from './live';
 
-/** Passes on style and children: web and Android ScrollView put the list inside the refreshControl element. */
-export function Refresh(props: Partial<RefreshControlProps>) {
+export function Refresh() {
   const t = useTheme();
   const { refreshing, refresh } = useData();
-  return <RefreshControl {...props} refreshing={refreshing} onRefresh={() => void refresh()} tintColor={t.colors.muted} colors={[t.colors.accent]} />;
+  return <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={t.colors.muted} colors={[t.colors.accent]} />;
 }
 
 const copy = (source: string) => ({

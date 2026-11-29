@@ -1,5 +1,6 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../../theme/Text';
 
 import { useTheme } from '../../theme';
 import { NotReady } from '../../ui/common';

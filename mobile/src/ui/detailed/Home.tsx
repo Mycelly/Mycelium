@@ -1,7 +1,8 @@
 // Detailed Home: stats, 24-hour chart by category, what needs blocking, top companies with their share.
 import { router } from 'expo-router';
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Text } from '../../theme/Text';
 
 import { sourceName } from '../../capture';
 import { DEMO_LABEL } from '../../mocks';
@@ -10,15 +11,15 @@ import { categoryColor, SPACE, TYPE } from '../../theme/soft';
 import type { Contact, Summary } from '../../types';
 import { useBlocking } from '../blocking';
 import { Refresh } from '../common';
-import { byCategory, categoryLabel, noticeFor, timeAgo } from '../data';
+import { byCategory, categoryLabel, timeAgo } from '../data';
 import { useSource } from '../live';
 import { categoryHours, trackerShare } from '../model';
 import { Card } from '../soft/Card';
-import { BrainCard } from '../soft/BrainCard';
 import { DeviceLine, HomeNotReady, openCompany, plural, useHomeStatus } from '../soft/Home';
 import { CountUp, Eyebrow, ShareBar, StackedHours } from '../soft/kit';
 import { Pill, SectionHeader, SoftButton, StatTile } from '../soft/parts';
 import { SoftScreen } from '../soft/Screen';
+import { InfoNote } from '../soft/InfoNote';
 
 export function DetailedHome() {
   const { state, status, showStart } = useHomeStatus();
@@ -62,14 +63,14 @@ function Ready({ summary, contacts, demo, error }: { summary: Summary; contacts:
           <Text style={[TYPE.footnote, { color: c.muted }]}>24 h ago</Text>
           <Text style={[TYPE.footnote, { color: c.muted }]}>now</Text>
         </View>
-        {cats.length > 0 ? <ShareBar parts={cats.map((x) => ({ key: x.category, label: categoryLabel(x.category), value: x.hits, color: categoryColor(x.category, t.dark) }))} /> : null}
+        {cats.length > 0 ? <ShareBar parts={cats.map((x) => ({ key: x.category, label: categoryLabel(x.category), value: x.hits, color: categoryColor(x.category, t) }))} /> : null}
         <Text style={[TYPE.footnote, { color: c.muted }]}>Grey: lookups that are not trackers.</Text>
       </Card>
 
       <View style={[styles.tiles, narrow && styles.tilesCol]}>
         <StatTile index={1} value={companies.length} label="companies" />
         <StatTile index={2} value={b.domains.length} label="tracker domains" />
-        <StatTile index={3} value={refused} label="refused" tone={refused > 0 ? 'good' : undefined} />
+        {refused > 0 ? <StatTile index={3} value={refused} label="refused" /> : null}
       </View>
 
       {b.available && b.loaded ? (
@@ -99,9 +100,7 @@ function Ready({ summary, contacts, demo, error }: { summary: Summary; contacts:
         </Card>
       )}
 
-      <BrainCard contacts={contacts} demo={demo} />
-
-      <Text style={[TYPE.footnote, { color: c.muted }]}>{noticeFor(src)}</Text>
+      <InfoNote src={src} />
     </>
   );
 }
@@ -119,13 +118,13 @@ export function CompanyBar({ name, category, hits, max, needs, sub }: { name: st
     >
       <View style={styles.barInner}>
         <View style={styles.barHead}>
-          <View style={[styles.catDot, { backgroundColor: categoryColor(category, t.dark) }]} />
+          <View style={[styles.catDot, { backgroundColor: categoryColor(category, t) }]} />
           <Text style={[TYPE.headline, { color: c.text, flex: 1 }]} numberOfLines={1}>{name}</Text>
           {needs > 0 ? <Pill label={`${needs} not blocked`} tone="danger" dot={false} /> : null}
           <Text style={[TYPE.headline, { color: c.text, fontVariant: ['tabular-nums'] }]}>{hits.toLocaleString()}</Text>
         </View>
         <View style={[styles.track, { backgroundColor: c.track }]}>
-          <View style={{ width: `${Math.max(2, (hits / max) * 100)}%`, height: 4, borderRadius: 2, backgroundColor: categoryColor(category, t.dark) }} />
+          <View style={{ width: `${Math.max(2, (hits / max) * 100)}%`, height: 4, borderRadius: 2, backgroundColor: categoryColor(category, t) }} />
         </View>
         <Text style={[TYPE.footnote, { color: c.muted }]}>{sub ?? categoryLabel(category)}</Text>
       </View>

@@ -1,12 +1,13 @@
 // "How do you want to see it?": first open (once, also for existing users) and Settings > Appearance.
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../theme/Text';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme, type ViewId, VIEWS } from '../theme';
-import { softTokens, SPACE, TYPE } from '../theme/soft';
+import { categoryColor, softTokens, SPACE, TYPE } from '../theme/soft';
 import { usePrefs } from './prefs';
 import { DotMatrix } from './soft/DotMatrix';
 import { enter } from './soft/motion';
@@ -19,7 +20,7 @@ const H = 112;
 function Mini({ id }: { id: ViewId }) {
   const t = useTheme();
   const c = t.colors;
-  const k = softTokens(t.dark);
+  const k = softTokens(t);
   const line = (w: number | `${number}%`, h = 3, color = c.faint) => <View style={{ width: w, height: h, borderRadius: h / 2, backgroundColor: color }} />;
   const frame = [styles.mini, { backgroundColor: c.bg, borderColor: c.separator }];
   if (id === 'simple') {
@@ -39,7 +40,7 @@ function Mini({ id }: { id: ViewId }) {
       <View style={frame}>
         <View style={[styles.miniCard, { backgroundColor: k.heroCard.bg, gap: 4 }, k.shadow]}>
           {line(22, 6, c.text)}
-          <View style={styles.miniBars}>{[4, 7, 3, 9, 6, 10, 5, 8].map((h, i) => <View key={i} style={{ width: 3, height: h, backgroundColor: i % 3 === 0 ? '#1f8fb8' : c.accent }} />)}</View>
+          <View style={styles.miniBars}>{[4, 7, 3, 9, 6, 10, 5, 8].map((h, i) => <View key={i} style={{ width: 3, height: h, backgroundColor: i % 3 === 0 ? categoryColor('social', t) : categoryColor('analytics', t) }} />)}</View>
         </View>
         <View style={{ flexDirection: 'row', gap: 3 }}>{[16, 14, 18].map((w, i) => <View key={i} style={{ width: w, height: 6, borderRadius: 3, backgroundColor: i === 0 ? c.text : c.surface }} />)}</View>
         {[0, 1, 2].map((i) => <View key={i} style={[styles.miniRow, { backgroundColor: c.surface }]}>{line(8, 8, i === 0 ? c.danger : c.faint)}{line('55%')}</View>)}
@@ -60,42 +61,49 @@ function Mini({ id }: { id: ViewId }) {
   );
 }
 
-/** The three view cards. `value` is the highlighted one; tapping calls `onChange`. */
-export function ViewCards({ value, onChange }: { value: ViewId; onChange: (v: ViewId) => void }) {
+/** The three view cards. `compact`: one row of three small cards (Settings); otherwise full-width cards (first open). */
+export function ViewCards({ value, onChange, compact }: { value: ViewId; onChange: (v: ViewId) => void; compact?: boolean }) {
   const t = useTheme();
   const c = t.colors;
-  const k = softTokens(t.dark);
+  const k = softTokens(t);
   return (
-    <View style={{ gap: SPACE.s + 4 }}>
+    <View style={compact ? styles.rowWrap : { gap: SPACE.s + 4 }} accessibilityRole="radiogroup">
       {VIEWS.map((v, i) => {
         const on = v.id === value;
         return (
-          <Animated.View key={v.id} entering={enter(i + 1)}>
+          <Animated.View key={v.id} entering={enter(i + 1)} style={compact ? styles.flex : undefined}>
             <Pressable
               accessibilityRole="radio"
               accessibilityState={{ checked: on }}
               accessibilityLabel={`${v.name}. ${v.hint}`}
               onPress={() => onChange(v.id)}
               style={({ pressed }) => [
-                styles.card,
-                { backgroundColor: c.surface, borderColor: on ? c.accent : k.border ?? 'transparent', opacity: pressed ? 0.85 : 1 },
+                compact ? styles.small : styles.card,
+                { backgroundColor: c.surface, borderRadius: k.radius.card, borderColor: on ? c.accent : k.border ?? 'transparent', opacity: pressed ? 0.85 : 1 },
                 k.shadow,
               ]}
             >
               <Mini id={v.id} />
-              <View style={styles.cardText}>
-                <View style={styles.cardHead}>
-                  <Text style={[TYPE.headline, { color: c.text, flex: 1 }]}>{v.name}</Text>
-                  <SymbolView
-                    name={on ? 'checkmark.circle.fill' : 'circle'}
-                    size={22}
-                    tintColor={on ? c.accent : c.faint}
-                    fallback={<Text style={{ color: on ? c.accent : c.faint, fontSize: 18 }}>{on ? '●' : '○'}</Text>}
-                  />
+              {compact ? (
+                <View style={styles.smallText}>
+                  <Text style={[TYPE.headline, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{v.name}</Text>
+                  <Text style={[TYPE.footnote, { color: c.muted, textAlign: 'center' }]} numberOfLines={3}>{v.hint}</Text>
                 </View>
-                <Text style={[TYPE.callout, { color: c.muted }]}>{v.hint}</Text>
-                {v.id === 'simple' ? <Text style={[TYPE.footnote, { color: c.accent, fontWeight: '600' }]}>Recommended</Text> : null}
-              </View>
+              ) : (
+                <View style={styles.cardText}>
+                  <View style={styles.cardHead}>
+                    <Text style={[TYPE.headline, { color: c.text, flex: 1 }]}>{v.name}</Text>
+                    <SymbolView
+                      name={on ? 'checkmark.circle.fill' : 'circle'}
+                      size={22}
+                      tintColor={on ? c.accent : c.faint}
+                      fallback={<Text style={{ color: on ? c.accent : c.faint, fontSize: 18 }}>{on ? '●' : '○'}</Text>}
+                    />
+                  </View>
+                  <Text style={[TYPE.callout, { color: c.muted }]}>{v.hint}</Text>
+                  {v.id === 'simple' ? <Text style={[TYPE.footnote, { color: c.accent, fontWeight: '600' }]}>Recommended</Text> : null}
+                </View>
+              )}
             </Pressable>
           </Animated.View>
         );
@@ -128,8 +136,12 @@ export function ViewChooserScreen() {
 
 const styles = StyleSheet.create({
   screen: { paddingHorizontal: SPACE.m, gap: SPACE.l },
+  flex: { flex: 1 },
+  rowWrap: { flexDirection: 'row', gap: SPACE.s },
+  small: { alignItems: 'center', gap: SPACE.s, padding: SPACE.s, paddingBottom: SPACE.s + 2, borderWidth: 2, borderCurve: 'continuous' },
+  smallText: { alignItems: 'center', gap: 2 },
   texture: { opacity: 0.5, marginBottom: SPACE.s },
-  card: { flexDirection: 'row', gap: SPACE.m, padding: SPACE.m - 4, borderRadius: 16, borderCurve: 'continuous', borderWidth: 2, alignItems: 'center' },
+  card: { flexDirection: 'row', gap: SPACE.m, padding: SPACE.m - 4, borderCurve: 'continuous', borderWidth: 2, alignItems: 'center' },
   cardText: { flex: 1, gap: SPACE.xs },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s },
   mini: { width: W, height: H, borderRadius: 12, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, padding: 6, gap: 5, overflow: 'hidden' },

@@ -1,11 +1,13 @@
 // Pro building blocks: dense stat grid, monospace domain row with long-press copy and an inline block control.
 import { router } from 'expo-router';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../../theme/Text';
 
 import { useTheme } from '../../theme';
-import { categoryColor, TYPE } from '../../theme/soft';
+import { TYPE } from '../../theme/soft';
 import { confirmBlock, useBlocking } from '../blocking';
-import { isBlockedStatus, statusLabel, type TableRow } from '../model';
+import { categoryLabel } from '../data';
+import { isBlockedStatus, num, statusLabel, type TableRow } from '../model';
 import { Card } from '../soft/Card';
 import { copyText } from '../soft/kit';
 
@@ -19,46 +21,56 @@ export function StatGrid({ items }: { items: { label: string; value: string | nu
     <Card padded={false} style={styles.grid}>
       {items.map((it) => (
         <View key={it.label} style={[styles.cell, { borderColor: c.separator }]} accessible accessibilityLabel={`${it.label}: ${it.value}`}>
-          <Text style={[styles.cellNum, { color: it.tone === 'danger' ? c.danger : it.tone === 'good' ? c.good : c.text, fontFamily: t.fonts.mono }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}>
-            {typeof it.value === 'number' ? it.value.toLocaleString() : it.value}
+          <Text style={[styles.cellNum, { color: it.tone === 'danger' ? c.danger : it.tone === 'good' ? c.good : c.text, fontVariant: ['tabular-nums'] }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}>
+            {typeof it.value === 'number' ? num(it.value) : it.value}
           </Text>
-          <Text style={[TYPE.footnote, { color: c.muted }]} numberOfLines={1}>{it.label}</Text>
+          <Text style={[TYPE.footnote, { color: c.muted }]} numberOfLines={2}>{it.label}</Text>
         </View>
       ))}
     </Card>
   );
 }
 
-/** One domain: hits, domain (mono), company, first-last seen, status, action. Long-press copies the domain. */
-export function DomainLine({ r, onCopied, showCompany = true }: { r: TableRow; onCopied: (d: string) => void; showCompany?: boolean }) {
+/**
+ * One domain, nothing truncated: domain (mono, wraps) with its action; company and category; lookups and
+ * first-last seen; status on its own line. Tap opens the company, long-press copies the domain.
+ */
+export function DomainLine({ r, onCopied, showCompany = true, flush }: { r: TableRow; onCopied: (d: string) => void; showCompany?: boolean; /** No side padding (hairline tables). */ flush?: boolean }) {
   const t = useTheme();
   const c = t.colors;
   const b = useBlocking();
   const st = statusLabel(r.status, b.available);
   const stColor = isBlockedStatus(r.status) ? c.good : r.status === 'needs' && b.available ? c.danger : c.muted;
+  const mono = { fontVariant: ['tabular-nums' as const], color: c.text };
+  const open = showCompany && r.company ? () => router.push({ pathname: '/company/[name]', params: { name: r.company! } }) : undefined;
   return (
     <Pressable
-      onPress={showCompany && r.company ? () => router.push({ pathname: '/company/[name]', params: { name: r.company! } }) : undefined}
+      onPress={open}
       onLongPress={() => void copyText(r.domain).then(() => onCopied(r.domain))}
       delayLongPress={350}
-      accessibilityRole={showCompany && r.company ? 'button' : undefined}
+      accessibilityRole={open ? 'button' : undefined}
       accessibilityLabel={`${r.domain}${r.company ? `, ${r.company}` : ''}, ${r.hits} lookups, first ${hhmm(r.firstSeen)}, last ${hhmm(r.lastSeen)}${st ? `, ${st}` : ''}`}
-      accessibilityHint={showCompany && r.company ? 'Opens the company. Long-press to copy the domain' : 'Long-press to copy the domain'}
-      style={({ pressed }) => [styles.line, { backgroundColor: pressed ? c.separator : 'transparent' }]}
+      accessibilityHint={open ? 'Opens the company. Long-press to copy the domain' : 'Long-press to copy the domain'}
+      style={({ pressed }) => [styles.line, !flush && styles.inset, { backgroundColor: pressed ? c.track : 'transparent' }]}
     >
-      <Text style={[styles.hits, { color: r.company ? c.text : c.muted, fontFamily: t.fonts.mono }]}>{r.hits}</Text>
-      <View style={styles.main}>
-        <Text style={[TYPE.mono, { color: r.company ? c.text : c.muted, fontFamily: t.fonts.mono, fontWeight: r.company ? '600' : '400' }]} numberOfLines={1} ellipsizeMode="middle">{r.domain}</Text>
-        <View style={styles.meta}>
-          {r.category ? <View style={[styles.dot, { backgroundColor: categoryColor(r.category, t.dark) }]} /> : null}
-          <Text style={[styles.metaText, { color: c.muted, fontFamily: t.fonts.mono }]} numberOfLines={1}>
-            {`${showCompany && r.company ? `${r.company} · ` : ''}${hhmm(r.firstSeen)}–${hhmm(r.lastSeen)}${st ? ' · ' : ''}`}
-            <Text style={{ color: stColor }}>{st}</Text>
-            {r.refused > 0 && isBlockedStatus(r.status) ? ` · ${r.refused} refused` : ''}
-          </Text>
-        </View>
+      <View style={styles.top}>
+        <Text style={[styles.domain, { color: c.text, fontFamily: t.fonts.mono }]}>{r.domain}</Text>
+        <Action r={r} />
       </View>
-      <Action r={r} />
+      {showCompany && r.company ? (
+        <Text style={[styles.meta, { color: c.muted }]}>{`${r.company}${r.category ? ` · ${categoryLabel(r.category)}` : ''}`}</Text>
+      ) : null}
+      <Text style={[styles.meta, { color: c.muted }]}>
+        <Text style={mono}>{num(r.hits)}</Text>
+        {r.hits === 1 ? ' lookup · ' : ' lookups · '}
+        <Text style={mono}>{`${hhmm(r.firstSeen)}–${hhmm(r.lastSeen)}`}</Text>
+      </Text>
+      {st ? (
+        <Text style={[styles.meta, { color: stColor }]}>
+          {st}
+          {r.refused > 0 ? ` · ${num(r.refused)} refused` : ''}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -96,15 +108,14 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden' },
   cell: { width: '33.333%', paddingHorizontal: 12, paddingVertical: 10, borderRightWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, gap: 2 },
   cellNum: { fontSize: 20, lineHeight: 24, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 7, minHeight: 48 },
-  hits: { width: 34, fontSize: 13, textAlign: 'right', fontVariant: ['tabular-nums'] },
-  main: { flex: 1, minWidth: 0, gap: 2 },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  metaText: { fontSize: 11, lineHeight: 14, flexShrink: 1 },
-  dot: { width: 6, height: 6, borderRadius: 3 },
-  btn: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, minHeight: 30, justifyContent: 'center' },
+  line: { paddingVertical: 10, gap: 3 },
+  inset: { paddingHorizontal: 12 },
+  top: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  domain: { flex: 1, minWidth: 0, fontSize: 14, lineHeight: 19, fontWeight: '500' },
+  meta: { fontSize: 13, lineHeight: 18 },
+  btn: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, minHeight: 30, minWidth: 64, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   btnText: { fontSize: 13, fontWeight: '600' },
   toast: { position: 'absolute', alignSelf: 'center', bottom: 120, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, maxWidth: '90%' },
 });
 
-export const proStyles = StyleSheet.create({ sep: { height: StyleSheet.hairlineWidth, marginLeft: 56 } });
+export const proStyles = StyleSheet.create({ sep: { height: StyleSheet.hairlineWidth } });

@@ -1,5 +1,6 @@
 // Design switcher for every design's Settings: one small preview per design, same data behind all of them.
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../theme/Text';
 
 import { DESIGNS, type DesignId, makeTheme, useTheme } from '../theme';
 import { pixTokens } from '../theme/pixel';
@@ -11,7 +12,9 @@ const W = 72;
 const H = 116;
 
 function Mini({ id, dark }: { id: DesignId; dark: boolean }) {
-  const c = makeTheme(id, dark).colors;
+  const cur = useTheme();
+  const th = makeTheme({ design: id, choice: dark ? 'graphite' : 'paper', systemDark: dark, font: 'system', density: cur.density, corners: cur.corners, fontsReady: false, pixelFontReady: false });
+  const c = th.colors;
   if (id === 'pixel') {
     const k = pixTokens(dark);
     return (
@@ -22,7 +25,7 @@ function Mini({ id, dark }: { id: DesignId; dark: boolean }) {
       </View>
     );
   }
-  const k = softTokens(dark);
+  const k = softTokens(th);
   return (
     <View style={[styles.mini, { backgroundColor: c.bg }]}>
       <View style={[styles.softHero, { backgroundColor: k.heroCard.bg }, k.shadow]}>

@@ -11,7 +11,8 @@ export default function TabsLayout() {
   const t = useTheme();
   const { view } = usePrefs();
   const insets = useSafeAreaInsets(); // real insets here, outside the tab screens
-  const space = TAB_BAR_HEIGHT + tabBarBottom(insets.bottom) + 32;
+  // Room under the last row: bar + its gap (at least the home-indicator height, in case insets read 0 here) + 40.
+  const space = TAB_BAR_HEIGHT + Math.max(tabBarBottom(insets.bottom), 34) + 40;
   const screen = (name: string) => ({ title: tabTitle(view, name) || name });
 
   return (

@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../theme/Text';
 
 import { captureNotice, checkMyceliumProfile, fetchContacts, HOTSPOT_NOTICE, INSTALL_STEPS, isMyceliumConfig, MYCELIUM_SERVER, myceliumInstallUrl, type ProfileCheck } from '../capture';
 import { addDevice, adoptRecoveryKey, type Device, deviceConfig, ensureThisDevice, inspectRecoveryKey, listDevices, onDevicesChanged, removeDevice, resetThisDevice, shareDeviceProfile, THIS_PHONE } from '../capture/devices';
@@ -10,7 +11,7 @@ import type { CaptureConfig } from '../types';
 import { SHIELD_NOTE, useBlocking } from './blocking';
 import { usePrefs } from './prefs';
 import { Card } from './soft/Card';
-import { ListCard, ListRow, Pill, SoftButton } from './soft/parts';
+import { ListCard, ListRow, Pill, SoftButton, SoftSwitch } from './soft/parts';
 
 type Check = { kind: 'idle' } | { kind: 'busy' } | { kind: 'error'; message: string } | { kind: 'ok'; lookups: number };
 type Wait = { since: number; config: CaptureConfig; deviceId: string };
@@ -395,13 +396,7 @@ function ShieldRow({ shared }: { shared: boolean }) {
     <View style={[styles.shield, { borderTopColor: c.separator }]}>
       <View style={styles.head}>
         <Text style={[styles.label, { color: c.text, flex: 1, fontSize: 15 }]}>Block known trackers</Text>
-        <Switch
-          value={b.shield.on}
-          disabled={b.shieldBusy}
-          onValueChange={(on) => void b.setShield(on)}
-          trackColor={{ true: c.accent }}
-          accessibilityLabel="Block known trackers"
-        />
+        <SoftSwitch value={b.shield.on} disabled={b.shieldBusy} onValueChange={(on) => void b.setShield(on)} label="Block known trackers" />
       </View>
       <Text style={[styles.small, { color: c.muted }]}>
         {`${b.shield.on ? SHIELD_NOTE : 'Off: only domains on your block list are blocked.'}${shared ? ' Same setting as on the website.' : ''}`}
@@ -644,7 +639,7 @@ function NumberedStep({ n, text }: { n: number; text: string }) {
 function Num({ n }: { n: number }) {
   const t = useTheme();
   return (
-    <View style={[styles.num, { backgroundColor: softTokens(t.dark).neutralBg }]}>
+    <View style={[styles.num, { backgroundColor: softTokens(t).neutralBg }]}>
       <Text style={[styles.numText, { color: t.colors.accent }]}>{n}</Text>
     </View>
   );

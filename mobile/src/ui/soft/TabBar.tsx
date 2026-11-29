@@ -1,7 +1,8 @@
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { type SFSymbol, SymbolView } from 'expo-symbols';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../../theme/Text';
 
 import { useTheme, type ViewId } from '../../theme';
 import { usePrefs } from '../prefs';
@@ -33,7 +34,7 @@ const glass = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
 /** iOS-style floating tab bar: Liquid Glass on iOS 26 (solid fallback), SF Symbol over a 10 pt label, accent when chosen. */
 export function SoftTabBar({ state, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const t = useTheme();
-  const k = softTokens(t.dark);
+  const k = softTokens(t);
   const c = t.colors;
   const { view } = usePrefs();
 
@@ -41,7 +42,7 @@ export function SoftTabBar({ state, emitter, navigateToTab, insets }: BottomTabB
     const tab = TABS[view][route.name];
     if (!tab) return null;
     const focused = state.index === i;
-    const color = focused ? c.accent : c.text;
+    const color = focused ? c.accent : c.muted;
     const onPress = () => {
       const e = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
       if (!focused && !e.defaultPrevented) navigateToTab(route.key);
@@ -53,7 +54,7 @@ export function SoftTabBar({ state, emitter, navigateToTab, insets }: BottomTabB
         accessibilityState={{ selected: focused }}
         accessibilityLabel={tab.label}
         onPress={onPress}
-        style={({ pressed }) => [styles.item, focused && { backgroundColor: k.neutralBg }, { opacity: pressed ? 0.6 : 1 }]}
+        style={({ pressed }) => [styles.item, t.corners === 'sharp' && { borderRadius: 4 }, focused && { backgroundColor: k.accentBg }, { opacity: pressed ? 0.6 : 1 }]}
       >
         <SymbolView name={tab.icon} size={22} tintColor={color} fallback={<Text style={{ color, fontSize: 18 }}>{tab.glyph}</Text>} />
         <Text style={[styles.label, { color }]} maxFontSizeMultiplier={1.2} numberOfLines={1}>{tab.label}</Text>
@@ -64,9 +65,9 @@ export function SoftTabBar({ state, emitter, navigateToTab, insets }: BottomTabB
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { bottom: tabBarBottom(insets.bottom) }]}>
       {glass ? (
-        <GlassView glassEffectStyle="regular" colorScheme={t.dark ? 'dark' : 'light'} style={styles.bar}>{items}</GlassView>
+        <GlassView glassEffectStyle="regular" colorScheme={t.dark ? 'dark' : 'light'} style={[styles.bar, t.corners === 'sharp' && { borderRadius: 6 }]}>{items}</GlassView>
       ) : (
-        <View style={[styles.bar, { backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator }, k.shadow]}>{items}</View>
+        <View style={[styles.bar, t.corners === 'sharp' && { borderRadius: 6 }, { backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator }, k.shadow]}>{items}</View>
       )}
     </View>
   );

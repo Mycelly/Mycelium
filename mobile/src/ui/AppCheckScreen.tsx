@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../theme/Text';
 
 import { APP_CHECK_NOTICE, type AppCheckResult, runAppCheck } from '../capture/appCheck';
 import { deleteAppCheck, loadAppChecks, saveAppCheck } from '../capture/appCheckStore';
