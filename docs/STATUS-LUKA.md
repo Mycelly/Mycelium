@@ -50,6 +50,14 @@
   N steps) plus the text (300 chars), in `llm.status` too. Fix prompt input gets `mustInclude: [exact Settings
   paths]`. Tests 33/33. Laptop, qwen3:1.7b: fix for badlist-example is rejected because the model copies all 4 rule
   steps ("4 steps (max 3)"); not fixed yet.
+  Jetson after B3e: summary always rejected (`banned word "unauthorized"`, rule summary shown); fix ok in 2.6 s
+  but the AI lost the block note ("every app ... not one app") and the undo step.
+- B3f (Nov 29): summary prompt says "say only what was seen", gives a fill-in shape from the titles and lists the
+  forbidden words. Fix: rule steps starting "Tap Block" or containing "undo the block" are never sent to the AI and
+  are always added word for word after the AI steps (AI steps about blocking are dropped); a finding with only
+  block steps skips the AI. Tests 37/37 (one uses the Jetson fix answer). Laptop, qwen3:1.7b: summary ok
+  (1.3-3.9 s) "Phone used location and microphone, which may not fit the app." (says "Phone", the rule says the
+  app); fix ok 3.3 s, block note kept, but the AI added a vague step ("Check the "example" list ... verify").
 - W1 web test mode (Nov 29): `cd mobile; npx expo start --web` works, demo mode on all screens of Simple, Detailed
   and Pro (checked in headless Chrome). Web-only files (`*.web.ts`, never in the phone bundle):
   `src/secureStore.web.ts` (localStorage, NOT secure: demo or throwaway keys only), `capture/appCheckFile.web.ts`

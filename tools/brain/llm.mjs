@@ -24,6 +24,9 @@ const SYSTEM = {
   summary: [
     'You sum up privacy findings for a phone owner. Input: JSON {summary, findings:[{severity,title}]}.',
     `Output ONLY JSON {"summary":"<one plain sentence, at most ${LIMITS.summary} words>"}.`,
+    'Say only what was seen, using the titles. Shape: "<app> used <permission>, which may not fit it, and',
+    '<company> got the most tracker lookups." Fill it only from the titles.',
+    'Never use the words unauthorized, illegal, suspicious, malicious, secretly or without permission.',
     'There are findings: never say clean, safe or nothing found. No advice.', HONEST,
   ].join(' '),
   why: [
@@ -75,6 +78,11 @@ export function checkText(v, words, source) {
   if (inv) return { reason: `invented fact "${inv}"` };
   return { text: trimWords(v, words) };
 }
+
+// Block steps ("Tap Block ...", "... undo the block ...") always come word for word from the rule: the AI never
+// rewrites them, so the "every app, not one app" and "undo" notes cannot be lost.
+const BLOCK_STEP = /^Tap Block\b|undo the block/i;
+export const splitFix = (fix = []) => ({ own: fix.filter((s) => !BLOCK_STEP.test(s)), block: fix.filter((s) => BLOCK_STEP.test(s)) });
 
 /** {steps} or {reason}. AI fix steps must keep every rule Settings path and add no other one. */
 export function checkFix(steps, finding) {
@@ -174,16 +182,21 @@ export async function explain(finding, kind, opts = {}) {
   if (hit && hit.fp === fp) return { ...hit.reply, cached: true, llm: { ms: 0, status: 'cached' } };
   const { title, detail } = finding;
   const evidence = (finding.evidence ?? []).slice(0, 5);
-  const fix = finding.fix ?? [];
-  const input = kind === 'why' ? { title, detail, evidence } : { title, detail, fix, mustInclude: [...new Set(fix.flatMap(rawPaths))] };
+  const { own, block } = splitFix(finding.fix);
+  const rule = kind === 'why' ? finding.detail : finding.fix ?? [];
+  if (kind === 'fix' && !own.length) {
+    return { id: finding.id, kind, fix: rule, ai: false, cached: false, model: RULES_ONLY, llm: { ms: 0, status: 'only block steps' } };
+  }
+  const input = kind === 'why' ? { title, detail, evidence } : { title, detail, fix: own, mustInclude: [...new Set(own.flatMap(rawPaths))] };
   const r = await ask(kind, input, opts);
+  // AI steps about blocking are dropped; the rule's block steps are added after the AI steps.
+  const aiFix = Array.isArray(r.json?.fix) ? r.json.fix.filter((st) => !(typeof st === 'string' && /\bblock\b/i.test(st))) : r.json?.fix;
   const c = !r.json ? { reason: r.why }
-    : kind === 'why' ? checkText(r.json.why, LIMITS.why, JSON.stringify(finding)) : checkFix(r.json.fix, finding);
-  const out = c.text ?? c.steps ?? null;
+    : kind === 'why' ? checkText(r.json.why, LIMITS.why, JSON.stringify(finding)) : checkFix(aiFix, { ...finding, fix: own });
+  const out = c.text ?? (c.steps ? [...c.steps, ...block] : null);
   const status = out ? 'ok' : r.json ? `rejected: ${c.reason}` : r.why;
   console[out ? 'log' : 'error'](`LLM ${kind} ${finding.id} ${status} in ${r.ms} ms (${model})` +
     (out || !r.json ? '' : ` text ${shown(r.json[kind])}`));
-  const rule = kind === 'why' ? finding.detail : finding.fix ?? [];
   const reply = { id: finding.id, kind, [kind]: out ?? rule, ai: Boolean(out), cached: false, model: out ? model : RULES_ONLY };
   if (out) cache.set(key, { fp, reply });
   return { ...reply, llm: { ms: r.ms, status } };

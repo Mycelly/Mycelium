@@ -294,3 +294,56 @@ test('POST /explain: AI text, rule text when LLM off, 400 on bad body', quiet(as
   off.srv.close();
   assert.deepEqual([k.fix, k.ai, k.model], [perm.fix, false, RULES_ONLY]);
 }));
+
+const badlist = {
+  id: 'badlist-example', severity: 'high', title: '1 domain on the "example" list', detail: 'The phone looked up 1 domain.',
+  evidence: ['bad.example'],
+  fix: [
+    'Look for apps you do not recognise and delete them.',
+    'iPhone: Settings > General > VPN & Device Management, remove profiles you did not install.',
+    'Tap Block to stop these domains on this network list (blocks for every app and website, not one app).',
+    'Check that the apps you need still work afterwards; undo the block if one breaks.',
+  ],
+  action: { type: 'block', domains: ['bad.example'] },
+};
+
+test('fix: block steps come word for word from the rule, after the AI steps (Jetson case)', quiet(async () => {
+  // What qwen2.5:3b answered on the Jetson: the block note "every app ... not one app" and the undo step were lost.
+  reply = chat({ fix: [
+    'Look for apps you do not recognise and delete them.',
+    'iPhone: Remove profiles you did not install from Settings > General > VPN & Device Management.',
+    'Tap Block to stop these domains on this network list.',
+  ] });
+  const r = await explain(badlist, 'fix', { url });
+  const sent = JSON.parse(lastReq.body.messages.at(-1).content);
+  assert.deepEqual(sent.fix, badlist.fix.slice(0, 2), 'block steps are not sent to the AI');
+  assert.equal(r.ai, true);
+  assert.deepEqual(r.fix, [
+    'Look for apps you do not recognise and delete them.',
+    'iPhone: Remove profiles you did not install from Settings > General > VPN & Device Management.',
+    badlist.fix[2],
+    badlist.fix[3],
+  ]);
+}));
+
+test('fix: a finding with only block steps skips the AI', quiet(async () => {
+  const f = { ...badlist, id: 'top-companies', fix: badlist.fix.slice(2) };
+  const r = await explain(f, 'fix', { url });
+  assert.equal(reqs.length, 0);
+  assert.deepEqual([r.ai, r.fix, r.llm.status], [false, f.fix, 'only block steps']);
+}));
+
+test('fix: when the AI fails, the full rule fix (with block steps) comes back', quiet(async () => {
+  reply = chat({ fix: ['Delete odd apps.'] }); // drops the Settings path
+  const r = await explain(badlist, 'fix', { url });
+  assert.deepEqual([r.ai, r.fix], [false, badlist.fix]);
+  assert.match(r.llm.status, /missing path/);
+}));
+
+test('summary prompt: says what was seen, forbids the accusing words', quiet(async () => {
+  reply = chat({ summary: 'An app used the microphone, which may not fit it.' });
+  await summarize(clone(), { url });
+  const sys = lastReq.body.messages[0].content;
+  assert.match(sys, /Say only what was seen/);
+  assert.match(sys, /Never use the words unauthorized, illegal, suspicious, malicious, secretly or without permission/);
+}));
