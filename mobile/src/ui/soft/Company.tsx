@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { actionsFor } from '../../capture/companyActions';
 import { DEMO_LABEL } from '../../mocks';
 import { useTheme } from '../../theme';
 import type { CompanySummary, Contact } from '../../types';
@@ -66,10 +67,26 @@ export function SoftCompany({ company, contacts, demo, updatedAt }: Props) {
       {anyShield ? <Text style={[styles.small, { color: t.colors.muted }]}>{SHIELD_NOTE}</Text> : null}
       {anyYours ? <Text style={[styles.small, { color: t.colors.muted }]}>{BLOCK_NOTE}</Text> : null}
 
+      <SectionHeader title="Take action" />
+      <ListCard index={3}>
+        {actionsFor(company.company, company.category).map((a) => (
+          <ListRow
+            key={a.label}
+            title={a.label}
+            subtitle={a.url ? new URL(a.url).hostname : 'Steps on this iPhone'}
+            icon={a.url ? 'arrow.up.right.square' : 'iphone'}
+            glyph={a.url ? '↗' : '▯'}
+            chevron
+            onPress={() => (a.url ? void Linking.openURL(a.url) : Alert.alert(a.label, a.steps))}
+          />
+        ))}
+      </ListCard>
+      <Text style={[styles.small, { color: t.colors.muted }]}>Links open the company's own page in Safari. Mycelium can't change these settings for you.</Text>
+
       {company.apps.length > 0 ? (
         <>
           <SectionHeader title="Apps (from App Privacy Report)" />
-          <ListCard index={3}>
+          <ListCard index={4}>
             {company.apps.map((a) => (
               <ListRow key={a} title={appName(a) ?? a} subtitle={appName(a) ? a : undefined} icon="app.fill" glyph="▢" />
             ))}

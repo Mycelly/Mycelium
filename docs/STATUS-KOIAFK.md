@@ -5,6 +5,18 @@
   it after a later deploy: `cd server; npx wrangler rollback 2b81b88b-8462-4644-a11b-793bde41b85b`.
 - Seen working on Luka's iPhone (iOS 26.6.1, Expo Go, Nov 29): setup from zero, Block known trackers, Allow / Undo,
   manual Block, website recovery key, wrong-profile fix.
+- App check (c218377): Live or Apps > Check one app > Start, use one app, Stop > tracker companies in that time,
+  marked "Seen before" if looked up in the 2 minutes before Start, last 20 saved on the phone. Says DNS can't prove
+  which app. Worked on the iPhone (koiafk, Nov 29). Tests: capture 44/44.
+- Take action per company: company screen > Take action: the company's own settings page (Google, Meta, Microsoft,
+  X, LinkedIn, Pinterest, Yahoo, LiveRamp, TikTok; Snapchat as steps), AppChoices for ad companies, and "Ask apps
+  not to track" (iPhone Settings > Privacy & Security > Tracking) for every company.
+  Test: every link https and NOT on a tracker domain (the opt-out pages of AppsFlyer, Adjust, Branch, Mixpanel,
+  Criteo and Amazon's redirect are, so Block known trackers refuses them; measured). Tests: capture 48/48.
+  iPhone (koiafk, Nov 29): every link opens on the company's own site. Google My Ad Center (link 1) opened already
+  signed in and showed the right page. The others stop at sign-in (no account): where they land after sign-in is
+  not verified. Which links show the right page without sign-in: not checked. Settings > Privacy & Security >
+  Tracking (Allow Apps to Request to Track) exists on the iPhone (iOS 26.6.1).
 - Not tested: "Nothing found for this key" dialog on a phone (unit tests only), Safari after a full close, Pixel,
   NextDNS, Android, other iPhones.
 
