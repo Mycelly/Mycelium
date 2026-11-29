@@ -67,8 +67,9 @@ export function SetupScreen() {
  * Not in use: the lookups don't reach this server's log. One fix for every cause: install again. It replaces a
  * same-named profile from another Mycelium server (same identifier), which Settings can't tell apart.
  */
-const wrongProfile = (id: string) =>
-  `Lookups from this iPhone are not reaching the Mycelium server. Tap Install profile and follow the steps. This also replaces a ${profileLabel(id)} from another server. If Settings > General > VPN & Device Management > DNS then lists more than one, choose ${profileLabel(id)}.`;
+const WRONG_PROFILE = 'Lookups from this iPhone are not reaching the Mycelium server. Tap Install profile and follow the steps.';
+const wrongProfileHint = (id: string) =>
+  `This also replaces a ${profileLabel(id)} from another server. If Settings > General > VPN & Device Management > DNS then lists more than one, choose ${profileLabel(id)}.`;
 
 /**
  * One button: create ID if needed, open the profile, wait for lookups, open Live. Or use the website's recovery key:
@@ -320,9 +321,10 @@ function ThisPhone() {
         <>
           <Text style={[styles.body, { color: inUse === 'inactive' ? c.text : c.muted }]}>
             {inUse === 'inactive'
-              ? wrongProfile(me!.id)
+              ? WRONG_PROFILE
               : `Monitoring is on. ${inUse === 'active' ? 'This iPhone uses' : 'Profile:'} ${profileLabel(me!.id)}.${me!.fromWebsite ? ' Shared with the website: same Block known trackers and block list.' : ''}`}
           </Text>
+          {inUse === 'inactive' && <Text style={[styles.small, { color: c.muted }]}>{wrongProfileHint(me!.id)}</Text>}
           {inUse === 'unknown' && <Text style={[styles.body, { color: c.muted }]}>Could not check which DNS profile is in use. No connection?</Text>}
           {inUse === 'inactive' ? (
             <SoftButton label={busy ? 'Opening…' : 'Install profile'} primary onPress={() => !busy && void start(true)} />
@@ -481,9 +483,7 @@ function OtherDevices() {
   return (
     <View style={styles.section}>
       <Text style={[styles.title, { color: c.text }]} accessibilityRole="header">Other devices</Text>
-      <Text style={[styles.body, { color: c.muted }]}>
-        Only an iPhone, iPad or Mac can be added, because only they can install the DNS profile. Windows and Linux can't. A device with its own profile gets its own list. Turn Personal Hotspot off to keep other devices out of this phone's list: devices on the hotspot without their own profile are mixed in and can't be separated.
-      </Text>
+      <Text style={[styles.body, { color: c.muted }]}>Add an iPhone, iPad or Mac. Each gets its own profile and its own list.</Text>
 
       {others.length > 0 && (
         <ListCard>
@@ -505,6 +505,9 @@ function OtherDevices() {
         <SoftButton label={busy ? 'Adding…' : 'Add and share link'} onPress={() => !busy && void add()} />
         {error && <Text style={[styles.body, { color: c.danger }]}>{error}</Text>}
       </Card>
+      <Text style={[styles.small, { color: c.muted }]}>
+        Windows and Linux can't install the DNS profile. Devices on this phone's Personal Hotspot without their own profile are mixed into this phone's list; turn the hotspot off to keep them out.
+      </Text>
 
       {others.length > 0 && (
         <>
