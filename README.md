@@ -44,7 +44,11 @@ App / website ──secret──> /logs ─────┘ matches domains again
 - **Our server and Cloudflare see every domain the phone looks up** (not page contents). That is the price of
   capture without an app-store VPN; a free Apple ID cannot sign a VPN/Network Extension.
 - **No app names for live lookups.** DNS does not say which app asked; only the App Privacy Report import does.
-- Lookups from devices on the iPhone's Personal Hotspot are mixed in. Apps with their own encrypted DNS or fixed IP
+- Lookups from devices on the iPhone's Personal Hotspot are mixed in. Tested Nov 29: a Xiaomi (Private DNS off,
+  Chrome secure DNS off) on the iPhone's hotspot showed up in Live (android.googleapis.com and more). Apple's DNS
+  profile has no setting to keep hotspot devices out, so the app says so in Setup and Live and does not try to
+  filter them. App check counts can include hotspot devices too. Whether blocks apply to hotspot devices is not
+  tested. Turn the hotspot off for a clean result. Apps with their own encrypted DNS or fixed IP
   addresses are not seen; iCloud Private Relay may send Safari's lookups around it (not tested).
 - Blocking works by DNS, so it is not instant: connections an app already has open keep working, and a tracker
   hidden behind another name (CNAME) is not caught. The server re-reads your block list every 5 s and gives answers

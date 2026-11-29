@@ -9,6 +9,7 @@
   Tbilisi). If it is above ~70,000, keep judges off the website and say why.
 - Record a 60 s screen recording of Home, Live and Apps working (backup).
 - Both phones charged; cellular data on (the profile works on cellular too).
+- iPhone Personal Hotspot off (devices on it show up in Live and App check), laptop not tethered to the iPhone.
 
 ## Script (3:00)
 **0:00 Problem (20 s).** "Your phone contacts dozens of tracking companies every hour, from apps you trust. You

@@ -31,6 +31,9 @@ export function captureNotice(s: CaptureSource): string {
   return 'Demo data. Nothing leaves this phone.';
 }
 
+/** Shown in Setup and Live (Mycelium server). Apple's DNS profile has no setting to keep hotspot devices out. */
+export const HOTSPOT_NOTICE = "Devices on this iPhone's hotspot can use this DNS too. Their lookups may appear here.";
+
 /** Route A: own server (Mycelium config) or NextDNS logs, newest first. No app names. `mockConfig` returns demo data (label it). */
 export async function fetchContacts(config: CaptureConfig, since?: string): Promise<Contact[]> {
   if (config === mockConfig) return mockContacts;

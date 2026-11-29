@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { HOTSPOT_NOTICE } from '../../capture';
 import { DEMO_LABEL } from '../../mocks';
 import { useTheme } from '../../theme';
 import type { Contact } from '../../types';
@@ -58,6 +59,7 @@ export function SoftLive() {
       <View style={styles.meta}>
         {feed.demo ? <Text style={[styles.metaText, { color: t.colors.demoText }]}>{DEMO_LABEL}</Text> : null}
         <Text style={[styles.metaText, { color: feed.error ? t.colors.danger : t.colors.muted }]}>{line}</Text>
+        {src === 'mycelium' && !feed.demo ? <Text style={[styles.metaText, { color: t.colors.muted }]}>{HOTSPOT_NOTICE}</Text> : null}
       </View>
 
       <View style={[styles.tiles, large && styles.tilesLarge]}>

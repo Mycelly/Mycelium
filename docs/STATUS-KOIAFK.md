@@ -19,6 +19,14 @@
   signed in and showed the right page. The others stop at sign-in (no account): where they land after sign-in is
   not verified. Which links show the right page without sign-in: not checked. Settings > Privacy & Security >
   Tracking (Allow Apps to Request to Track) exists on the iPhone (iOS 26.6.1).
+- Hotspot test (Nov 29, iPhone iOS 26.6.1): a Xiaomi with Private DNS off and Chrome secure DNS off, on the
+  iPhone's hotspot, showed up in the app's Live list (android.googleapis.com and much more). Apple's docs: neither
+  `com.apple.dnsSettings.managed` (our profile) nor its iOS 27 replacement `com.apple.configuration.network.
+  dns-settings` (supervised only) has a hotspot/tethering key; OnDemandRules match only the iPhone's own interface
+  (Ethernet/WiFi/Cellular), SSID, DNS domain/server or a probe URL. Profile unchanged. App: `HOTSPOT_NOTICE`
+  (capture/index.ts) shown in Setup (under This phone) and Live (Soft + Pixel, Mycelium source, not demo). No IP or
+  domain filtering. App check counts can include hotspot devices (its note already says so). Blocks for hotspot
+  devices: not tested. README limits + both demo prep lists: hotspot off.
 - Not tested: "Nothing found for this key" dialog on a phone (unit tests only), Safari after a full close, Pixel,
   NextDNS, Android, other iPhones.
 
@@ -93,7 +101,7 @@ koiafk ran a USB diagnosis of Luka's iPhone with Claude (AI coding assistant): p
 - Proposed text (`ui/blocking.tsx`): BLOCK_NOTE / SHIELD_NOTE say that connected apps, Safari too, can keep going for
   several minutes.
 - `npx tsc --noEmit` on Windows: `ui/pixel/Home.tsx` imports `./Scene` and `./scene` (3 errors on a case-insensitive
-  disk). Renaming `Scene.tsx` (e.g. `SceneView.tsx`) fixes it.
+  disk). Done Nov 29 (koiafk, now owns app UI): `ui/pixel/Scene.tsx` renamed `SceneView.tsx`, tsc clean.
 - `ui/nextdnsForm.ts` Remove text says the Mycelium ID is deleted; `clearConfig()` keeps it (Reset ID deletes it).
 
 ## Ideas, not done

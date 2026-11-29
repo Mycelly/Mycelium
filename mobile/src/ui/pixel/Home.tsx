@@ -18,7 +18,7 @@ import { CompanyCard } from './CompanyCard';
 import { PixButton, PixList, PixPanel, PixPill, PixRow, PixTitle, type PixTone, usePix } from './kit';
 import { usePixelClock } from './motion';
 import { buildScene } from './scene';
-import { type ParasiteStatus, PixelScene } from './Scene';
+import { type ParasiteStatus, PixelScene } from './SceneView';
 import { MenuButton, MiniStat, PixSheet, type SheetStop } from './Sheet';
 
 const PEEK = 150;

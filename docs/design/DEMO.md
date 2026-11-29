@@ -1,7 +1,8 @@
 # Demo (90 s) and second-iPhone test
 
 ## Before the demo
-- iPhone: Mycelium monitoring installed and on (Setup > Start monitoring), Wi-Fi on, Do Not Disturb on.
+- iPhone: Mycelium monitoring installed and on (Setup > Start monitoring), Wi-Fi on, Do Not Disturb on,
+  Personal Hotspot off (devices on it show up in Live and App check).
 - App: Settings > Design > **Soft**, Settings > **Demo mode on**. Open Instagram or Safari once so live has fresh lookups.
 - Pick the company to block in advance: one with a single tracker domain, so its parasite fades in Pixel.
 - Optional: an App Privacy Report `.ndjson` saved in Files (for the Pixel app islands).

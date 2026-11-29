@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
-import { captureNotice, checkMyceliumProfile, fetchContacts, INSTALL_STEPS, isMyceliumConfig, MYCELIUM_SERVER, myceliumInstallUrl, type ProfileCheck } from '../capture';
+import { captureNotice, checkMyceliumProfile, fetchContacts, HOTSPOT_NOTICE, INSTALL_STEPS, isMyceliumConfig, MYCELIUM_SERVER, myceliumInstallUrl, type ProfileCheck } from '../capture';
 import { addDevice, adoptRecoveryKey, type Device, deviceConfig, ensureThisDevice, inspectRecoveryKey, listDevices, onDevicesChanged, removeDevice, resetThisDevice, shareDeviceProfile, THIS_PHONE } from '../capture/devices';
 import { useTheme } from '../theme';
 import { softTokens } from '../theme/soft';
@@ -48,6 +48,7 @@ export function SetupScreen() {
             </Text>
           </Card>
         )}
+        {ios && !!MYCELIUM_SERVER && <Text style={[styles.small, { color: c.muted }]}>{HOTSPOT_NOTICE}</Text>}
 
         {!!MYCELIUM_SERVER && <OtherDevices />}
 
