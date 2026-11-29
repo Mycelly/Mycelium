@@ -1,6 +1,7 @@
 // Jetson brain client (tools/brain): build the snapshot, call /analyze, /explain and /ask, keep the address.
 // No React here (tested with node --test). Web test mode stores the address in localStorage (secureStore.web.ts).
 import * as SecureStore from '../secureStore';
+import { currentDevice } from './deviceSelection';
 import type { PermissionAccess } from '../capture/privacyReport';
 import type { Contact } from '../types';
 
@@ -73,7 +74,8 @@ export function buildSnapshot(
     apps.set(c.app, a);
   }
   return {
-    device: demo ? 'Demo phone' : 'This phone',
+    // Device shown on Home (S3). Demo data is always sent under a "Demo" name.
+    device: demo && !currentDevice().name.startsWith('Demo') ? 'Demo phone' : currentDevice().name,
     window: '24h',
     lookups: newest.map((c) => ({ domain: c.domain, company: c.company, category: c.category, timestamp: c.timestamp, status: c.status, ...(c.app ? { app: c.app } : {}) })),
     apps: [...apps].map(([app, a]) => ({ app, domains: [...a.domains], hits: a.hits })),

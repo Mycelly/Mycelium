@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { analyzeSnapshot, ASK_CHIPS, askBrain, blockDomainsOf, buildSnapshot, explainFinding, localHour, withHours, loadBrainUrl, MAX_LOOKUPS, normalizeUrl, onBrainUrl, saveBrainUrl } from '../brain.ts';
-import { mockContacts, mockReportContacts } from '../../mocks.ts';
+import { mockContacts, mockReportAccess, mockReportContacts } from '../../mocks.ts';
+import { publishDevice } from '../deviceSelection.ts';
 
 const { createServer } = await import('../../../../tools/brain/server.mjs');
 
@@ -148,6 +149,29 @@ test('permission + trackers finding from a report, times in the phone offset (ru
     assert.ok(f, 'finding present');
     assert.match(f.detail, /used location at 14:00 /);
     assert.equal(f.evidence[0], 'Flashlight (com.example.flashlight), location, 2026-11-29 14:00');
+  } finally {
+    await b.close();
+  }
+});
+
+test('snapshot device name follows the device shown on Home; demo always a Demo name', () => {
+  publishDevice({ view: 'laptop', id: 'abc', name: 'Laptop' });
+  assert.equal(buildSnapshot([], { demo: false }).device, 'Laptop');
+  assert.equal(buildSnapshot([], { demo: true }).device, 'Demo phone');
+  publishDevice({ view: 'laptop', id: null, name: 'Demo laptop' });
+  assert.equal(buildSnapshot([], { demo: true }).device, 'Demo laptop');
+  publishDevice({ view: 'phone', id: null, name: 'This phone' });
+});
+
+test('sample report shows "permission then trackers" in demo (rules only)', async () => {
+  const b = await brain();
+  try {
+    const r = await analyzeSnapshot(b.url, buildSnapshot(mockContacts, { demo: true, report: { contacts: mockReportContacts, access: mockReportAccess } }));
+    const f = r.findings.find((x) => x.id === 'permission-then-trackers-com-example-weather-location');
+    assert.ok(f, 'finding present');
+    assert.match(f.title, /^Weather looked up 1 tracker company right after using location$/);
+    assert.ok(f.evidence.includes('then Google: app-measurement.com (+20 s)'));
+    assert.equal(r.findings.filter((x) => x.id.startsWith('permission-then-trackers')).length, 1);
   } finally {
     await b.close();
   }

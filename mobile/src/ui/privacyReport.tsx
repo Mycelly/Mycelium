@@ -4,7 +4,7 @@ import { createContext, type ReactNode, useContext, useState } from 'react';
 
 import { importPrivacyReport, summarize } from '../capture';
 import { type PermissionAccess, parsePrivacyAccess } from '../capture/privacyReport';
-import { mockReportContacts } from '../mocks';
+import { mockReportAccess, mockReportContacts } from '../mocks';
 import type { Contact, Summary } from '../types';
 
 export interface Report { fileName: string; demo: boolean; contacts: Contact[]; access: PermissionAccess[]; summary: Summary }
@@ -55,7 +55,7 @@ export function ReportProvider({ children }: { children: ReactNode }) {
   const value: Ctx = {
     state,
     pick,
-    loadSample: () => setState({ kind: 'ready', report: make('sample', true, mockReportContacts) }),
+    loadSample: () => setState({ kind: 'ready', report: make('sample', true, mockReportContacts, mockReportAccess) }),
     clear: () => setState({ kind: 'idle' }),
   };
   return <ReportContext.Provider value={value}>{children}</ReportContext.Provider>;

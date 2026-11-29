@@ -133,7 +133,7 @@ function Permissions({ report }: { report: Report }) {
     <>
       <SectionHeader title="Permissions" />
       {rows.length === 0 ? (
-        <Card index={2}><Text style={[styles.body, { color: t.colors.muted }]}>{report.demo ? 'The sample report has no permission data.' : 'No permission use in this report.'}</Text></Card>
+        <Card index={2}><Text style={[styles.body, { color: t.colors.muted }]}>No permission use in this report.</Text></Card>
       ) : (
         <ListCard index={2}>
           {rows.map((r) => (
