@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { addNotes, checkFix, checkText, clearCache, explain, invents, rawPaths, settingsPaths, summarize, summaryStats, trimWords, warmup, LIMITS, RULES_ONLY, TOP_N } from './llm.mjs';
+import { addNotes, checkFix, checkText, checkWhy, clearCache, explain, invents, rawPaths, settingsPaths, summarize, summaryStats, trimWords, warmup, LIMITS, RULES_ONLY, TOP_N } from './llm.mjs';
 import { createServer } from './server.mjs';
 
 const rules = {
@@ -376,4 +376,41 @@ test('fix: AI text that lacks a Settings path or safety note gets it as "Note: â
   assert.deepEqual(addNotes(['Open settings>general>vpn & device management.'], ['Settings > General > VPN & Device Management',
     'blocks for every app and website, not one app', 'check your apps still work']),
   ['Open settings>general>vpn & device management.', 'Note: Blocks for every app and website, not one app.', 'Note: Check your apps still work.']);
+}));
+
+const mic = {
+  id: 'night-permission-com-example-notes-microphone', severity: 'high', title: 'Notes used the microphone at 02:40',
+  detail: 'Notes used the microphone at 02:40 (between 00:00 and 06:00). The microphone can pick up what is said near the phone.',
+  about: ['Notes', 'microphone', '02:40'], evidence: ['Notes (com.example.notes), microphone, 2026-11-29 02:40'],
+  fix: ['On the iPhone: Settings > Privacy & Security > Microphone > Notes: turn it off.'], action: null,
+};
+
+test('why prompt asks for concrete evidence + what it can reveal; "about" is sent', quiet(async () => {
+  reply = chat({ why: 'Notes used the microphone at 02:40; the microphone can pick up what is said near the phone.' });
+  const r = await explain(mic, 'why', { url });
+  assert.equal(r.ai, true);
+  const sys = lastReq.body.messages[0].content;
+  assert.match(sys, /concrete evidence/);
+  assert.match(sys, /can reveal/);
+  assert.match(sys, /may or might only for guesses/);
+  assert.deepEqual(JSON.parse(lastReq.body.messages.at(-1).content).about, mic.about);
+}));
+
+test('why: vague, hedged or evidence-free text -> rule detail', quiet(async () => {
+  for (const t of [
+    'This could expose you to harmful content.',
+    'Your privacy may be at risk.',
+    'This is a privacy risk.',
+    'Notes may have used the microphone at 02:40.',
+    'This may matter for your privacy because apps can listen.',
+    'Notes used the microphone at 02:40, which may not fit what the app does.',
+    'Notes used the microphone at 02:40, a privacy concern.',
+    'Notes used the microphone at 02:40, suggesting misuse of permissions.',
+  ]) {
+    assert.ok(checkWhy(t, mic).reason, t);
+    reply = chat({ why: t });
+    const r = await explain(mic, 'why', { url });
+    assert.deepEqual([r.ai, r.why], [false, mic.detail], t);
+  }
+  assert.equal(checkWhy('The microphone can pick up speech near the phone.', mic).text, 'The microphone can pick up speech near the phone.');
 }));

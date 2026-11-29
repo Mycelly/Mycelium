@@ -1,4 +1,4 @@
-// Brain LLM step (B3f). /analyze: the local Ollama model writes only the summary (1 sentence). /explain: it
+// Brain LLM step (B3g). /analyze: the local Ollama model writes only the summary (1 sentence). /explain: it
 // writes "why" or "fix" for ONE finding on demand. Findings, evidence and actions always come from the rules.
 // Any failure or > 6 s -> rule text with ai:false; the server log says why and shows the rejected text. Node 20+.
 import { mustKeepOf, rawPaths } from './rules.mjs';
@@ -20,9 +20,12 @@ export const LIMITS = { summary: 25, why: 40, fixSteps: 3, step: 30 };
 
 const SEV = { high: 0, medium: 1, low: 2 };
 // Honest wording: never claim clean/safe (there are findings), never accuse.
-const BANNED = /\b(clean|safe|no threats?|nothing (to worry|wrong|found)|no (known )?(signs|issues|problems)|spy(ing|ware)?|steal(s|ing)?|hack(ed|er|ing)?|malware|virus|stalk(s|ing|er)?|unauthori[sz]ed|illegal(ly)?|illicit|malicious|suspicious|without (your |the user'?s? )?(permission|consent|knowledge)|secretly)\b/i;
+const BANNED = /\b(clean|safe|no threats?|nothing (to worry|wrong|found)|no (known )?(signs|issues|problems)|spy(ing|ware)?|steal(s|ing)?|hack(ed|er|ing)?|malware|virus|stalk(s|ing|er)?|unauthori[sz]ed|illegal(ly)?|illicit|malicious|suspicious|without (your |the user'?s? )?(permission|consent|knowledge)|secretly|harmful( content)?|(at|a|any|serious|potential|security|privacy) risks?|dangerous|compromised|misuse[ds]?|threats?|(privacy|security) (concerns?|issues?))\b/i;
+// A seen fact must not be hedged ("may have used").
+const HEDGED = /\b(may|might|could) have (been )?(used|accessed|looked|contacted|sent|made|turned|run|opened)\b/i;
 const PROMPT_BANNED = ['unauthorized', 'illegal', 'spying', 'malicious', 'hacked', 'stealing'];
-const HONEST = 'Say may or might. Never accuse anyone. Do not add facts, numbers, apps, domains or settings that are not in the input.';
+const HONEST = 'State what was seen plainly (e.g. "Notes used the microphone at 02:40"); use may or might only for guesses ' +
+  '(for example about what an app needs). Never accuse anyone. Do not add facts, numbers, apps, domains or settings that are not in the input.';
 
 const SYSTEM = {
   summary: [
@@ -35,8 +38,12 @@ const SYSTEM = {
     'There are findings: never say clean, safe or nothing found. No advice.', HONEST,
   ].join(' '),
   why: [
-    'You explain ONE privacy finding to a phone owner. Input: JSON {title, detail, evidence}.',
-    `Output ONLY JSON {"why":"<why this may matter, plain words, at most ${LIMITS.why} words>"}. No fix steps.`, HONEST,
+    'You explain ONE privacy finding to a phone owner. Input: JSON {title, detail, evidence, about}.',
+    `Output ONLY JSON {"why":"<why this matters, plain words, at most ${LIMITS.why} words>"}. No fix steps.`,
+    'Name the concrete evidence from "about": the app, permission or company, and the time if given.',
+    'Then say what that permission or company can reveal, using the detail.',
+    'Example (other data, do not copy): "Notes used the microphone at 02:40; the microphone can pick up what is said near the phone."',
+    'Never use vague words like "harmful content", "at risk" or "threat".', HONEST,
   ].join(' '),
   fix: [
     'You rewrite the fix steps of ONE privacy finding in plain words. Input: JSON {title, detail, fix:[steps], mustInclude:[paths]}.',
@@ -66,6 +73,15 @@ export function invents(out, source) {
   return [...(out.match(NUM) ?? []), ...(out.match(DOMAIN) ?? [])].find((w) => !src.includes(w.toLowerCase())) ?? null;
 }
 
+/** {text} or {reason}: "why" must also name at least one concrete term from finding.about (when it has one). */
+export function checkWhy(v, finding) {
+  const c = checkText(v, LIMITS.why, JSON.stringify(finding));
+  const about = (finding.about ?? []).map((a) => String(a).toLowerCase());
+  if (c.text && about.length && !about.some((a) => c.text.toLowerCase().includes(a))) return { reason: 'names no evidence from about' };
+  if (c.text && /may not fit/i.test(c.text) && !/may not fit/i.test(finding.title ?? '')) return { reason: 'copied "may not fit" guess' };
+  return c;
+}
+
 /** rawPaths, lower case, for comparing. */
 export const settingsPaths = (text) => rawPaths(text).map((p) => p.toLowerCase());
 
@@ -74,6 +90,8 @@ export function checkText(v, words, source) {
   if (typeof v !== 'string' || !v.trim()) return { reason: 'empty or not text' };
   const bad = v.match(BANNED);
   if (bad) return { reason: `banned word "${bad[0]}"` };
+  const hedge = v.match(HEDGED);
+  if (hedge) return { reason: `hedged fact "${hedge[0]}"` };
   const inv = invents(v, source);
   if (inv) return { reason: `invented fact "${inv}"` };
   return { text: trimWords(v, words) };
@@ -191,7 +209,7 @@ export const clearCache = () => cache.clear();
 export async function explain(finding, kind, opts = {}) {
   const model = opts.model ?? MODEL;
   const key = `${finding.id}:${kind}`;
-  const fp = JSON.stringify([finding.title, finding.detail, finding.evidence, finding.fix]);
+  const fp = JSON.stringify([finding.title, finding.detail, finding.evidence, finding.fix, finding.about]);
   const hit = cache.get(key);
   if (hit && hit.fp === fp) return { ...hit.reply, cached: true, llm: { ms: 0, status: 'cached' } };
   const { title, detail } = finding;
@@ -201,12 +219,13 @@ export async function explain(finding, kind, opts = {}) {
   if (kind === 'fix' && !own.length) {
     return { id: finding.id, kind, fix: rule, ai: false, cached: false, model: RULES_ONLY, llm: { ms: 0, status: 'only block steps' } };
   }
-  const input = kind === 'why' ? { title, detail, evidence } : { title, detail, fix: own, mustInclude: [...new Set(own.flatMap(rawPaths))] };
+  const about = finding.about?.length ? { about: finding.about } : {};
+  const input = kind === 'why' ? { title, detail, evidence, ...about } : { title, detail, fix: own, mustInclude: [...new Set(own.flatMap(rawPaths))] };
   const r = await ask(kind, input, opts);
   // AI steps about blocking are dropped; the rule's block steps are added after the AI steps.
   const aiFix = Array.isArray(r.json?.fix) ? r.json.fix.filter((st) => !(typeof st === 'string' && /\bblock\b/i.test(st))) : r.json?.fix;
   const c = !r.json ? { reason: r.why }
-    : kind === 'why' ? checkText(r.json.why, LIMITS.why, JSON.stringify(finding)) : checkFix(aiFix, { ...finding, fix: own });
+    : kind === 'why' ? checkWhy(r.json.why, finding) : checkFix(aiFix, { ...finding, fix: own });
   // Rule block steps after the AI steps, then a note for every Settings path / safety note still missing.
   const out = c.text ?? (c.steps ? addNotes([...c.steps, ...block], mustKeepOf(finding.fix)) : null);
   const status = out ? 'ok' : r.json ? `rejected: ${c.reason}` : r.why;

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const TRACKERS_FILE = process.env.TRACKERS ?? path.join(HERE, '../../engine/src/main/assets/trackers.json');
 export const BADLIST_DIR = process.env.BADLISTS ?? path.join(HERE, 'badlists');
+export const APPS_FILE = process.env.APPS_FILE ?? path.join(HERE, '../../mobile/src/ui/apps.ts');
 export const STATE_FILE = process.env.STATE_FILE ?? path.join(HERE, 'out/state.json');
 
 const SEV = { high: 0, medium: 1, low: 2 };
@@ -52,6 +53,26 @@ export function loadBadlists(dir = BADLIST_DIR) {
   return lists;
 }
 
+/** Bundle ID -> readable name, read from the app's list (mobile/src/ui/apps.ts). */
+export function loadAppNames(file = APPS_FILE) {
+  try {
+    const t = fs.readFileSync(file, 'utf8');
+    return Object.fromEntries([...t.matchAll(/^\s*'([^']+)':\s*'([^']+)',/gm)].map((m) => [m[1], m[2]]));
+  } catch {
+    return {};
+  }
+}
+const APP_NAMES = loadAppNames();
+
+/** Known name, else the last part of a bundle ID ("com.example.notes" -> "Notes"), else as given. */
+export function appLabel(id, names = APP_NAMES) {
+  const s = String(id).trim();
+  if (Object.hasOwn(names, s)) return names[s];
+  if (!/^[\w-]+(\.[\w-]+)+$/.test(s)) return s;
+  const last = s.split('.').at(-1);
+  return last[0].toUpperCase() + last.slice(1);
+}
+
 export function loadState(file = STATE_FILE) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -77,6 +98,12 @@ export function toMs(ts) {
 }
 
 const localHour = (ms) => new Date(ms).getHours();
+const pad = (n) => String(n).padStart(2, '0');
+/** Local "YYYY-MM-DD HH:MM". */
+const localClock = (ms) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
 const isNight = (ms, hourOf) => ms !== null && hourOf(ms) < 6;
 const groupBy = (xs, f) => {
   const m = new Map();
@@ -109,6 +136,19 @@ const FITS = {
 };
 const PERM_ALIAS = { photo: 'photos', photolibrary: 'photos', medialibrary: 'photos', mic: 'microphone',
   audio: 'microphone', gps: 'location', locationservices: 'location', addressbook: 'contacts' };
+const PERM_WORD = { camera: 'the camera', microphone: 'the microphone' };
+// What a permission or a tracker category can reveal (stated as "can", never as "did").
+export const REVEALS = {
+  location: 'Location shows where you are and where you go.',
+  camera: 'The camera can show where you are and who is with you.',
+  microphone: 'The microphone can pick up what is said near the phone.',
+  contacts: 'Contacts show who you know and their phone numbers.',
+  photos: 'Photos can show faces and places, and often where and when they were taken.',
+  ads: 'which apps you use and when, to build an ad profile',
+  analytics: 'how and when you use your apps',
+  social: 'your app use, which it can link to your social account',
+  fingerprinting: 'details of your device that can recognise it across apps',
+};
 const SETTINGS_NAME = { location: 'Location Services', camera: 'Camera', microphone: 'Microphone',
   contacts: 'Contacts', photos: 'Photos' };
 
@@ -151,6 +191,11 @@ export function analyze(snap, opts = {}) {
   const badlists = opts.badlists ?? {};
   const hourOf = opts.hourOf ?? localHour;
   const prev = opts.prev ?? null;
+  const clockOf = opts.clockOf ?? localClock;
+  const timeOf = (ms) => clockOf(ms).slice(-5);
+  const names = opts.appNames ?? APP_NAMES;
+  const label = (id) => appLabel(id, names);
+  const withId = (id) => (label(id) === String(id) ? String(id) : `${label(id)} (${id})`);
   const blockedTable = Object.fromEntries((snap.blocked ?? []).map((d) => [norm(d), true]));
   const isBlocked = (d) => matchSuffix(d, blockedTable) !== null;
   const blockable = (ds) => uniq(ds.map(norm)).filter((d) => !isBlocked(d)).slice(0, MAX_ACTION);
@@ -173,8 +218,9 @@ export function analyze(snap, opts = {}) {
   // 1) Top companies.
   const byCompany = new Map();
   for (const l of trackerLookups) {
-    const c = byCompany.get(l.company) ?? { company: l.company, hits: 0, domains: new Set(), open: new Set() };
+    const c = byCompany.get(l.company) ?? { company: l.company, hits: 0, domains: new Set(), open: new Set(), category: null };
     c.hits++;
+    c.category ??= l.category;
     c.domains.add(l.domain);
     if (!l.blocked) c.open.add(l.domain);
     byCompany.set(l.company, c);
@@ -187,7 +233,9 @@ export function analyze(snap, opts = {}) {
       severity: share >= 30 ? 'medium' : 'low',
       title: `${top[0].company} got the most tracker lookups`,
       detail: `${plural(trackerLookups.length, 'tracker lookup')} (${share}% of all lookups) went to ` +
-        `${plural(byCompany.size, 'company', 'companies')}. These are the top ${top.length}.`,
+        `${plural(byCompany.size, 'company', 'companies')}. These are the top ${top.length}.` +
+        (REVEALS[top[0].category] ? ` ${top[0].company} (${top[0].category}) can see ${REVEALS[top[0].category]}.` : ''),
+      about: top.map((c) => c.company),
       evidence: top.map((c) => `${c.company}: ${plural(c.hits, 'lookup')} (${[...c.domains].slice(0, 3).join(', ')})`),
       fix: blockFix('these companies\' tracker domains'),
       action: blockAction(top.flatMap((c) => [...c.open])),
@@ -211,6 +259,7 @@ export function analyze(snap, opts = {}) {
         detail: `${plural(fresh.length, 'domain')} showed up that were not in the last snapshot` +
           (freshTrackers.length ? `, ${freshTrackers.length} of them known trackers.` : ', none of them known trackers.') +
           ' A new app or an app update often explains this.',
+        about: [...uniq(freshTrackers.map(co)), ...fresh.slice(0, 3)],
         evidence: capEvidence([...freshTrackers.map((d) => `${d} (${co(d)})`), ...fresh.filter((d) => !freshTrackers.includes(d))]),
         fix: freshTrackers.length
           ? ['Think about which app you installed or updated recently.', ...blockFix('the new tracker domains')]
@@ -231,9 +280,11 @@ export function analyze(snap, opts = {}) {
       title: `${plural(night.length, 'lookup')} between 00:00 and 06:00`,
       detail: `The phone made ${plural(night.length, 'lookup')} at night` +
         (nightTrackers.length
-          ? `, ${nightTrackers.length} of them to ${plural(companies.length, 'tracker company', 'tracker companies')}.`
+          ? `, ${nightTrackers.length} of them to ${plural(companies.length, 'tracker company', 'tracker companies')} ` +
+            `(${companies.join(', ')}), first at ${timeOf(Math.min(...nightTrackers.map((l) => l.ms)))}.`
           : ', none to known trackers.') +
-        ' Some is normal (backups, updates, mail); trackers at night mean apps run in the background.',
+        ' Some is normal (backups, updates, mail); tracker lookups at night show apps were running in the background.',
+      about: companies.length ? companies : uniq(night.map((l) => l.domain)).slice(0, 3),
       evidence: capEvidence(
         [...groupBy(night, (l) => l.domain)].sort((a, b) => b[1].length - a[1].length)
           .map(([d, ls]) => `${d}${ls[0].company ? ` (${ls[0].company})` : ''}: ${plural(ls.length, 'lookup')}`),
@@ -249,16 +300,21 @@ export function analyze(snap, opts = {}) {
 
   // 4) Permission use at night, 5) permission that doesn't fit the app.
   const access = (snap.access ?? []).map((a) => ({ app: a.app, perm: normPermission(a.permission), ms: toMs(a.timestamp) }));
+  const word = (perm) => PERM_WORD[perm] ?? perm;
+  const reveal = (perm) => (REVEALS[perm] && !['ads', 'analytics', 'social', 'fingerprinting'].includes(perm) ? ` ${REVEALS[perm]}` : '');
+  const permEvidence = (rows) => capEvidence(rows.map((r) => `${withId(r.app)}, ${r.perm}${r.ms !== null ? `, ${clockOf(r.ms)}` : ''}`));
   for (const rows of groupBy(access.filter((a) => isNight(a.ms, hourOf)), (a) => `${a.app}\u0000${a.perm}`).values()) {
     const { app, perm } = rows[0];
+    const times = rows.map((r) => r.ms).sort((a, b) => a - b).map(timeOf);
     findings.push({
       id: `night-permission-${slug(app)}-${slug(perm)}`,
       severity: perm === 'camera' || perm === 'microphone' ? 'high' : 'medium',
-      title: `${app} used ${perm} at night`,
-      detail: `${app} used ${perm} ${plural(rows.length, 'time')} between 00:00 and 06:00. ` +
-        'If you were not using the phone then, check this permission.',
-      evidence: capEvidence(rows.map((r) => `${app}, ${perm}, ${new Date(r.ms).toISOString()}`)),
-      fix: permFix(app, perm),
+      title: `${label(app)} used ${word(perm)} at ${times[0]}` + (times.length > 1 ? ` and ${plural(times.length - 1, 'more time')}` : ''),
+      detail: `${label(app)} used ${word(perm)} at ${times.join(', ')} (between 00:00 and 06:00).${reveal(perm)} ` +
+        'If you were not using the app then, check this permission.',
+      about: [label(app), perm, ...times],
+      evidence: permEvidence(rows),
+      fix: permFix(label(app), perm),
       action: null,
     });
   }
@@ -266,16 +322,19 @@ export function analyze(snap, opts = {}) {
     const { app, perm } = rows[0];
     const words = FITS[perm];
     if (!words) continue;
-    const name = String(app).toLowerCase();
+    const name = `${app} ${label(app)}`.toLowerCase();
     if (words.some((w) => name.includes(w))) continue;
+    const times = rows.filter((r) => r.ms !== null).map((r) => r.ms).sort((a, b) => a - b).map(timeOf);
     findings.push({
       id: `odd-permission-${slug(app)}-${slug(perm)}`,
       severity: 'medium',
-      title: `${app} used ${perm}, which may not fit the app`,
-      detail: `${app} used ${perm} ${plural(rows.length, 'time')}. From its name this kind of app does not usually ` +
-        'need it. This is a guess from the name only; you know what you use the app for.',
-      evidence: capEvidence(rows.map((r) => `${app}, ${perm}${r.ms !== null ? `, ${new Date(r.ms).toISOString()}` : ''}`)),
-      fix: permFix(app, perm),
+      title: `${label(app)} used ${word(perm)}, which may not fit what the app does`,
+      detail: `${label(app)} used ${word(perm)} ${times.length ? `at ${times.join(', ')}` : plural(rows.length, 'time')}.` +
+        `${reveal(perm)} From its name, this kind of app may not need it. This is a guess from the name only; ` +
+        'you know what you use the app for.',
+      about: [label(app), perm, ...times],
+      evidence: permEvidence(rows),
+      fix: permFix(label(app), perm),
       action: null,
     });
   }
@@ -283,18 +342,21 @@ export function analyze(snap, opts = {}) {
   // 6) Apps with most companies (Route B report data only).
   const appRows = (snap.apps ?? []).map((a) => {
     const hits = uniq((a.domains ?? []).map(norm)).map((d) => ({ d, t: matchSuffix(d, trackers) })).filter((x) => x.t);
-    return { app: a.app, companies: uniq(hits.map((x) => x.t.value.company)), domains: hits.map((x) => x.d) };
+    return { app: a.app, companies: uniq(hits.map((x) => x.t.value.company)), domains: hits.map((x) => x.d), category: hits[0]?.t.value.category ?? null };
   }).filter((a) => a.companies.length).sort((a, b) => b.companies.length - a.companies.length || a.app.localeCompare(b.app));
   for (const a of appRows.slice(0, 3)) {
     findings.push({
       id: `app-companies-${slug(a.app)}`,
       severity: a.companies.length >= 5 ? 'medium' : 'low',
-      title: `${a.app} contacts ${plural(a.companies.length, 'tracker company', 'tracker companies')}`,
-      detail: `In the imported report ${a.app} looked up domains of ${plural(a.companies.length, 'tracker company', 'tracker companies')}.`,
+      title: `${label(a.app)} contacts ${plural(a.companies.length, 'tracker company', 'tracker companies')}`,
+      detail: `In the imported report ${withId(a.app)} looked up domains of ` +
+        `${plural(a.companies.length, 'tracker company', 'tracker companies')}: ${a.companies.join(', ')}.` +
+        (REVEALS[a.category] ? ` ${a.companies[0]} (${a.category}) can see ${REVEALS[a.category]}.` : ''),
+      about: [label(a.app), ...a.companies],
       evidence: capEvidence(a.companies.map((c) => `${c}: ${a.domains.filter((d) => matchSuffix(d, trackers).value.company === c).join(', ')}`)),
       fix: [
-        `iPhone: Settings > Privacy & Security > Tracking, turn off "Allow Apps to Request to Track" or turn it off for ${a.app}.`,
-        ...blockFix(`${a.app}'s tracker domains`),
+        `iPhone: Settings > Privacy & Security > Tracking, turn off "Allow Apps to Request to Track" or turn it off for ${label(a.app)}.`,
+        ...blockFix(`${label(a.app)}'s tracker domains`),
       ],
       action: blockAction(a.domains),
     });
@@ -310,9 +372,11 @@ export function analyze(snap, opts = {}) {
       id: `badlist-${slug(list)}`,
       severity: 'high',
       title: `${plural(hits.length, 'domain')} on the "${list}" list`,
-      detail: `The phone looked up ${plural(hits.length, 'domain')} that the "${list}" list marks as bad. ` +
+      detail: `The phone looked up ${hits.slice(0, 3).map(({ d }) => d + (apps(d).length ? ` (from ${apps(d).map(label).join(', ')})` : '')).join(', ')}` +
+        `${hits.length > 3 ? ` and ${hits.length - 3} more` : ''}, which the "${list}" list marks as bad. ` +
         'A match is a sign to check, not proof.',
-      evidence: capEvidence(hits.map(({ d, m }) => `${d} (matches ${m.key}${apps(d).length ? `, from ${apps(d).join(', ')}` : ''})`)),
+      about: hits.map((x) => x.d).slice(0, 3),
+      evidence: capEvidence(hits.map(({ d, m }) => `${d} (matches ${m.key}${apps(d).length ? `, from ${apps(d).map(withId).join(', ')}` : ''})`)),
       fix: [
         'Look for apps you do not recognise and delete them.',
         'iPhone: Settings > General > VPN & Device Management, remove profiles you did not install.',

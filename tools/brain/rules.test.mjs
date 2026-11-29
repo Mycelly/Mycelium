@@ -4,14 +4,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { analyze, loadBadlists, loadState, loadTrackers, matchSuffix, normPermission, saveState, toMs } from './rules.mjs';
+import { analyze, appLabel, loadAppNames, loadBadlists, loadState, loadTrackers, matchSuffix, normPermission, saveState, toMs } from './rules.mjs';
 
 const dir = path.dirname(new URL(import.meta.url).pathname);
 const fixture = (n) => JSON.parse(fs.readFileSync(path.join(dir, 'fixtures', n), 'utf8'));
 const trackers = loadTrackers();
 const badlists = loadBadlists();
 const hourOf = (ms) => new Date(ms).getUTCHours();
-const run = (snap, extra = {}) => analyze(snap, { trackers, badlists, hourOf, ...extra });
+const clockOf = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
+const run = (snap, extra = {}) => analyze(snap, { trackers, badlists, hourOf, clockOf, ...extra });
 const byId = (r, id) => r.findings.find((f) => f.id === id);
 
 function checkShape(r) {
@@ -77,7 +78,7 @@ test('night fixture: every rule fires', () => {
 
   const bad = byId(r, 'badlist-example');
   assert.equal(bad.severity, 'high');
-  assert.match(bad.evidence[0], /upload\.spy-upload\.invalid \(matches spy-upload\.invalid, from com\.example\.flashlight\)/);
+  assert.match(bad.evidence[0], /upload\.spy-upload\.invalid \(matches spy-upload\.invalid, from Flashlight \(com\.example\.flashlight\)\)/);
   assert.deepEqual(bad.action.domains, ['upload.spy-upload.invalid']);
   assert.equal(r.findings[0].severity, 'high');
 
@@ -149,4 +150,37 @@ test('every finding has mustKeep: its Settings paths + safety notes of block ste
     if (f.action) assert.ok(f.mustKeep.includes('blocks for every app and website, not one app') &&
       f.mustKeep.includes('check your apps still work'), f.id);
   }
+});
+
+test('readable app names: apps.ts list, else last part of the bundle ID; bundle ID kept in evidence', () => {
+  const names = loadAppNames();
+  assert.equal(names['com.burbn.instagram'], 'Instagram');
+  assert.equal(appLabel('com.burbn.instagram'), 'Instagram');
+  assert.equal(appLabel('com.example.flashlight'), 'Flashlight');
+  assert.equal(appLabel('My App'), 'My App');
+  const r = run(fixture('snapshot-night.json'));
+  const mic = byId(r, 'night-permission-com-example-flashlight-microphone');
+  assert.match(mic.evidence[0], /^Flashlight \(com\.example\.flashlight\), microphone, 2026-11-29 03:30$/);
+  assert.match(mic.fix[0], /Microphone > Flashlight:/);
+  assert.equal(byId(r, 'app-companies-com-example-flashlight').title, 'Flashlight contacts 3 tracker companies');
+  const ig = run({ access: [{ app: 'com.burbn.instagram', permission: 'contacts', timestamp: '2026-11-29T02:40:00Z' }] });
+  assert.equal(ig.findings[0].title, 'Instagram used contacts at 02:40');
+});
+
+test('wording: seen facts stated plainly with time, guesses say may, detail says what it can reveal', () => {
+  const r = run(fixture('snapshot-night.json'));
+  const mic = byId(r, 'night-permission-com-example-flashlight-microphone');
+  assert.equal(mic.title, 'Flashlight used the microphone at 03:30');
+  assert.match(mic.detail, /^Flashlight used the microphone at 03:30 .*pick up what is said near the phone/);
+  assert.deepEqual(mic.about, ['Flashlight', 'microphone', '03:30']);
+  const odd = byId(r, 'odd-permission-com-example-flashlight-location');
+  assert.equal(odd.title, 'Flashlight used location, which may not fit what the app does');
+  assert.match(odd.detail, /used location at 14:00\. Location shows where you are/);
+  for (const f of r.findings) {
+    assert.ok(Array.isArray(f.about) && f.about.length, `${f.id} about`);
+    assert.doesNotMatch(`${f.title} ${f.detail}`, /\b(may|might) have\b/, f.id);
+    if (!f.id.startsWith('odd-')) assert.doesNotMatch(f.title, /\b(may|might)\b/, f.id);
+  }
+  assert.match(byId(r, 'top-companies').detail, /can see /);
+  assert.match(byId(r, 'badlist-example').detail, /^The phone looked up upload\.spy-upload\.invalid \(from Flashlight\), which/);
 });

@@ -71,6 +71,20 @@
   fix 2.4 s (all paths and both safety notes kept, no notes needed), cached 9-14 ms.
   Weak spots: summary says "Flashlight app" (not the id com.example.flashlight) and hedges a seen fact with "may";
   why text is vague ("might be at risk of accessing harmful content").
+- B3g (Nov 29): wording. Rules: app names from mobile/src/ui/apps.ts, else last part of the bundle ID
+  (com.example.flashlight -> Flashlight); evidence keeps the ID ("Flashlight (com.example.flashlight), microphone,
+  2026-11-29 03:30"). Seen facts plain with time ("Flashlight used the microphone at 03:30"); "may" only in the
+  odd-permission guess. Details say what the permission / company category can reveal; badlist detail names the
+  domain. New `about` per finding (app, permission, company, times). LLM: prompt says facts plainly, may only for
+  guesses; why must name an `about` term, no copied "may not fit"; banned: harmful (content), at risk, (privacy)
+  risk/concern, threat, dangerous, compromised, misuse, hedged facts ("may have used"). Tests 45/45.
+  Laptop qwen2.5-coder:7b: too slow for 6 s (all rule text in demo.mjs); with 60 s: why 10-15 s, 4 of 7 accepted,
+  rest fell back for banned words / no evidence. Jetson timing: NOT run yet.
+  Risk: the summary also rejects "may have used" now, so Jetson summary acceptance (4/4 in B3f) may drop.
+- B4 (Nov 29): `tools/brain/README.md` (setup, run, env, install) + `tools/brain/mycelium-brain.service`
+  (system unit, User=luka, ~/Mycelium-test, After/Wants ollama, Restart=on-failure, node v22.23.5 nvm path,
+  MODEL/AI_SUMMARY env). Warm-up on start already in server.mjs. Install needs sudo (password) on the Jetson.
+  Tests 45/45. Service install + laptop /health: NOT verified yet (waits for push + sudo).
 - W1 web test mode (Nov 29): `cd mobile; npx expo start --web` works, demo mode on all screens of Simple, Detailed
   and Pro (checked in headless Chrome). Web-only files (`*.web.ts`, never in the phone bundle):
   `src/secureStore.web.ts` (localStorage, NOT secure: demo or throwaway keys only), `capture/appCheckFile.web.ts`
