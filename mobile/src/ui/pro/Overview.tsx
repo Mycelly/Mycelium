@@ -14,6 +14,7 @@ import { byCategory, categoryLabel, noticeFor, timeAgo } from '../data';
 import { useSource } from '../live';
 import { categoryHours, domainTable, sortRows, trackerShare } from '../model';
 import { Card } from '../soft/Card';
+import { BrainCard } from '../soft/BrainCard';
 import { DeviceLine, HomeNotReady, useHomeStatus } from '../soft/Home';
 import { StackedHours, useToast } from '../soft/kit';
 import { SectionHeader, SoftButton } from '../soft/parts';
@@ -97,6 +98,8 @@ function Ready({ summary, contacts, demo, error, onCopied }: { summary: Summary;
         </Card>
       )}
       <Text style={[TYPE.footnote, { color: c.muted }]}>Long-press a domain to copy it.</Text>
+      <BrainCard contacts={contacts} demo={demo} />
+
       <Text style={[TYPE.footnote, { color: c.muted }]}>{noticeFor(src)}</Text>
     </>
   );

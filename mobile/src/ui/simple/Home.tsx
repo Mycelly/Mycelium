@@ -14,6 +14,7 @@ import { useSource } from '../live';
 import { isBlockedStatus, trackerShare } from '../model';
 import { Card } from '../soft/Card';
 import { HeroCard } from '../soft/HeroCard';
+import { BrainCard } from '../soft/BrainCard';
 import { DeviceLine, HomeNotReady, iconFor, openCompany, plural, useHomeStatus } from '../soft/Home';
 import { ListCard, ListRow, Pill, SoftButton } from '../soft/parts';
 import { SoftScreen } from '../soft/Screen';
@@ -103,6 +104,8 @@ function Ready({ summary, contacts, demo, error }: { summary: Summary; contacts:
           ) : null}
         </>
       ) : null}
+
+      <BrainCard contacts={contacts} demo={demo} />
 
       <Text style={[TYPE.footnote, { color: c.muted }]}>{noticeFor(src)}</Text>
     </>

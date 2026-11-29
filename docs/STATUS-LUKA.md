@@ -333,3 +333,15 @@
   (Node 22.18+ for TS; no install needed; fake fetch and fake fixture, no network).
 - Privacy report: iPhone Settings > Privacy & Security > App Privacy Report > Save App Activity; keep it outside the repo.
 - `node tools/dns-probe/probe.mjs --since -1h` — summary; `--watch` live; `--save` dumps to ignored `tools/dns-probe/out/`.
+- I1 app <-> brain (Nov 29): `mobile/src/ui/brain.ts` (snapshot from the shown contacts, newest 3000 lookups; apps only
+  from report contacts; `access: []` (no permission data in the app yet); `blocked` = own list, never in demo; /analyze
+  and /explain with 20 s timeout and clear errors: unreachable / no answer / brain error text / not JSON). Address saved
+  with the secure store (web: localStorage fallback), "192.168.55.1:8787" -> "http://192.168.55.1:8787".
+  Settings: "Jetson brain" card (address + Save). Home (Simple, Detailed, Pro): `soft/BrainCard.tsx` "Analyze" ->
+  summary, "Written by the local AI on your Jetson" or "Standard summary", 3 finding cards (severity pill, title,
+  "Why it matters" / "How to fix" -> /explain, spinner "Asking the Jetson…", tap again to collapse, ai:false ->
+  "Standard explanation"), Block (confirm, `useBlocking().block`) only for live sources that can block, "Show all (N)".
+  Tests: `src/ui/tests/brain.test.ts` 6/6 (real brain server, LLM off); all app tests 82/82; brain 45/45; tsc; export ios.
+  Laptop -> Jetson (qwen2.5:3b, demo data): analyze 2.3 s ai:true, 4 findings; why 1.4 s ai:true; fix 8 ms ai:false
+  (top-companies has only block steps, so the rule text is used; demo shows "Block is not available here").
+  Not tested: real iPhone (iOS asks for Local Network access on first Analyze), web page in a browser.

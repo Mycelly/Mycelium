@@ -14,6 +14,7 @@ import { byCategory, categoryLabel, noticeFor, timeAgo } from '../data';
 import { useSource } from '../live';
 import { categoryHours, trackerShare } from '../model';
 import { Card } from '../soft/Card';
+import { BrainCard } from '../soft/BrainCard';
 import { DeviceLine, HomeNotReady, openCompany, plural, useHomeStatus } from '../soft/Home';
 import { CountUp, Eyebrow, ShareBar, StackedHours } from '../soft/kit';
 import { Pill, SectionHeader, SoftButton, StatTile } from '../soft/parts';
@@ -97,6 +98,8 @@ function Ready({ summary, contacts, demo, error }: { summary: Summary; contacts:
           ))}
         </Card>
       )}
+
+      <BrainCard contacts={contacts} demo={demo} />
 
       <Text style={[TYPE.footnote, { color: c.muted }]}>{noticeFor(src)}</Text>
     </>
