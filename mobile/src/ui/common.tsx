@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, type RefreshControlProps, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../theme/Text';
 
 import { sourceName } from '../capture';
@@ -7,10 +7,11 @@ import { useTheme } from '../theme';
 import { type DataState, noticeFor, sourceTitle } from './data';
 import { useData, useSource } from './live';
 
-export function Refresh() {
+/** Forwards style/children: react-native-web (and Android) render the ScrollView as this control's child. */
+export function Refresh(props: Partial<RefreshControlProps>) {
   const t = useTheme();
   const { refreshing, refresh } = useData();
-  return <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={t.colors.muted} colors={[t.colors.accent]} />;
+  return <RefreshControl {...props} refreshing={refreshing} onRefresh={() => void refresh()} tintColor={t.colors.muted} colors={[t.colors.accent]} />;
 }
 
 const copy = (source: string) => ({

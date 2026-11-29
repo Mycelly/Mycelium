@@ -96,6 +96,11 @@
   Hydration fix: web is pre-rendered on the server, so the sync `getItem` returns null on web and saved prefs
   load via `getItemAsync` after mount (fixes "A tree hydrated but some attributes...").
   Tests 76/76 (5 new in ui/tests/webMode.test.ts), tsc, export ios. Metro sometimes misses edits: `--clear`.
+- W2 web on main's screens (Nov 29, after merge 3cbfb60): two web breakages fixed, phone unchanged.
+  1) `TypeError: Appearance.default.setColorScheme is not a function` in PrefsProvider (SSR + client; react-native-web
+  has no setColorScheme) -> `Appearance.setColorScheme?.(...)` in `ui/prefs.tsx`. 2) Home/Companies blank again (the
+  merge dropped the W1 Refresh fix) -> `Refresh` forwards style/children again (`ui/common.tsx`). Checked in headless
+  Chrome: all tabs + setup/apps/blocklist/app-check, Plex font, no errors. Tests 88/88, tsc, export ios.
 
 ## Done
 - Task 1: `tools/dns-probe` (Node, no deps). Polls NextDNS logs, matches trackers.json like Trackers.kt,
