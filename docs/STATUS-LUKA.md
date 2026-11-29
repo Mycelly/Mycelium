@@ -42,6 +42,14 @@
   `node tools/brain/demo.mjs [url] [snapshot] [why|fix]` prints timing. Laptop, qwen3:1.7b: analyze 1.7-4.0 s
   (AI summary ok, but it mostly copied the rule summary), explain why 2.1 s (ok), cached 3 ms; explain fix timed
   out at 6 s, then the next try was rejected (path missing or over the limits), so the rule fix was shown.
+  Jetson, qwen2.5:3b: analyze 1.3-1.6 s, explain why 1.1 s, cached 12 ms; explain fix rejected (~3 s). Two Jetson
+  summaries said "unauthorized use of microphone ..." (accusing, wrongly accepted).
+- B3e honest wording + reasons (Nov 29): banned words now also catch unauthorized, illegal, illicit, malicious,
+  suspicious, secretly, "without (your) permission/consent/knowledge" (test uses both Jetson summaries). Every
+  rejected AI text logs the exact reason (banned word, invented fact, missing path "...", path not in the rule,
+  N steps) plus the text (300 chars), in `llm.status` too. Fix prompt input gets `mustInclude: [exact Settings
+  paths]`. Tests 33/33. Laptop, qwen3:1.7b: fix for badlist-example is rejected because the model copies all 4 rule
+  steps ("4 steps (max 3)"); not fixed yet.
 - W1 web test mode (Nov 29): `cd mobile; npx expo start --web` works, demo mode on all screens of Simple, Detailed
   and Pro (checked in headless Chrome). Web-only files (`*.web.ts`, never in the phone bundle):
   `src/secureStore.web.ts` (localStorage, NOT secure: demo or throwaway keys only), `capture/appCheckFile.web.ts`

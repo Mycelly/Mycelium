@@ -1,6 +1,6 @@
 // Brain LLM step (B3d). /analyze: the local Ollama model writes only the summary (1 sentence). /explain: it
 // writes "why" or "fix" for ONE finding on demand. Findings, evidence and actions always come from the rules.
-// Any failure or > 6 s -> rule text with ai:false. Node 20+, no deps.
+// Any failure or > 6 s -> rule text with ai:false; the server log says why and shows the rejected text. Node 20+.
 export const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://127.0.0.1:11434';
 export const MODEL = process.env.MODEL ?? 'qwen2.5:3b';
 export const TIMEOUT_MS = 6_000;
@@ -17,7 +17,7 @@ export const LIMITS = { summary: 25, why: 40, fixSteps: 3, step: 30 };
 
 const SEV = { high: 0, medium: 1, low: 2 };
 // Honest wording: never claim clean/safe (there are findings), never accuse.
-const BANNED = /\b(clean|safe|no threats?|nothing (to worry|wrong|found)|no (known )?(signs|issues|problems)|spy(ing|ware)?|steal(s|ing)?|hack(ed|er|ing)?|malware|virus|stalk(s|ing|er)?)\b/i;
+const BANNED = /\b(clean|safe|no threats?|nothing (to worry|wrong|found)|no (known )?(signs|issues|problems)|spy(ing|ware)?|steal(s|ing)?|hack(ed|er|ing)?|malware|virus|stalk(s|ing|er)?|unauthori[sz]ed|illegal(ly)?|illicit|malicious|suspicious|without (your |the user'?s? )?(permission|consent|knowledge)|secretly)\b/i;
 const HONEST = 'Say may or might. Never accuse anyone. Do not add facts, numbers, apps, domains or settings that are not in the input.';
 
 const SYSTEM = {
@@ -31,9 +31,9 @@ const SYSTEM = {
     `Output ONLY JSON {"why":"<why this may matter, plain words, at most ${LIMITS.why} words>"}. No fix steps.`, HONEST,
   ].join(' '),
   fix: [
-    'You rewrite the fix steps of ONE privacy finding in plain words. Input: JSON {title, detail, fix:[steps]}.',
+    'You rewrite the fix steps of ONE privacy finding in plain words. Input: JSON {title, detail, fix:[steps], mustInclude:[paths]}.',
     `Output ONLY JSON {"fix":["step", ...]} with at most ${LIMITS.fixSteps} short steps.`,
-    'Copy every "Settings > ..." path from the input exactly. Use no other settings paths.', HONEST,
+    'Copy every string in mustInclude exactly, character for character, into a step. Use no other "Settings >" paths.', HONEST,
   ].join(' '),
 };
 
@@ -52,36 +52,54 @@ const firstSentence = (t) => t.trim().replace(/^(.+?[.!?])\s+\S[\s\S]*$/, '$1');
 // "No invented facts": every number and domain-like word in the AI text must be in the input.
 const NUM = /\d+/g;
 const DOMAIN = /\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\b/gi;
+/** First number or domain in out that is not in source, or null. */
 export function invents(out, source) {
   const src = source.toLowerCase();
-  return [...(out.match(NUM) ?? []), ...(out.match(DOMAIN) ?? [])].some((w) => !src.includes(w.toLowerCase()));
+  return [...(out.match(NUM) ?? []), ...(out.match(DOMAIN) ?? [])].find((w) => !src.includes(w.toLowerCase())) ?? null;
 }
 
-/** "Settings > A > B" paths in a text, normalised (spaces, case). */
-export function settingsPaths(text) {
+/** "Settings > A > B" paths in a text as written (spaces tidied). */
+export function rawPaths(text) {
   return [...String(text).matchAll(/Settings(?:\s*>\s*[^>:,.;"\n]+)+/g)].map((m) =>
-    m[0].split('>').map((s) => s.trim().toLowerCase()).join(' > '));
+    m[0].split('>').map((s) => s.trim()).join(' > '));
+}
+/** Same, lower case, for comparing. */
+export const settingsPaths = (text) => rawPaths(text).map((p) => p.toLowerCase());
+
+/** {text} or {reason}. Rejects empty, banned (dishonest or accusing) words and invented facts. */
+export function checkText(v, words, source) {
+  if (typeof v !== 'string' || !v.trim()) return { reason: 'empty or not text' };
+  const bad = v.match(BANNED);
+  if (bad) return { reason: `banned word "${bad[0]}"` };
+  const inv = invents(v, source);
+  if (inv) return { reason: `invented fact "${inv}"` };
+  return { text: trimWords(v, words) };
 }
 
-const clean = (v, words, source) => {
-  if (typeof v !== 'string' || !v.trim() || BANNED.test(v) || invents(v, source)) return null;
-  return trimWords(v, words);
-};
-
-/** AI fix steps, or null. Must keep every rule Settings path and add no other one. */
+/** {steps} or {reason}. AI fix steps must keep every rule Settings path and add no other one. */
 export function checkFix(steps, finding) {
-  if (!Array.isArray(steps) || !steps.length || steps.length > LIMITS.fixSteps) return null;
+  if (!Array.isArray(steps) || !steps.length) return { reason: 'no steps' };
+  if (steps.length > LIMITS.fixSteps) return { reason: `${steps.length} steps (max ${LIMITS.fixSteps})` };
   const source = JSON.stringify(finding);
-  const out = steps.map((s) => clean(s, LIMITS.step, source));
-  if (!out.every(Boolean)) return null;
+  const out = [];
+  for (const [i, st] of steps.entries()) {
+    const c = checkText(st, LIMITS.step, source);
+    if (c.reason) return { reason: `step ${i + 1}: ${c.reason}` };
+    out.push(c.text);
+  }
   const rulePaths = (finding.fix ?? []).flatMap(settingsPaths);
   const aiText = out.join('\n').replace(/\s*>\s*/g, ' > ').toLowerCase();
-  if (!rulePaths.every((p) => aiText.includes(p))) return null;
+  const missing = rulePaths.find((p) => !aiText.includes(p));
+  if (missing) return { reason: `missing path "${missing}"` };
   // AI path = a rule path (maybe with words after it) or a shorter start of one.
   const known = (p) => rulePaths.some((r) => p === r || p.startsWith(`${r} `) || r.startsWith(`${p} > `));
-  if (!out.flatMap(settingsPaths).every(known)) return null;
-  return out;
+  const extra = out.flatMap(settingsPaths).find((p) => !known(p));
+  if (extra) return { reason: `path not in the rule "${extra}"` };
+  return { steps: out };
 }
+
+// Rejected model text for the log, short.
+const shown = (v) => JSON.stringify(v ?? null).slice(0, 300);
 
 const base = (url) => url.replace(/\/+$/, '');
 
@@ -132,9 +150,10 @@ export async function summarize(rules, opts = {}) {
   const input = { summary: rules.summary, findings: bySeverity(rules.findings).slice(0, TOP_N).map(({ severity, title }) => ({ severity, title })) };
   const r = await ask('summary', input, opts);
   const v = r.json?.summary;
-  const s = typeof v === 'string' ? clean(firstSentence(v), LIMITS.summary, JSON.stringify(rules)) : null;
-  const status = s ? 'ok' : r.why === 'ok' ? 'no usable text' : r.why;
-  console[s ? 'log' : 'error'](`LLM summary ${status} in ${r.ms} ms (${model})`);
+  const c = r.json ? checkText(typeof v === 'string' ? firstSentence(v) : v, LIMITS.summary, JSON.stringify(rules)) : { reason: r.why };
+  const s = c.text ?? null;
+  const status = s ? 'ok' : r.json ? `rejected: ${c.reason}` : r.why;
+  console[s ? 'log' : 'error'](`LLM summary ${status} in ${r.ms} ms (${model})${s || !r.json ? '' : ` text ${shown(v)}`}`);
   return s ? { summary: s, model, ai: true, llm: { ms: r.ms, status } }
     : { summary: rules.summary, model: RULES_ONLY, ai: false, llm: { ms: r.ms, status } };
 }
@@ -155,13 +174,15 @@ export async function explain(finding, kind, opts = {}) {
   if (hit && hit.fp === fp) return { ...hit.reply, cached: true, llm: { ms: 0, status: 'cached' } };
   const { title, detail } = finding;
   const evidence = (finding.evidence ?? []).slice(0, 5);
-  const input = kind === 'why' ? { title, detail, evidence } : { title, detail, fix: finding.fix ?? [] };
+  const fix = finding.fix ?? [];
+  const input = kind === 'why' ? { title, detail, evidence } : { title, detail, fix, mustInclude: [...new Set(fix.flatMap(rawPaths))] };
   const r = await ask(kind, input, opts);
-  const out = kind === 'why'
-    ? (typeof r.json?.why === 'string' ? clean(r.json.why, LIMITS.why, JSON.stringify(finding)) : null)
-    : checkFix(r.json?.fix, finding);
-  const status = out ? 'ok' : r.why === 'ok' ? (kind === 'fix' ? 'fix rejected (settings path or limits)' : 'no usable text') : r.why;
-  console[out ? 'log' : 'error'](`LLM ${kind} ${finding.id} ${status} in ${r.ms} ms (${model})`);
+  const c = !r.json ? { reason: r.why }
+    : kind === 'why' ? checkText(r.json.why, LIMITS.why, JSON.stringify(finding)) : checkFix(r.json.fix, finding);
+  const out = c.text ?? c.steps ?? null;
+  const status = out ? 'ok' : r.json ? `rejected: ${c.reason}` : r.why;
+  console[out ? 'log' : 'error'](`LLM ${kind} ${finding.id} ${status} in ${r.ms} ms (${model})` +
+    (out || !r.json ? '' : ` text ${shown(r.json[kind])}`));
   const rule = kind === 'why' ? finding.detail : finding.fix ?? [];
   const reply = { id: finding.id, kind, [kind]: out ?? rule, ai: Boolean(out), cached: false, model: out ? model : RULES_ONLY };
   if (out) cache.set(key, { fp, reply });

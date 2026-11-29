@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { checkFix, clearCache, explain, invents, settingsPaths, summarize, trimWords, warmup, LIMITS, RULES_ONLY, TOP_N } from './llm.mjs';
+import { checkFix, checkText, clearCache, explain, invents, rawPaths, settingsPaths, summarize, trimWords, warmup, LIMITS, RULES_ONLY, TOP_N } from './llm.mjs';
 import { createServer } from './server.mjs';
 
 const rules = {
@@ -187,10 +187,56 @@ test('settingsPaths / checkFix / invents helpers', () => {
   assert.deepEqual(settingsPaths(perm.fix.join(' ')), [IOS.toLowerCase(), AND.toLowerCase()]);
   assert.deepEqual(settingsPaths('iPhone: Settings > General > Background App Refresh, turn it off'), ['settings > general > background app refresh']);
   const noPath = { id: 'x', title: 't', detail: 'd', fix: ['Tap Block to stop these domains.'] };
-  assert.deepEqual(checkFix(['Tap Block.'], noPath), ['Tap Block.']);
-  assert.equal(checkFix(['Open Settings > Privacy & Security.'], noPath), null, 'no settings path when the rule has none');
-  assert.equal(invents('3 times at 02:00', perm.detail + '02:00'), false);
-  assert.equal(invents('9 times', perm.detail), true);
+  assert.deepEqual(checkFix(['Tap Block.'], noPath), { steps: ['Tap Block.'] });
+  assert.match(checkFix(['Open Settings > Privacy & Security.'], noPath).reason, /path not in the rule/, 'no settings path when the rule has none');
+  assert.match(checkFix([`Open ${IOS}.`], perm).reason, /missing path "settings > apps > weather > permissions"/);
+  assert.match(checkFix(['a', 'b', 'c', 'd'], perm).reason, /4 steps/);
+  assert.equal(invents('3 times at 02:00', perm.detail + '02:00'), null);
+  assert.equal(invents('9 times', perm.detail), '9');
+  assert.deepEqual(rawPaths(perm.fix.join(' ')), [IOS, AND]);
+});
+
+test('accusing summaries seen on the Jetson (qwen2.5:3b) are rejected', quiet(async () => {
+  for (const t of [
+    'May involve unauthorized tracking and access to microphone and contacts.',
+    'May involve unauthorized use of microphone and location.',
+    'The app may use the microphone without your permission.',
+    'Some lookups look suspicious.',
+    'An app may be illegally sharing data.',
+  ]) {
+    assert.match(checkText(t, LIMITS.summary, JSON.stringify(rules)).reason, /banned word/, t);
+    reply = chat({ summary: t });
+    const r = await summarize(clone(), { url });
+    assert.deepEqual([r.ai, r.summary], [false, rules.summary], t);
+  }
+}));
+
+test('fix prompt gets the exact Settings paths as mustInclude', quiet(async () => {
+  reply = chat({ fix: ['x'] });
+  await explain(perm, 'fix', { url });
+  const sent = JSON.parse(lastReq.body.messages.at(-1).content);
+  assert.deepEqual(sent.mustInclude, [IOS, AND]);
+  assert.match(lastReq.body.messages[0].content, /mustInclude exactly/);
+}));
+
+test('server log says why the AI text was rejected and shows it', async () => {
+  const lines = [];
+  const { error, log } = console;
+  console.error = console.log = (...a) => lines.push(a.join(' '));
+  try {
+    reply = chat({ fix: [`Open ${IOS}.`] });
+    const r = await explain(perm, 'fix', { url });
+    assert.match(r.llm.status, /^rejected: missing path/);
+    reply = chat({ summary: 'May involve unauthorized use of microphone.' });
+    await summarize(clone(), { url });
+    reply = () => ({ hang: true });
+    assert.equal((await explain(perm, 'why', { url, timeoutMs: 100 })).llm.status, 'timeout');
+  } finally {
+    Object.assign(console, { error, log });
+  }
+  assert.match(lines[0], /LLM fix .* rejected: missing path "settings > apps > weather > permissions" .* text \["Open Settings/);
+  assert.match(lines[1], /LLM summary rejected: banned word "unauthorized" .* text "May involve/);
+  assert.match(lines[2], /LLM why .* timeout in/);
 });
 
 test('trimWords cuts to the word limit and marks the cut', () => {
