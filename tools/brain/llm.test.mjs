@@ -1,11 +1,11 @@
 // node --test tools/brain/   (fake Ollama, no real model needed)
-import { test, before, after } from 'node:test';
+import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { merge, rewrite, trimWords, warmup, LIMITS, RULES_ONLY, TOP_N } from './llm.mjs';
+import { checkFix, clearCache, explain, invents, settingsPaths, summarize, trimWords, warmup, LIMITS, RULES_ONLY, TOP_N } from './llm.mjs';
 import { createServer } from './server.mjs';
 
 const rules = {
@@ -15,12 +15,23 @@ const rules = {
     { id: 'night', severity: 'medium', title: 'T night', detail: 'D night', evidence: ['e2'], fix: ['f2'], action: null },
     { id: 'bad', severity: 'high', title: 'T bad', detail: 'D bad', evidence: ['e3'], fix: ['f3'],
       action: { type: 'block', domains: ['bad.example'] } },
-    { id: 'new', severity: 'low', title: 'T new', detail: 'D new', evidence: [], fix: [], action: null },
   ],
 };
 const clone = () => structuredClone(rules);
+const perm = {
+  id: 'night-permission-weather-location', severity: 'medium', title: 'Weather used location at night',
+  detail: 'Weather used location 3 times between 00:00 and 06:00.', evidence: ['02:00 location'],
+  fix: [
+    'On the iPhone: Settings > Privacy & Security > Location Services > Weather: turn it off or choose "Never" / "While Using".',
+    'On Android: Settings > Apps > Weather > Permissions.',
+    'If you do not use the app, delete it.',
+  ],
+  action: null,
+};
+const IOS = 'Settings > Privacy & Security > Location Services > Weather';
+const AND = 'Settings > Apps > Weather > Permissions';
 
-// Fake Ollama: reply() decides the response per request; last request body is kept.
+// Fake Ollama: reply() decides the response per request.
 let reply = () => ({ status: 200, body: {} });
 let lastReq = null;
 let reqs = [];
@@ -43,6 +54,10 @@ before(async () => {
   url = `http://127.0.0.1:${fake.address().port}`;
 });
 after(() => fake.closeAllConnections() || fake.close());
+beforeEach(() => {
+  clearCache();
+  reqs = [];
+});
 
 const chat = (content) => () => ({ status: 200, body: { message: { role: 'assistant', content: JSON.stringify(content) } } });
 const quiet = (fn) => async (...a) => {
@@ -55,185 +70,181 @@ const quiet = (fn) => async (...a) => {
   }
 };
 
-test('sends /api/chat with JSON format, no stream, only text fields', quiet(async () => {
-  reply = chat({ summary: 'S', findings: [] });
-  await rewrite(clone(), { url, model: 'm1' });
+test('summary: /api/chat, format json, no stream, think off, keep_alive 30m, num_predict 80, only titles sent', quiet(async () => {
+  reply = chat({ summary: 'Some apps may share data.' });
+  const r = await summarize(clone(), { url, model: 'm1' });
   assert.equal(lastReq.path, '/api/chat');
-  assert.equal(lastReq.body.model, 'm1');
-  assert.equal(lastReq.body.stream, false);
-  assert.equal(lastReq.body.format, 'json');
-  const sent = JSON.parse(lastReq.body.messages.at(-1).content);
-  assert.deepEqual(Object.keys(sent.findings[0]).sort(), ['detail', 'fix', 'id', 'severity', 'title']);
-  assert.deepEqual(lastReq.body.options, { temperature: 0.2, num_predict: 300 });
-  assert.match(lastReq.body.messages[0].content, /title at most 8 words/);
+  const b = lastReq.body;
+  assert.equal(b.model, 'm1');
+  assert.equal(b.stream, false);
+  assert.equal(b.format, 'json');
+  assert.equal(b.think, false);
+  assert.equal(b.keep_alive, '30m');
+  assert.equal(b.options.num_predict, 80);
+  const sent = JSON.parse(b.messages.at(-1).content);
+  assert.deepEqual(Object.keys(sent.findings[0]).sort(), ['severity', 'title']);
+  assert.equal(sent.findings[0].title, 'T bad', 'high first');
   assert.ok(!JSON.stringify(sent).includes('bad.example'), 'evidence/actions are not sent');
+  assert.match(b.messages[0].content, /may or might/);
+  assert.deepEqual(r, { summary: 'Some apps may share data.', model: 'm1', ai: true, llm: r.llm });
 }));
 
-test('sends think:false and keep_alive; strips a leaked <think> block', quiet(async () => {
-  reply = () => ({ status: 200, body: { message: { content: '<think>hmm</think>{"summary":"After think.","findings":[]}' } } });
-  const r = await rewrite(clone(), { url, model: 'qwen3:1.7b', keepAlive: '10m' });
-  assert.equal(lastReq.body.think, false);
-  assert.equal(lastReq.body.keep_alive, '10m');
-  assert.equal(r.summary, 'After think.');
-  assert.equal(r.model, 'qwen3:1.7b');
+test(`summary: one sentence, at most ${LIMITS.summary} words; leaked <think> stripped`, quiet(async () => {
+  reply = () => ({ status: 200, body: { message: { content: `<think>x</think>{"summary":"${'word '.repeat(40)}end. Second one."}` } } });
+  const r = await summarize(clone(), { url });
+  assert.equal(r.ai, true);
+  assert.equal(r.summary.split(' ').length, LIMITS.summary);
+  assert.ok(!r.summary.includes('Second'));
+}));
+
+test('summary falls back to the rule summary (ai:false): down, timeout, bad JSON, dishonest, invented number', quiet(async () => {
+  const cases = [
+    [{ url: 'http://127.0.0.1:1' }, null],
+    [{ url, timeoutMs: 200 }, () => ({ hang: true })],
+    [{ url }, () => ({ status: 200, body: { message: { content: 'not json' } } })],
+    [{ url }, chat({ summary: 'Your phone is clean.' })],
+    [{ url }, chat({ summary: 'An app is spying on you.' })],
+    [{ url }, chat({ summary: '12 apps may track you.' })],
+  ];
+  for (const [opts, r] of cases) {
+    if (r) reply = r;
+    const t = Date.now();
+    const res = await summarize(clone(), opts);
+    assert.equal(res.ai, false);
+    assert.equal(res.model, RULES_ONLY);
+    assert.equal(res.summary, rules.summary);
+    assert.ok(Date.now() - t < 2000);
+  }
 }));
 
 test('model that rejects think (400) is retried once without it', quiet(async () => {
-  reqs = [];
-  reply = (q) => ('think' in q.body ? { status: 400, body: { error: 'does not support thinking' } }
-    : chat({ summary: 'No-think model.', findings: [] })());
-  const r = await rewrite(clone(), { url, model: 'qwen2.5:3b' });
+  reply = (q) => ('think' in q.body ? { status: 400, body: { error: 'does not support thinking' } } : chat({ summary: 'Ok may.' })());
+  const r = await summarize(clone(), { url });
   assert.equal(reqs.length, 2);
-  assert.equal(reqs[0].body.think, false);
   assert.ok(!('think' in reqs[1].body));
-  assert.equal(r.summary, 'No-think model.');
+  assert.equal(r.summary, 'Ok may.');
 }));
 
+test('no findings: no LLM call', quiet(async () => {
+  const r = await summarize({ summary: 'None.', findings: [] }, { url });
+  assert.equal(reqs.length, 0);
+  assert.equal(r.ai, false);
+}));
+
+test(`why: only that finding is sent, at most ${LIMITS.why} words, cached by id+kind`, quiet(async () => {
+  reply = chat({ why: `Location at night may show where you sleep. ${'more '.repeat(60)}` });
+  const r = await explain(perm, 'why', { url, model: 'm1' });
+  const sent = JSON.parse(lastReq.body.messages.at(-1).content);
+  assert.deepEqual(Object.keys(sent).sort(), ['detail', 'evidence', 'title']);
+  assert.match(lastReq.body.messages[0].content, /ONE privacy finding/);
+  assert.equal(r.ai, true);
+  assert.equal(r.cached, false);
+  assert.equal(r.why.split(' ').length, LIMITS.why);
+  const again = await explain(perm, 'why', { url, model: 'm1' });
+  assert.equal(reqs.length, 1, 'second call from cache');
+  assert.equal(again.cached, true);
+  assert.equal(again.why, r.why);
+  await explain(perm, 'fix', { url });
+  assert.equal(reqs.length, 2, 'other kind is a separate cache entry');
+  await explain({ ...perm, detail: 'Weather used location 5 times.' }, 'why', { url });
+  assert.equal(reqs.length, 3, 'changed finding text is not served from cache');
+}));
+
+test('why falls back to the rule detail with ai:false (timeout 6 s default, dishonest, invented facts); failures not cached', quiet(async () => {
+  for (const [r, opts] of [
+    [() => ({ hang: true }), { url, timeoutMs: 200 }],
+    [chat({ why: 'The app is stealing your data.' }), { url }],
+    [chat({ why: 'It may send data to tracker.example.com.' }), { url }],
+    [chat({ why: 'It might do this 40 times a day.' }), { url }],
+  ]) {
+    reply = r;
+    const res = await explain(perm, 'why', opts);
+    assert.deepEqual([res.ai, res.why, res.model], [false, perm.detail, RULES_ONLY]);
+  }
+  reply = chat({ why: 'It may show your routine.' });
+  assert.equal((await explain(perm, 'why', { url })).ai, true);
+}));
+
+test('fix: AI steps kept only with every rule Settings path, max 3 steps', quiet(async () => {
+  const good = [`iPhone: open ${IOS} and choose "While Using".`, `Android: open ${AND}.`];
+  reply = chat({ fix: good });
+  const r = await explain(perm, 'fix', { url });
+  assert.deepEqual([r.ai, r.fix], [true, good]);
+  for (const bad of [
+    [`Open ${IOS}.`], // Android path missing
+    ['Turn off location for Weather.'], // no path
+    [`Open ${IOS}.`, `Open ${AND}.`, 'Open Settings > Privacy & Security > Camera.'], // invented path
+    [`Open ${IOS}.`, `Open ${AND}.`, 'a', 'b'], // 4 steps
+  ]) {
+    clearCache();
+    reply = chat({ fix: bad });
+    const res = await explain(perm, 'fix', { url });
+    assert.deepEqual([res.ai, res.fix], [false, perm.fix], JSON.stringify(bad));
+  }
+}));
+
+test('settingsPaths / checkFix / invents helpers', () => {
+  assert.deepEqual(settingsPaths(perm.fix.join(' ')), [IOS.toLowerCase(), AND.toLowerCase()]);
+  assert.deepEqual(settingsPaths('iPhone: Settings > General > Background App Refresh, turn it off'), ['settings > general > background app refresh']);
+  const noPath = { id: 'x', title: 't', detail: 'd', fix: ['Tap Block to stop these domains.'] };
+  assert.deepEqual(checkFix(['Tap Block.'], noPath), ['Tap Block.']);
+  assert.equal(checkFix(['Open Settings > Privacy & Security.'], noPath), null, 'no settings path when the rule has none');
+  assert.equal(invents('3 times at 02:00', perm.detail + '02:00'), false);
+  assert.equal(invents('9 times', perm.detail), true);
+});
+
+test('trimWords cuts to the word limit and marks the cut', () => {
+  assert.equal(trimWords('a b c', 5), 'a b c');
+  assert.equal(trimWords('one two three, four', 3), 'one two three…');
+});
+
 test('warmup loads the model with empty messages and keep_alive', quiet(async () => {
-  reply = () => ({ status: 200, body: { model: 'm1', message: { role: 'assistant', content: '' }, done_reason: 'load', done: true } });
+  reply = () => ({ status: 200, body: { done_reason: 'load', done: true } });
   assert.equal(await warmup({ url, model: 'm1' }), true);
-  assert.equal(lastReq.path, '/api/chat');
   assert.deepEqual(lastReq.body.messages, []);
   assert.equal(lastReq.body.keep_alive, '30m');
   assert.equal(await warmup({ url: 'http://127.0.0.1:1', model: 'm1' }), false, 'never throws when down');
 }));
 
-test('trimWords cuts to the word limit and marks the cut', () => {
-  assert.equal(trimWords('  one   two three ', 8), 'one two three');
-  assert.equal(trimWords('a b c d e f g h i j', 8), 'a b c d e f g h…');
-  assert.equal(trimWords('a b c d e f g h, i', 8), 'a b c d e f g h…');
-});
-
-test('LLM text is trimmed: summary 30, title 8, detail 20 words, fix 3 steps', () => {
-  const w = (n) => Array.from({ length: n }, (_, i) => `w${i}`).join(' ');
-  const r = merge(clone(), { summary: w(40), findings: [{ id: 'bad', title: w(12), detail: w(25), fix: ['s1', 's2', 's3', 's4', 's5'] }] });
-  const bad = r.findings.find((f) => f.id === 'bad');
-  assert.equal(r.summary.split(' ').length, LIMITS.summary);
-  assert.equal(bad.title.split(' ').length, LIMITS.title);
-  assert.ok(bad.title.endsWith('…'));
-  assert.equal(bad.detail.split(' ').length, LIMITS.detail);
-  assert.deepEqual(bad.fix, ['s1', 's2', 's3']);
-});
-
-test('bad fix from the LLM keeps the rule fix', () => {
-  for (const fix of ['do it', [], [''], ['ok', 42], ['It is safe now.']]) {
-    const r = merge(clone(), { summary: 'S', findings: [{ id: 'bad', fix }] });
-    assert.deepEqual(r.findings.find((f) => f.id === 'bad').fix, ['f3'], JSON.stringify(fix));
-  }
-});
-
-test(`only the top ${TOP_N} by severity go to the LLM; the rest unchanged, more: true`, quiet(async () => {
-  const big = clone();
-  for (let i = 0; i < 4; i++) {
-    big.findings.push({ id: `extra${i}`, severity: i === 0 ? 'high' : 'low', title: `T x${i}`, detail: 'D', evidence: [], fix: [], action: null });
-  }
-  reply = (q) => {
-    const sent = JSON.parse(q.body.messages.at(-1).content).findings;
-    return chat({ summary: 'S', findings: sent.map((f) => ({ id: f.id, title: `New ${f.id}` })) })();
-  };
-  const r = await rewrite(big, { url, model: 'm1' });
-  const sent = JSON.parse(lastReq.body.messages.at(-1).content).findings.map((f) => f.id);
-  assert.equal(sent.length, TOP_N);
-  assert.deepEqual(sent.slice(0, 3), ['bad', 'extra0', 'night'], 'high first, then medium');
-  assert.equal(r.more, true);
-  assert.equal(r.findings.length, big.findings.length);
-  const rest = r.findings.slice(TOP_N);
-  assert.ok(rest.every((f) => f.title.startsWith('T ')), 'rest keeps rule text');
-  assert.ok(r.findings.slice(0, TOP_N).every((f) => f.title.startsWith('New ')));
-  assert.equal((await rewrite(clone(), { url, model: 'm1' })).more, false);
-}));
-
-test('answer cut at num_predict (done_reason length) falls back', quiet(async () => {
-  reply = () => ({ status: 200, body: { message: { content: '{"summary":"S","findings":[]}' }, done_reason: 'length' } });
-  const r = await rewrite(clone(), { url });
-  assert.equal(r.model, RULES_ONLY);
-  assert.equal(r.summary, rules.summary);
-}));
-
-test('merges text by id, keeps evidence/fix/action, ignores unknown ids, never adds', async () => {
-  reply = chat({
-    summary: 'Plain summary.',
-    findings: [
-      { id: 'new', title: 'New sites', detail: 'Your phone looked up new sites.' },
-      { id: 'invented', title: 'Fake', detail: 'Should be dropped' },
-      { id: 'bad', title: 'Known bad site', detail: 'A listed domain was looked up.', evidence: ['x'], action: null },
-    ],
-  });
-  const r = await rewrite(clone(), { url, model: 'm1' });
-  assert.equal(r.model, 'm1');
-  assert.equal(r.summary, 'Plain summary.');
-  assert.deepEqual(r.findings.map((f) => f.id).sort(), ['bad', 'new', 'night', 'top']);
-  const bad = r.findings.find((f) => f.id === 'bad');
-  assert.equal(bad.title, 'Known bad site');
-  assert.deepEqual(bad.evidence, ['e3']);
-  assert.deepEqual(bad.action, { type: 'block', domains: ['bad.example'] });
-  assert.equal(r.findings.find((f) => f.id === 'night').title, 'T night', 'missing id keeps rule text');
-});
-
-test('orders by LLM within severity, high always first', () => {
-  const r = merge(clone(), { summary: 'S', findings: [{ id: 'new' }, { id: 'top' }, { id: 'night' }, { id: 'bad' }] });
-  assert.deepEqual(r.findings.map((f) => f.id), ['bad', 'night', 'new', 'top']);
-});
-
-test('"no known signs" from the LLM is rejected (it only runs when there are findings)', () => {
-  assert.equal(merge(clone(), { summary: 'No known signs found.', findings: [] }).summary, 'Rule summary.');
-  assert.equal(merge(clone(), { summary: 'Nothing found.', findings: [] }).summary, 'Rule summary.');
-});
-
-test('bad or dishonest text falls back per field', () => {
-  const r = merge(clone(), {
-    summary: 'Your phone is clean.',
-    findings: [{ id: 'top', title: '', detail: 42 }, { id: 'night', title: 'x'.repeat(500), detail: 'It is safe.' }],
-  });
-  assert.equal(r.summary, 'Rule summary.');
-  const top = r.findings.find((f) => f.id === 'top');
-  const night = r.findings.find((f) => f.id === 'night');
-  assert.equal(top.title, 'T top');
-  assert.equal(top.detail, 'D top');
-  assert.equal(night.title, 'T night');
-  assert.equal(night.detail, 'D night');
-});
-
-for (const [name, r] of [
-  ['HTTP 500', () => ({ status: 500, body: { error: 'x' } })],
-  ['not JSON content', () => ({ status: 200, body: { message: { content: 'Sure! Here you go' } } })],
-  ['wrong shape', chat({ summary: 'S', findings: 'nope' })],
-]) {
-  test(`fallback on ${name}: rule texts unchanged`, quiet(async () => {
-    reply = r;
-    const res = await rewrite(clone(), { url });
-    assert.equal(res.model, RULES_ONLY);
-    assert.deepEqual(res.findings, rules.findings);
-    assert.equal(res.summary, rules.summary);
-  }));
-}
-
-test('fallback when Ollama is down', quiet(async () => {
-  const res = await rewrite(clone(), { url: 'http://127.0.0.1:1' });
-  assert.equal(res.model, RULES_ONLY);
-  assert.deepEqual(res.findings, rules.findings);
-}));
-
-test('fallback on timeout', quiet(async () => {
-  reply = () => ({ hang: true });
-  const t = Date.now();
-  const res = await rewrite(clone(), { url, timeoutMs: 200 });
-  assert.equal(res.model, RULES_ONLY);
-  assert.ok(Date.now() - t < 2000);
-}));
-
-test('POST /analyze uses the LLM text and model name', async () => {
-  reply = chat({ summary: 'From the model.', findings: [] });
+const brain = async (llm) => {
   const stateFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'brain-llm-')), 'state.json');
-  const srv = createServer({ stateFile, llm: { url, model: 'fake-model' } });
+  const srv = createServer({ stateFile, llm });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  const snap = fs.readFileSync(new URL('./fixtures/snapshot-night.json', import.meta.url), 'utf8');
-  const r = await fetch(`http://127.0.0.1:${srv.address().port}/analyze`, { method: 'POST', body: snap });
-  const j = await r.json();
+  return { srv, base: `http://127.0.0.1:${srv.address().port}` };
+};
+const snap = fs.readFileSync(new URL('./fixtures/snapshot-night.json', import.meta.url), 'utf8');
+const post = (b, p, body) => fetch(`${b}${p}`, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) });
+
+test('POST /analyze: rule findings unchanged + AI summary', quiet(async () => {
+  const { srv, base } = await brain(false);
+  const ruleJ = await (await post(base, '/analyze', snap)).json();
   srv.close();
+  reply = chat({ summary: 'Some apps may send lookups to trackers.' });
+  const b2 = await brain({ url, model: 'fake-model' });
+  const r = await post(b2.base, '/analyze', snap);
+  const j = await r.json();
+  b2.srv.close();
   assert.equal(r.status, 200);
   assert.equal(j.model, 'fake-model');
-  assert.equal(j.summary, 'From the model.');
-  assert.ok(j.findings.length > 0);
-  assert.ok(j.generatedAt);
-});
+  assert.equal(j.ai, true);
+  assert.equal(j.summary, 'Some apps may send lookups to trackers.');
+  assert.deepEqual(j.findings, ruleJ.findings, 'findings are pure rules');
+  assert.equal(j.more, j.findings.length > TOP_N);
+  assert.equal(ruleJ.ai, false);
+}));
+
+test('POST /explain: AI text, rule text when LLM off, 400 on bad body', quiet(async () => {
+  reply = chat({ why: 'It may show your routine.' });
+  const on = await brain({ url, model: 'fake-model' });
+  const j = await (await post(on.base, '/explain', { finding: perm, kind: 'why' })).json();
+  assert.deepEqual([j.id, j.kind, j.why, j.ai, j.model], [perm.id, 'why', 'It may show your routine.', true, 'fake-model']);
+  for (const bad of [{ finding: perm, kind: 'how' }, { kind: 'why' }, { finding: { id: 'x' }, kind: 'fix' }]) {
+    assert.equal((await post(on.base, '/explain', bad)).status, 400);
+  }
+  assert.equal((await fetch(`${on.base}/explain`)).status, 405);
+  on.srv.close();
+  const off = await brain(false);
+  const k = await (await post(off.base, '/explain', { finding: perm, kind: 'fix' })).json();
+  off.srv.close();
+  assert.deepEqual([k.fix, k.ai, k.model], [perm.fix, false, RULES_ONLY]);
+}));

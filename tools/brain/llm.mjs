@@ -1,34 +1,41 @@
-// Brain LLM step (B3): a local Ollama model only shortens summary/titles/details/fix steps in plain words and
-// orders findings. It never adds or removes findings and never changes evidence or actions. Only the top 5
-// (by severity) go to the model; the rest come back unchanged with `more: true`. Down, slow (>20 s), cut off
-// or bad JSON -> rule texts unchanged. Node 20+, no deps.
+// Brain LLM step (B3d). /analyze: the local Ollama model writes only the summary (1 sentence). /explain: it
+// writes "why" or "fix" for ONE finding on demand. Findings, evidence and actions always come from the rules.
+// Any failure or > 6 s -> rule text with ai:false. Node 20+, no deps.
 export const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://127.0.0.1:11434';
 export const MODEL = process.env.MODEL ?? 'qwen2.5:3b';
-export const TIMEOUT_MS = 20_000;
+export const TIMEOUT_MS = 6_000;
 export const KEEP_ALIVE = process.env.KEEP_ALIVE ?? '30m';
 const WARMUP_MS = 120_000;
 export const RULES_ONLY = 'none (rules only)';
 export const TOP_N = 5;
-export const OPTIONS = { temperature: 0.2, num_predict: 300 };
-// Word limits for LLM text (enforced by trimming); char caps reject one-word garbage.
-export const LIMITS = { summary: 30, title: 8, detail: 20, fixSteps: 3 };
-const CHARS = { summary: 300, title: 100, detail: 200, step: 300 };
+export const OPTIONS = {
+  summary: { temperature: 0.2, num_predict: 80 },
+  why: { temperature: 0.2, num_predict: 120 },
+  fix: { temperature: 0.2, num_predict: 200 },
+};
+export const LIMITS = { summary: 25, why: 40, fixSteps: 3, step: 30 };
 
 const SEV = { high: 0, medium: 1, low: 2 };
-// Honest wording: never claim the phone is clean or safe. The LLM only runs when there are findings,
-// so "no known signs" / "nothing found" from it is always wrong.
-const BANNED = /\b(clean|safe|no threats?|nothing (to worry|wrong|found)|no (known )?(signs|issues|problems))\b/i;
+// Honest wording: never claim clean/safe (there are findings), never accuse.
+const BANNED = /\b(clean|safe|no threats?|nothing (to worry|wrong|found)|no (known )?(signs|issues|problems)|spy(ing|ware)?|steal(s|ing)?|hack(ed|er|ing)?|malware|virus|stalk(s|ing|er)?)\b/i;
+const HONEST = 'Say may or might. Never accuse anyone. Do not add facts, numbers, apps, domains or settings that are not in the input.';
 
-const SYSTEM = [
-  'You shorten privacy findings for a phone owner into plain, short words. No filler, no greetings.',
-  'Input: JSON {summary, findings:[{id,severity,title,detail,fix:[steps]}]}.',
-  'Output ONLY compact JSON on one line: {"summary":string,"findings":[{"id":string,"title":string,"detail":string,"fix":[string]}]}.',
-  `Limits: summary at most ${LIMITS.summary} words, title at most ${LIMITS.title} words,`,
-  `detail at most ${LIMITS.detail} words, fix at most ${LIMITS.fixSteps} short steps.`,
-  'Shorten the input, do not copy it. Keep every id exactly once, most important first.',
-  'Do not add findings, facts, numbers, apps or domains. Keep settings paths in fix steps exact.',
-  'There are findings: never say the phone is clean, safe or that nothing was found.',
-].join(' ');
+const SYSTEM = {
+  summary: [
+    'You sum up privacy findings for a phone owner. Input: JSON {summary, findings:[{severity,title}]}.',
+    `Output ONLY JSON {"summary":"<one plain sentence, at most ${LIMITS.summary} words>"}.`,
+    'There are findings: never say clean, safe or nothing found. No advice.', HONEST,
+  ].join(' '),
+  why: [
+    'You explain ONE privacy finding to a phone owner. Input: JSON {title, detail, evidence}.',
+    `Output ONLY JSON {"why":"<why this may matter, plain words, at most ${LIMITS.why} words>"}. No fix steps.`, HONEST,
+  ].join(' '),
+  fix: [
+    'You rewrite the fix steps of ONE privacy finding in plain words. Input: JSON {title, detail, fix:[steps]}.',
+    `Output ONLY JSON {"fix":["step", ...]} with at most ${LIMITS.fixSteps} short steps.`,
+    'Copy every "Settings > ..." path from the input exactly. Use no other settings paths.', HONEST,
+  ].join(' '),
+};
 
 /** Cuts to max words; marks a cut with "…". */
 export function trimWords(text, max) {
@@ -37,112 +44,134 @@ export function trimWords(text, max) {
   return words.slice(0, max).join(' ').replace(/[\s,;:.–-]+$/, '') + '…';
 }
 
-const fits = (v) => typeof v === 'string' && v.trim().length > 0 && !BANNED.test(v);
-const text = (v, words, chars) => {
-  if (!fits(v)) return null;
-  const t = trimWords(v, words);
-  return t.length <= chars ? t : null;
-};
-const steps = (v) => {
-  if (!Array.isArray(v) || !v.length) return null;
-  const out = v.slice(0, LIMITS.fixSteps).map((s) => (fits(s) && s.trim().length <= CHARS.step ? s.trim() : null));
-  return out.every(Boolean) ? out : null;
-};
-
 export const bySeverity = (findings) =>
   findings.map((f, i) => [f, i]).sort((a, b) => SEV[a[0].severity] - SEV[b[0].severity] || a[1] - b[1]).map((x) => x[0]);
 
-/**
- * Merges LLM text into the top TOP_N rule findings by id (rest unchanged, after them). Only known ids, only
- * text fields; bad text keeps the rule text. Returns null when the LLM JSON has the wrong shape.
- */
-export function merge(rules, out) {
-  if (!out || typeof out !== 'object' || !Array.isArray(out.findings)) return null;
-  const sorted = bySeverity(rules.findings);
-  const top = sorted.slice(0, TOP_N);
-  const rest = sorted.slice(TOP_N);
-  const ids = new Set(top.map((f) => f.id));
-  const rank = new Map();
-  const got = new Map();
-  for (const f of out.findings) {
-    if (!f || typeof f.id !== 'string' || !ids.has(f.id) || rank.has(f.id)) continue;
-    rank.set(f.id, rank.size);
-    got.set(f.id, f);
-  }
-  const merged = top.map((f, i) => {
-    const t = got.get(f.id) ?? {};
-    return {
-      ...f,
-      title: text(t.title, LIMITS.title, CHARS.title) ?? f.title,
-      detail: text(t.detail, LIMITS.detail, CHARS.detail) ?? f.detail,
-      fix: steps(t.fix) ?? f.fix,
-      _r: rank.get(f.id) ?? top.length + i,
-    };
-  });
-  // LLM order only within a severity: a low finding never jumps above a high one.
-  merged.sort((a, b) => SEV[a.severity] - SEV[b.severity] || a._r - b._r);
-  for (const f of merged) delete f._r;
-  const summary = text(out.summary, LIMITS.summary, CHARS.summary) ?? rules.summary;
-  return { summary, findings: [...merged, ...rest] };
+const firstSentence = (t) => t.trim().replace(/^(.+?[.!?])\s+\S[\s\S]*$/, '$1');
+
+// "No invented facts": every number and domain-like word in the AI text must be in the input.
+const NUM = /\d+/g;
+const DOMAIN = /\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\b/gi;
+export function invents(out, source) {
+  const src = source.toLowerCase();
+  return [...(out.match(NUM) ?? []), ...(out.match(DOMAIN) ?? [])].some((w) => !src.includes(w.toLowerCase()));
 }
 
-/**
- * rules = {summary, findings}. Returns {summary, findings, more, model}; model = RULES_ONLY on any failure.
- * opts: url, model, timeoutMs, keepAlive, fetch (for tests).
- */
-export async function rewrite(rules, opts = {}) {
-  const url = opts.url ?? OLLAMA_URL;
-  const model = opts.model ?? MODEL;
-  const doFetch = opts.fetch ?? fetch;
-  const more = rules.findings.length > TOP_N;
-  const fallback = { summary: rules.summary, findings: rules.findings, more, model: RULES_ONLY };
-  if (!rules.findings.length) return fallback;
-  const input = {
-    summary: rules.summary,
-    findings: bySeverity(rules.findings)
-      .slice(0, TOP_N)
-      .map(({ id, severity, title, detail, fix }) => ({ id, severity, title, detail, fix })),
-  };
+/** "Settings > A > B" paths in a text, normalised (spaces, case). */
+export function settingsPaths(text) {
+  return [...String(text).matchAll(/Settings(?:\s*>\s*[^>:,.;"\n]+)+/g)].map((m) =>
+    m[0].split('>').map((s) => s.trim().toLowerCase()).join(' > '));
+}
+
+const clean = (v, words, source) => {
+  if (typeof v !== 'string' || !v.trim() || BANNED.test(v) || invents(v, source)) return null;
+  return trimWords(v, words);
+};
+
+/** AI fix steps, or null. Must keep every rule Settings path and add no other one. */
+export function checkFix(steps, finding) {
+  if (!Array.isArray(steps) || !steps.length || steps.length > LIMITS.fixSteps) return null;
+  const source = JSON.stringify(finding);
+  const out = steps.map((s) => clean(s, LIMITS.step, source));
+  if (!out.every(Boolean)) return null;
+  const rulePaths = (finding.fix ?? []).flatMap(settingsPaths);
+  const aiText = out.join('\n').replace(/\s*>\s*/g, ' > ').toLowerCase();
+  if (!rulePaths.every((p) => aiText.includes(p))) return null;
+  // AI path = a rule path (maybe with words after it) or a shorter start of one.
+  const known = (p) => rulePaths.some((r) => p === r || p.startsWith(`${r} `) || r.startsWith(`${p} > `));
+  if (!out.flatMap(settingsPaths).every(known)) return null;
+  return out;
+}
+
+const base = (url) => url.replace(/\/+$/, '');
+
+/** One Ollama /api/chat call with JSON output. Returns {json, why, ms}; json null on any failure. */
+async function ask(kind, input, opts) {
   const t0 = Date.now();
+  const doFetch = opts.fetch ?? fetch;
   const signal = AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS);
-  const chat = (think) =>
-    doFetch(`${base(url)}/api/chat`, {
+  const call = (think) =>
+    doFetch(`${base(opts.url ?? OLLAMA_URL)}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model,
+        model: opts.model ?? MODEL,
         stream: false,
         format: 'json',
         ...(think === false ? { think: false } : {}),
         keep_alive: opts.keepAlive ?? KEEP_ALIVE,
-        options: OPTIONS,
+        options: OPTIONS[kind],
         messages: [
-          { role: 'system', content: SYSTEM },
+          { role: 'system', content: SYSTEM[kind] },
           { role: 'user', content: JSON.stringify(input) },
         ],
       }),
       signal,
     });
   try {
-    // think:false stops thinking models (qwen3) from spending the time budget thinking. If a model
-    // rejects the field (not documented), retry once without it inside the same time budget.
-    let res = await chat(false);
-    if (res.status === 400) res = await chat(undefined);
+    // think:false stops thinking models (qwen3) spending the budget; retry once if the model rejects it.
+    let res = await call(false);
+    if (res.status === 400) res = await call(undefined);
     if (!res.ok) throw new Error(`ollama ${res.status}`);
     const j = await res.json();
-    if (j?.done_reason === 'length') throw new Error(`answer cut at num_predict ${OPTIONS.num_predict}`);
     const content = String(j?.message?.content ?? '').replace(/^[\s\S]*<\/think>/, '');
-    const merged = merge(rules, JSON.parse(content));
-    if (!merged) throw new Error('bad LLM JSON shape');
-    console.log(`LLM ok in ${Date.now() - t0} ms (${model})`);
-    return { ...merged, more, model };
+    try {
+      return { json: JSON.parse(content), why: 'ok', ms: Date.now() - t0 };
+    } catch {
+      return { json: null, why: j?.done_reason === 'length' ? `cut at num_predict ${OPTIONS[kind].num_predict}` : 'bad JSON', ms: Date.now() - t0 };
+    }
   } catch (e) {
-    console.error(`LLM skipped after ${Date.now() - t0} ms:`, e.name === 'TimeoutError' ? 'timeout' : e.message);
-    return fallback;
+    return { json: null, why: e.name === 'TimeoutError' || signal.aborted ? 'timeout' : e.message, ms: Date.now() - t0 };
   }
 }
 
-const base = (url) => url.replace(/\/+$/, '');
+/** rules = {summary, findings}. Returns {summary, model, ai, llm:{ms,status}}. Rule summary when AI fails. */
+export async function summarize(rules, opts = {}) {
+  const model = opts.model ?? MODEL;
+  if (!rules.findings.length) return { summary: rules.summary, model: RULES_ONLY, ai: false, llm: { ms: 0, status: 'no findings' } };
+  const input = { summary: rules.summary, findings: bySeverity(rules.findings).slice(0, TOP_N).map(({ severity, title }) => ({ severity, title })) };
+  const r = await ask('summary', input, opts);
+  const v = r.json?.summary;
+  const s = typeof v === 'string' ? clean(firstSentence(v), LIMITS.summary, JSON.stringify(rules)) : null;
+  const status = s ? 'ok' : r.why === 'ok' ? 'no usable text' : r.why;
+  console[s ? 'log' : 'error'](`LLM summary ${status} in ${r.ms} ms (${model})`);
+  return s ? { summary: s, model, ai: true, llm: { ms: r.ms, status } }
+    : { summary: rules.summary, model: RULES_ONLY, ai: false, llm: { ms: r.ms, status } };
+}
+
+// Cache by finding id + kind; the stored copy is used only while the finding text is unchanged.
+const cache = new Map();
+export const clearCache = () => cache.clear();
+
+/**
+ * finding = a rule finding {id, title, detail, evidence, fix}. kind "why" | "fix".
+ * Returns {id, kind, why|fix, ai, cached, model, llm:{ms,status}}. Rule text (detail / fix) when AI fails.
+ */
+export async function explain(finding, kind, opts = {}) {
+  const model = opts.model ?? MODEL;
+  const key = `${finding.id}:${kind}`;
+  const fp = JSON.stringify([finding.title, finding.detail, finding.evidence, finding.fix]);
+  const hit = cache.get(key);
+  if (hit && hit.fp === fp) return { ...hit.reply, cached: true, llm: { ms: 0, status: 'cached' } };
+  const { title, detail } = finding;
+  const evidence = (finding.evidence ?? []).slice(0, 5);
+  const input = kind === 'why' ? { title, detail, evidence } : { title, detail, fix: finding.fix ?? [] };
+  const r = await ask(kind, input, opts);
+  const out = kind === 'why'
+    ? (typeof r.json?.why === 'string' ? clean(r.json.why, LIMITS.why, JSON.stringify(finding)) : null)
+    : checkFix(r.json?.fix, finding);
+  const status = out ? 'ok' : r.why === 'ok' ? (kind === 'fix' ? 'fix rejected (settings path or limits)' : 'no usable text') : r.why;
+  console[out ? 'log' : 'error'](`LLM ${kind} ${finding.id} ${status} in ${r.ms} ms (${model})`);
+  const rule = kind === 'why' ? finding.detail : finding.fix ?? [];
+  const reply = { id: finding.id, kind, [kind]: out ?? rule, ai: Boolean(out), cached: false, model: out ? model : RULES_ONLY };
+  if (out) cache.set(key, { fp, reply });
+  return { ...reply, llm: { ms: r.ms, status } };
+}
+
+/** Rule text for /explain when the LLM is off. */
+export const ruleExplain = (finding, kind) => ({
+  id: finding.id, kind, [kind]: kind === 'why' ? finding.detail : finding.fix ?? [], ai: false, cached: false, model: RULES_ONLY,
+});
 
 /** Loads the model at server start (empty messages = load only) and keeps it loaded. Never throws. */
 export async function warmup(opts = {}) {

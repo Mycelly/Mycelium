@@ -1,9 +1,10 @@
-// Jetson brain HTTP server (B2 rules + B3 local LLM rewrite, env LLM=off for rules only). Node 20+, no deps.
+// Jetson brain HTTP server (B2 rules + B3d local LLM: summary on /analyze, why/fix on /explain; env LLM=off for rules
+// only, /analyze?fast=1 skips the summary). Node 20+, no deps.
 //   node tools/brain/server.mjs   (PORT env, default 8787)
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { analyze, loadBadlists, loadState, loadTrackers, saveState, STATE_FILE } from './rules.mjs';
-import { MODEL, RULES_ONLY, TOP_N, rewrite, warmup } from './llm.mjs';
+import { MODEL, RULES_ONLY, TOP_N, explain, ruleExplain, summarize, warmup } from './llm.mjs';
 
 export const MAX_BODY = 1024 * 1024;
 export { MODEL };
@@ -45,14 +46,30 @@ export function validate(b) {
   return null;
 }
 
+/** Returns an error message, or null when the /explain body is valid. */
+export function validateExplain(b) {
+  if (!isObj(b)) return 'body must be a JSON object';
+  if (b.kind !== 'why' && b.kind !== 'fix') return 'kind must be "why" or "fix"';
+  const f = b.finding;
+  if (!isObj(f) || !isStr(f.id) || !f.id) return 'finding.id must be a string';
+  if (!isStr(f.title) || !isStr(f.detail)) return 'finding needs title and detail strings';
+  for (const k of ['fix', 'evidence']) {
+    if (f[k] !== undefined && !(Array.isArray(f[k]) && f[k].every(isStr))) return `finding.${k} must be strings`;
+  }
+  return null;
+}
+
 /** Rule findings (no LLM). Stores only the last snapshot's domains. */
-export function ruleReply(body, { stateFile = STATE_FILE, trackers = loadTrackers(), badlists = loadBadlists() } = {}) {
+// save=false: reads but does not store state.
+export function ruleReply(body, { stateFile = STATE_FILE, trackers = loadTrackers(), badlists = loadBadlists(), save = true } = {}) {
   const prev = loadState(stateFile);
   const { summary, findings, state } = analyze(body, { trackers, badlists, prev });
-  try {
-    saveState(state, stateFile);
-  } catch (e) {
-    console.error('state not saved:', e.message);
+  if (save) {
+    try {
+      saveState(state, stateFile);
+    } catch (e) {
+      console.error('state not saved:', e.message);
+    }
   }
   return { summary, findings, more: findings.length > TOP_N, model: RULES_ONLY, generatedAt: new Date().toISOString() };
 }
@@ -86,10 +103,12 @@ function readBody(req) {
 export function createServer(opts = {}) {
   const trackers = opts.trackers ?? loadTrackers();
   const badlists = opts.badlists ?? loadBadlists();
-  // opts.llm: false = rules only; object = rewrite() options (url, model, timeoutMs, fetch).
+  // opts.llm: false = rules only; object = summarize()/explain() options (url, model, timeoutMs, fetch).
   const llm = opts.llm ?? (process.env.LLM === 'off' ? false : {});
   return http.createServer(async (req, res) => {
-    const path = new URL(req.url ?? '/', 'http://x').pathname;
+    const u = new URL(req.url ?? '/', 'http://x');
+    const path = u.pathname;
+    const fast = u.searchParams.get('fast') === '1';
     if (req.method === 'OPTIONS') {
       res.writeHead(204, CORS);
       return res.end();
@@ -98,7 +117,7 @@ export function createServer(opts = {}) {
       if (req.method !== 'GET') return send(res, 405, { error: 'method not allowed' });
       return send(res, 200, { ok: true, model: MODEL });
     }
-    if (path === '/analyze') {
+    if (path === '/analyze' || path === '/explain') {
       if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
       let text;
       try {
@@ -113,11 +132,19 @@ export function createServer(opts = {}) {
       } catch {
         return send(res, 400, { error: 'invalid JSON' });
       }
+      if (path === '/explain') {
+        const err = validateExplain(body);
+        if (err) return send(res, 400, { error: err });
+        if (llm === false) return send(res, 200, ruleExplain(body.finding, body.kind));
+        return send(res, 200, await explain(body.finding, body.kind, llm));
+      }
       const err = validate(body);
       if (err) return send(res, 400, { error: err });
+      // Rule findings at once; only the 1-sentence summary waits for the LLM (max 6 s). fast=1 skips it.
       const reply = ruleReply(body, { stateFile: opts.stateFile, trackers, badlists });
-      if (llm === false) return send(res, 200, reply);
-      return send(res, 200, { ...reply, ...(await rewrite(reply, llm)), generatedAt: reply.generatedAt });
+      if (fast || llm === false) return send(res, 200, { ...reply, ai: false });
+      const s = await summarize(reply, llm);
+      return send(res, 200, { ...reply, summary: s.summary, model: s.model, ai: s.ai, llm: s.llm });
     }
     return send(res, 404, { error: 'not found' });
   });

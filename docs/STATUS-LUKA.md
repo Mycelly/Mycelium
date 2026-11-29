@@ -33,6 +33,15 @@
   Real run on laptop (same fixture, 5 findings): qwen3:1.7b writes pretty JSON and hits 300 tokens in finding 4
   -> always falls back (twice). qwen2.5-coder:7b: 82 tokens but returned only 1 of 5. Wording problems: "Location
   misuse" (rule says "may not fit, a guess"), details drop the facts, fix steps drop exact Settings paths.
+- B3d split (Nov 29): POST /analyze = rule findings unchanged + AI summary only (1 sentence, max 25 words,
+  `num_predict` 80, format json, think off, keep_alive 30m), reply `ai: true|false`; `?fast=1` skips the AI. New
+  POST /explain `{finding, kind:"why"|"fix"}`: AI writes for that one finding: why max 40 words; fix max 3 steps that
+  must keep every "Settings > ..." path from the rule fix and add no other one, else rule fix. Text with numbers or
+  domains not in the finding, or clean/safe/spying words, is rejected. Cache by id+kind (only while the finding text
+  is the same; failures not cached). 6 s timeout -> rule text, `ai: false`. Tests 30/30 (fake Ollama).
+  `node tools/brain/demo.mjs [url] [snapshot] [why|fix]` prints timing. Laptop, qwen3:1.7b: analyze 1.7-4.0 s
+  (AI summary ok, but it mostly copied the rule summary), explain why 2.1 s (ok), cached 3 ms; explain fix timed
+  out at 6 s, then the next try was rejected (path missing or over the limits), so the rule fix was shown.
 - W1 web test mode (Nov 29): `cd mobile; npx expo start --web` works, demo mode on all screens of Simple, Detailed
   and Pro (checked in headless Chrome). Web-only files (`*.web.ts`, never in the phone bundle):
   `src/secureStore.web.ts` (localStorage, NOT secure: demo or throwaway keys only), `capture/appCheckFile.web.ts`
